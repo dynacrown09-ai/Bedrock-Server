@@ -28,6 +28,7 @@ function target(name) {
 let image = null;
 let frames = 0;
 let bytesPerFrame = [];
+let worldMessages = [];
 const canvas = Object.assign(target('canvas'), {
   width: 154, height: 252,
   getContext() {
@@ -48,7 +49,12 @@ const location = { protocol: u.protocol, host: u.host, pathname: '/' };
 class CountingSocket extends WebSocket {
   constructor(url) {
     super(url);
-    this.addEventListener('message', e => { if (typeof e.data !== 'string') bytesPerFrame.push(e.data.byteLength); });
+    this.addEventListener('message', e => {
+      if (typeof e.data === 'string') return;
+      // A message that starts with 2 says where the pretend player is; the others are pictures.
+      if (new Uint8Array(e.data)[0] === 2) worldMessages.push(String.fromCharCode(...new Uint8Array(e.data).subarray(1)));
+      else bytesPerFrame.push(e.data.byteLength);
+    });
   }
 }
 const window = Object.assign(target('window'), { WebSocket: mode === 'ws' ? CountingSocket : undefined });
@@ -93,7 +99,7 @@ check('first picture arrives', image !== null, mode);
 check('size is the phone view', image && image.width === 154 && image.height === 252);
 
 await tap(77, 130);                       // unlock
-// The home screen has a moving wallpaper, so compare on a screen that stands still.
+// The clock on the home screen ticks; compare on a screen where nothing moves.
 key('ArrowRight', 'ArrowRight');
 keyUp('ArrowRight', 'ArrowRight');
 await sleep(700);
@@ -105,8 +111,58 @@ await sleep(300);
 key('ArrowLeft', 'ArrowLeft');
 keyUp('ArrowLeft', 'ArrowLeft');
 await sleep(700);
-const home = await rate(1500);
-check('the moving wallpaper runs smoothly', home.fps >= (mode === 'ws' ? 50 : 20), home.fps + ' frames/s, ' + home.avg + ' bytes each');
+const home = await rate(2000);
+check('a home screen that stands still sends next to nothing', home.fps <= 3, home.fps + ' frames/s');
+
+// ---- the world behind the phone: drawn by the page, from a few numbers
+if (mode === 'ws') {
+  const n0 = worldMessages.length;
+  await sleep(2000);
+  const got = worldMessages.slice(n0);
+  check('the page is told where the player is, about five times a second', got.length >= 6 && got.length <= 14, got.length + ' in 2 s, ' + (got[0] || '').length + ' bytes each');
+  const first = (got[0] || '').split(' ').map(Number), last = (got[got.length - 1] || '').split(' ').map(Number);
+  check('the player walks', first.length === 9 && Math.hypot(last[0] - first[0], last[1] - first[1]) > 2, first.slice(0, 3).join(' ') + ' -> ' + last.slice(0, 3).join(' '));
+} else {
+  const res = await fetchFrom('poll?c=worldtest&v=1');
+  await res.arrayBuffer();
+  check('the place of the player comes with every answer', (res.headers.get('x-world') || '').split(' ').length === 9, res.headers.get('x-world'));
+}
+{
+  // The page and the camera draw the world with two copies of the same code. They must agree.
+  const a = html.indexOf('  function makeWorld() {'), b = html.indexOf('  // Where the pretend player is.');
+  const land = new Function(html.slice(a, b) + '\nreturn makeWorld;')()();
+  const w = 200, h = 150;
+  let wrong = 0, slowest = 0;
+  for (const [x, z, yaw, dim, clock] of [[128.5, -342.5, 205, 0, 6000], [140.2, -330.7, 91.5, 0, 11800], [100.1, -300.3, 300, 0, 18000], [128.5, -342.5, 205, 1, 6000], [90.5, -310.5, 12, 2, 6000]]) {
+    const out = new Uint32Array(w * h);
+    land.render(out, w, h, x, z, yaw, dim, clock, false);
+    const t0 = performance.now();
+    land.render(out, w, h, x, z, yaw, dim, clock, false);
+    slowest = Math.max(slowest, performance.now() - t0);
+    const res = await fetchFrom(`world.rgb?w=${w}&h=${h}&x=${x}&z=${z}&yaw=${yaw}&dim=${dim}&clock=${clock}`);
+    const rgb = new Uint8Array(await res.arrayBuffer());
+    for (let i = 0; i < w * h; i++) {
+      const o = out[i];
+      if ((o & 255) !== rgb[i * 3] || (o >> 8 & 255) !== rgb[i * 3 + 1] || (o >> 16 & 255) !== rgb[i * 3 + 2]) wrong++;
+    }
+  }
+  check('the world of the page is the world the camera films', wrong === 0, wrong + ' pixels differ; slowest picture ' + slowest.toFixed(1) + ' ms');
+}
+
+// ---- the camera: a live viewfinder, ten pictures a second
+await tap(81, 208);
+await sleep(400);
+const finder = await rate(2000);
+check('the camera shows the world live', finder.fps >= 7 && finder.fps <= 14, finder.fps + ' frames/s, ' + finder.avg + ' bytes each');
+await tap(102, 152);                      // VIDEO
+key(' ', 'Space');
+keyUp(' ', 'Space');
+await sleep(1500);
+key(' ', 'Space');
+keyUp(' ', 'Space');
+await sleep(300);
+key('Escape', 'Escape');
+await sleep(300);
 
 key('ArrowRight', 'ArrowRight');           // the games are on the second home page
 keyUp('ArrowRight', 'ArrowRight');

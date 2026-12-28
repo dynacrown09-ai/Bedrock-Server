@@ -34,6 +34,18 @@ final class ImageGfx implements Gfx {
 		clips.clear();
 		ox = 0;
 		oy = 0;
+		java.util.Arrays.fill(px, 0);
+	}
+
+	/** The colour that stands for "nothing was drawn here": the page shows the world through it. */
+	static final int KEY = 0xFFFF00FF;
+
+	/** Marks every pixel nothing was drawn on with {@link #KEY}; call once, after the frame is drawn. */
+	void finish() {
+		for (int i = 0; i < px.length; i++) {
+			if (px[i] == 0) px[i] = KEY;
+			else if (px[i] == KEY) px[i] = 0xFFFE00FF;
+		}
 	}
 
 	private void raw(int x0, int y0, int x1, int y1, int argb) {

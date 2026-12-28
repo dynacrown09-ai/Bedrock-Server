@@ -39,6 +39,12 @@ public final class Store {
 	public boolean sounds = true;
 	public boolean clock24 = true;
 	public boolean notifications = true;
+	/** Mob Checker: warn when a monster comes close, and how far the radar looks. */
+	public boolean mobAlarm = true;
+	public int radarRange = 32;
+	/** Ids of the apps installed from the DynaAPP Store, in the order they were installed. */
+	private final List<String> apps = new ArrayList<>();
+	public static final int MAX_APPS = 40;
 	public final List<Note> notes = new ArrayList<>();
 	/** Screen time records. */
 	public final Usage usage = new Usage();
@@ -50,6 +56,25 @@ public final class Store {
 
 	private Store(Path file) {
 		this.file = file;
+	}
+
+	public List<String> apps() {
+		return java.util.Collections.unmodifiableList(apps);
+	}
+
+	public boolean installed(String id) {
+		return apps.contains(id);
+	}
+
+	/** Puts an app on the phone. Returns false when it is there already or the id is not usable. */
+	public boolean install(String id) {
+		if (id == null || id.isEmpty() || id.length() > 32 || apps.contains(id) || apps.size() >= MAX_APPS) return false;
+		apps.add(id);
+		return true;
+	}
+
+	public boolean uninstall(String id) {
+		return apps.remove(id);
 	}
 
 	public int score(String game) {
@@ -79,6 +104,10 @@ public final class Store {
 			s.sounds = Json.bool(set.get("sounds"), true);
 			s.clock24 = Json.bool(set.get("clock24"), true);
 			s.notifications = Json.bool(set.get("notifications"), true);
+			s.mobAlarm = Json.bool(set.get("mobAlarm"), true);
+			long range = Json.num(set.get("radarRange"), 32);
+			s.radarRange = range == 16 || range == 64 ? (int) range : 32;
+			for (Object o : Json.list(root.get("apps"))) s.install(Json.str(o, ""));
 			for (Object o : Json.list(root.get("notes"))) {
 				if (s.notes.size() >= MAX_NOTES) break;
 				Map<String, Object> m = Json.obj(o);
@@ -123,7 +152,9 @@ public final class Store {
 		if (file == null) return true;
 		Map<String, Object> root = new LinkedHashMap<>();
 		root.put("settings", Json.map("wallpaper", wallpaper, "accent", accent, "lockScreen", lockScreen,
-				"sounds", sounds, "clock24", clock24, "notifications", notifications));
+				"sounds", sounds, "clock24", clock24, "notifications", notifications,
+				"mobAlarm", mobAlarm, "radarRange", radarRange));
+		root.put("apps", new ArrayList<Object>(apps));
 		List<Object> ns = new ArrayList<>();
 		for (Note n : notes) ns.add(Json.map("text", n.text, "time", n.time));
 		root.put("notes", ns);

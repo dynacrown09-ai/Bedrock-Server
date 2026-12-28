@@ -9,10 +9,12 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: #111318; color: #e6e9ef; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: flex-start; padding: 16px; }
-  #stage { position: relative; flex: 0 1 auto; }
-  canvas { display: block; width: min(462px, calc(100vw - 32px), calc((100vh - 32px) * 462 / 756)); height: auto; aspect-ratio: 462 / 756;
-           image-rendering: pixelated; border-radius: 10px; touch-action: none; cursor: pointer; outline: none; background: #000; }
-  aside { flex: 1 1 260px; max-width: 360px; }
+  #stage { position: relative; flex: 1 1 320px; min-width: 0; max-width: 1100px; display: flex; justify-content: center;
+           border-radius: 10px; overflow: hidden; background: #0b0d12; }
+  #world { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  #c { position: relative; display: block; width: min(462px, calc(100vw - 32px), calc((100vh - 32px) * 462 / 756)); height: auto; aspect-ratio: 462 / 756;
+       image-rendering: pixelated; touch-action: none; cursor: pointer; outline: none; }
+  aside { flex: 0 1 340px; }
   h1 { font-size: 20px; margin: 0 0 6px; }
   h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9ba4b5; margin: 18px 0 8px; }
   p { margin: 0 0 10px; color: #b9c0cd; }
@@ -28,12 +30,17 @@
 </head>
 <body>
 <main>
-  <div id="stage"><canvas id="c" width="154" height="252" tabindex="0" aria-label="Phone screen"></canvas></div>
+  <div id="stage">
+    <canvas id="world" width="154" height="252" aria-hidden="true"></canvas>
+    <canvas id="c" width="154" height="252" tabindex="0" aria-label="Phone screen"></canvas>
+  </div>
   <aside>
     <h1>Pocket Phone preview</h1>
-    <p>This is the phone exactly as the mod draws it, running with a pretend world. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
+    <p>This is the phone exactly as the mod draws it, held up in a pretend world that you walk through. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
+    <p><b>Camera and video:</b> the Camera shows the world behind the phone. Choose VIDEO and press the red button (or <kbd>Space</kbd>) to film up to 20 seconds; press it again to stop. Watch it under Photos, tab Videos.</p>
     <p>The other players are scripted: write to Alex or Steve and they answer. Post on DynaBook and they like and comment; add Steve as a friend and he accepts.</p>
     <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
+    <p><b>DynaAPP Store:</b> open it from the home screen and press GET; the new apps appear on the second home page. In Danger Dash, <kbd>A</kbd> <kbd>D</kbd> change lane and <kbd>Space</kbd> jumps. With Mob Checker installed, press &ldquo;A monster sneaks up&rdquo; below to hear the alarm.</p>
 
     <label for="kb">Typing on a touch screen? Tap here and type:</label>
     <input id="kb" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="text goes to the phone">
@@ -44,6 +51,7 @@
       <button data-cmd="message">Receive a message</button>
       <button data-cmd="post">A friend posts on DynaBook</button>
       <button data-cmd="signal">Server mod on/off</button>
+      <button data-cmd="mob">A monster sneaks up</button>
     </div>
     <h2>Time of day</h2>
     <div class="row">
@@ -83,6 +91,10 @@
   // ---- picture: the server sends only the pixels that changed (see FrameCodec.java)
   let img = null;
   let px = null;
+  // Pure magenta means "nothing drawn here": those pixels are see-through, and the world shows.
+  function pixel(r, g, b) {
+    return r === 255 && g === 0 && b === 255 ? 0x00FF00FF : (0xFF000000 | b << 16 | g << 8 | r) >>> 0;
+  }
   function applyFrame(b) {
     const w = b[1] | b[2] << 8, h = b[3] | b[4] << 8, sl = b[5];
     let p = 6;
@@ -97,7 +109,7 @@
       if (canvas.height !== h) canvas.height = h;
       img = ctx.createImageData(w, h);
       px = new Uint32Array(img.data.buffer);
-      px.fill(0xFF000000);
+      px.fill(0);
     }
     if (p >= b.length) return;
     const n = b.length;
@@ -109,14 +121,373 @@
       if (op === 0) {
         i += c;
       } else if (op === 1) {
-        px.fill((0xFF000000 | b[p + 2] << 16 | b[p + 1] << 8 | b[p]) >>> 0, i, i + c);
+        px.fill(pixel(b[p], b[p + 1], b[p + 2]), i, i + c);
         p += 3;
         i += c;
       } else {
-        for (let k = 0; k < c; k++, p += 3) px[i++] = (0xFF000000 | b[p + 2] << 16 | b[p + 1] << 8 | b[p]) >>> 0;
+        for (let k = 0; k < c; k++, p += 3) px[i++] = pixel(b[p], b[p + 1], b[p + 2]);
       }
     }
     ctx.putImageData(img, 0, 0);
+  }
+
+
+  // ---- the world behind the phone. Drawn here, in the browser, from a few numbers the preview
+  // sends five times a second (place, direction, clock, weather), so a moving world puts no
+  // pictures on the line. makeWorld() repeats World.java line by line: the phone's camera films
+  // with that one, and the two must show the same land.
+  function makeWorld() {
+    const N = 512, MASK = N - 1, WATER = 66, LAVA = 42, NETHER = 1, END = 2;
+    const tagX = new Int32Array(N * N).fill(-2147483648), tagZ = new Int32Array(N * N);
+    const groundH = new Int32Array(N * N), groundTop = new Int32Array(N * N), groundSide = new Int32Array(N * N), tallH = new Int32Array(N * N);
+    let cached = -1;
+    let rows = new Int32Array(0);
+
+    function hash(x, z, s) {
+      let n = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
+      n = Math.imul(n ^ (n >>> 13), 1103515245);
+      n ^= n >>> 16;
+      return n & 0xFFFF;
+    }
+    function noise(x, z, s) {
+      const x0 = Math.floor(x), z0 = Math.floor(z);
+      const fx = x - x0, fz = z - z0;
+      const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+      const a = hash(x0, z0, s), b = hash(x0 + 1, z0, s), c = hash(x0, z0 + 1, s), d = hash(x0 + 1, z0 + 1, s);
+      return (a + (b - a) * u + (c + (d - c) * u - (a + (b - a) * u)) * v) / 65535.0;
+    }
+    function smooth(x, z, dim) {
+      if (dim === NETHER) return 36 + 16 * noise(x / 34, z / 34, 31) + 7 * noise(x / 12, z / 12, 32);
+      if (dim === END) return 56 + 7 * noise(x / 26, z / 26, 42) + 3 * noise(x / 9, z / 9, 44);
+      return 58 + 22 * noise(x / 56, z / 56, 1) + 7 * noise(x / 19, z / 19, 2) + 2 * noise(x / 7, z / 7, 3);
+    }
+    function eye(x, z, dim) {
+      const s = smooth(x, z, dim);
+      if (dim === NETHER) return Math.max(s, LAVA) + 2.5;
+      if (dim === END) return s + 2.5;
+      return Math.max(s, WATER) + 2.5;
+    }
+    function tallAt(ix, iz, dim, seed, chance, lowest, highest, height, extra) {
+      let best = 0;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const rx = ix + dx, rz = iz + dz;
+          if (hash(rx, rz, seed) >= chance) continue;
+          const rg = Math.floor(smooth(rx + 0.5, rz + 0.5, dim));
+          if (rg < lowest || rg > highest) continue;
+          const t = rg + height + (hash(rx, rz, seed + 1) & extra) - (dx !== 0 && dz !== 0 ? 1 : 0);
+          if (t > best) best = t;
+        }
+      }
+      return best;
+    }
+    function cell(ix, iz, dim) {
+      const i = (ix & MASK) << 9 | (iz & MASK);
+      if (cached !== dim) {
+        tagX.fill(-2147483648);
+        cached = dim;
+      }
+      if (tagX[i] === ix && tagZ[i] === iz) return i;
+      tagX[i] = ix;
+      tagZ[i] = iz;
+      let g = Math.floor(smooth(ix + 0.5, iz + 0.5, dim));
+      const v = hash(ix, iz, 20) & 3;
+      let top, side, tall = 0;
+      if (dim === NETHER) {
+        if (g < LAVA) {
+          g = LAVA;
+          top = v < 2 ? 0xE8641A : 0xF28C22;
+          side = top;
+        } else {
+          top = v === 0 ? 0x6B2A2A : v === 1 ? 0x74302E : v === 2 ? 0x622626 : 0x7A3432;
+          side = 0x541F1F;
+          if (hash(ix, iz, 33) < 500) top = 0xF0CC5A;
+        }
+        tall = tallAt(ix, iz, dim, 34, 160, LAVA + 1, 99, 9, 7);
+      } else if (dim === END) {
+        top = v === 0 ? 0xD8D89A : v === 1 ? 0xCFCF90 : v === 2 ? 0xE0E0A4 : 0xC8C888;
+        side = 0xA9A970;
+        tall = tallAt(ix, iz, dim, 43, 70, 1, 99, 14, 15);
+      } else {
+        if (g < WATER) {
+          g = WATER;
+          top = v < 2 ? 0x3B6FD6 : 0x4179DE;
+          side = top;
+        } else if (g <= WATER + 1) {
+          top = v < 2 ? 0xDCCB8E : 0xD3C183;
+          side = 0xBFAE77;
+        } else if (g >= 85) {
+          top = v < 2 ? 0xF2F6FA : 0xE6ECF2;
+          side = 0x8A8D91;
+        } else if (g >= 81) {
+          top = v < 2 ? 0x8F9296 : 0x85888C;
+          side = 0x74777B;
+        } else {
+          top = v === 0 ? 0x5DA943 : v === 1 ? 0x57A03F : v === 2 ? 0x63B048 : 0x539A3C;
+          side = 0x4C8C38;
+        }
+        tall = tallAt(ix, iz, dim, 11, 330, WATER + 2, 80, 5, 1);
+      }
+      groundH[i] = g;
+      groundTop[i] = top;
+      groundSide[i] = side;
+      tallH[i] = tall > g ? tall : 0;
+      return i;
+    }
+    function mix(a, b, t) {
+      const r = ((a >> 16 & 255) + ((b >> 16 & 255) - (a >> 16 & 255)) * t) | 0;
+      const g = ((a >> 8 & 255) + ((b >> 8 & 255) - (a >> 8 & 255)) * t) | 0;
+      const bl = ((a & 255) + ((b & 255) - (a & 255)) * t) | 0;
+      return r << 16 | g << 8 | bl;
+    }
+    function lit(c, r, g, b) {
+      const rr = Math.min(255, (c >> 16 & 255) * r) | 0;
+      const gg = Math.min(255, (c >> 8 & 255) * g) | 0;
+      const bb = Math.min(255, (c & 255) * b) | 0;
+      return rr << 16 | gg << 8 | bb;
+    }
+    const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+    // A canvas keeps its pixels as red, green, blue, alpha in that order of bytes.
+    const canvasColor = c => (0xFF000000 | (c & 255) << 16 | (c & 0xFF00) | c >> 16) >>> 0;
+
+    // out: Uint32Array of w*h canvas pixels. Everything else as in World.render.
+    function render(out, w, h, camX, camZ, yawDeg, dim, clock, rain) {
+      const f = h * 0.95, horizon = h * 0.46;
+      const yaw = yawDeg * Math.PI / 180;
+      const fwdX = -Math.sin(yaw), fwdZ = Math.cos(yaw);
+      const rightX = -Math.cos(yaw), rightZ = -Math.sin(yaw);
+      const eyeY = eye(camX, camZ, dim);
+      const day = clock % 24000;
+      const angle = day * Math.PI / 12000;
+      const sunUp = Math.sin(angle);
+      const dayness = dim === 0 ? clamp((sunUp + 0.15) / 0.3) : 1;
+      const glow = dim === 0 && !rain ? clamp(1 - Math.abs(sunUp) / 0.3) : 0;
+      const light = dim === 0 ? (0.3 + 0.7 * dayness) * (rain ? 0.78 : 1) : dim === END ? 0.85 : 1;
+      const lr = light, lg = light, lb = Math.min(1.15, light * (1 + 0.4 * (1 - dayness)));
+
+      let skyTop, skyLow, far;
+      if (dim === NETHER) {
+        skyTop = 0x2A0707; skyLow = 0x4A0F0C; far = 80;
+      } else if (dim === END) {
+        skyTop = 0x07040F; skyLow = 0x160C24; far = 150;
+      } else if (rain) {
+        skyTop = mix(0x10141C, 0x566170, dayness); skyLow = mix(0x1C222C, 0x8892A0, dayness); far = 90;
+      } else {
+        skyTop = mix(0x05081A, 0x4F93EE, dayness); skyLow = mix(mix(0x141A36, 0xB5D6FF, dayness), 0xF0935A, glow * 0.8); far = 150;
+      }
+      if (rows.length !== h) rows = new Int32Array(h);
+      for (let y = 0; y < h; y++) {
+        const t = y >= horizon ? 1 : Math.floor(y / horizon * 12) / 12;
+        rows[y] = mix(skyTop, skyLow, t);
+      }
+
+      let sunX = -1e9, sunY = 0, moonX = -1e9, moonY = 0;
+      const half = Math.max(1, f * 0.06);
+      if (dim === 0 && !rain) {
+        const sx = Math.cos(angle), sy = Math.sin(angle);
+        const zc = sx * fwdX, xc = sx * rightX;
+        if (zc > 0.1) {
+          sunX = w / 2.0 + f * xc / zc;
+          sunY = horizon - f * sy / zc;
+        } else if (zc < -0.1) {
+          moonX = w / 2.0 + f * xc / zc;
+          moonY = horizon - f * sy / zc;
+        }
+      }
+      const cloudColor = lit(0xFFFFFF, lr, lg, lb);
+      const drift = clock * 0.03;
+      const cx0 = Math.floor(camX), cz0 = Math.floor(camZ);
+
+      for (let px = 0; px < w; px++) {
+        const xc = (px + 0.5 - w / 2.0) / f;
+        const dirX = fwdX + rightX * xc, dirZ = fwdZ + rightZ * xc;
+
+        let ix = cx0, iz = cz0;
+        const stepX = dirX > 0 ? 1 : -1, stepZ = dirZ > 0 ? 1 : -1;
+        const deltaX = Math.abs(dirX) < 1e-9 ? 1e18 : Math.abs(1 / dirX);
+        const deltaZ = Math.abs(dirZ) < 1e-9 ? 1e18 : Math.abs(1 / dirZ);
+        let maxX = Math.abs(dirX) < 1e-9 ? 1e18 : ((dirX > 0 ? ix + 1 : ix) - camX) / dirX;
+        let maxZ = Math.abs(dirZ) < 1e-9 ? 1e18 : ((dirZ > 0 ? iz + 1 : iz) - camZ) / dirZ;
+        let tIn = 0.02;
+        let ybuf = h;
+        let prevH = -1;
+        let viaX = false;
+        while (tIn < far && ybuf > 0) {
+          const i = cell(ix, iz, dim);
+          let top = groundTop[i], side = groundSide[i];
+          let hgt = groundH[i];
+          if (tallH[i] !== 0 && (Math.abs(ix - cx0) > 2 || Math.abs(iz - cz0) > 2)) {
+            hgt = tallH[i];
+            if (dim === NETHER) {
+              top = 0x4A4A56; side = 0x3A3A44;
+            } else if (dim === END) {
+              top = 0xE070D8; side = 0x2A1A40;
+            } else {
+              top = (hash(ix, iz, 20) & 1) === 0 ? 0x2F7D2B : 0x358630;
+              side = 0x2A7026;
+            }
+          }
+          const tOut = maxX < maxZ ? maxX : maxZ;
+          const q = tIn / far;
+          const fog = Math.floor(q * q * 12) / 12;
+          if (prevH >= 0 && hgt > prevH) {
+            let y = Math.floor(horizon + (eyeY - hgt) * f / tIn + 0.5);
+            if (y < 0) y = 0;
+            if (y < ybuf) {
+              const m = viaX ? 0.82 : 0.64;
+              const c = canvasColor(mix(lit(side, lr * m, lg * m, lb * m), skyLow, fog));
+              for (let yy = y; yy < ybuf; yy++) out[yy * w + px] = c;
+              ybuf = y;
+            }
+          }
+          if (hgt < eyeY && ybuf > 0) {
+            let y = Math.floor(horizon + (eyeY - hgt) * f / tOut + 0.5);
+            if (y < 0) y = 0;
+            if (y < ybuf) {
+              const c = canvasColor(mix(lit(top, lr, lg, lb), skyLow, fog));
+              for (let yy = y; yy < ybuf; yy++) out[yy * w + px] = c;
+              ybuf = y;
+            }
+          }
+          prevH = hgt;
+          tIn = tOut;
+          if (maxX < maxZ) {
+            ix += stepX;
+            maxX += deltaX;
+            viaX = true;
+          } else {
+            iz += stepZ;
+            maxZ += deltaZ;
+            viaX = false;
+          }
+        }
+
+        const azimuth = Math.floor((yawDeg + Math.atan(xc) * 180 / Math.PI) * 2.2);
+        for (let y = 0; y < ybuf; y++) {
+          let c = rows[y];
+          const up = (horizon - (y + 0.5)) / f;
+          if (dim === 0 && !rain) {
+            if (dayness < 0.6 && up > 0 && hash(azimuth, Math.floor(up * 130), 51) < 420) {
+              c = mix(c, 0xFFFFFF, (1 - dayness) * 0.85);
+            }
+            if (Math.abs(px + 0.5 - sunX) <= half && Math.abs(y + 0.5 - sunY) <= half) c = mix(0xFFF3B8, 0xFFB45A, glow * 0.6);
+            if (Math.abs(px + 0.5 - moonX) <= half * 0.8 && Math.abs(y + 0.5 - moonY) <= half * 0.8) c = 0xDCE4F4;
+            if (up > 0.004) {
+              const t = (118 - eyeY) / up;
+              if (t < 700) {
+                const cx = Math.floor((camX + dirX * t + drift) / 12), cz = Math.floor((camZ + dirZ * t) / 12);
+                if (hash(cx >> 1, cz >> 1, 61) < 30000 && hash(cx, cz, 62) < 46000) {
+                  c = mix(c, cloudColor, Math.ceil((1 - t / 700) * 8) / 8 * 0.9);
+                }
+              }
+            }
+          } else if (dim === NETHER) {
+            if (up > 0.004) {
+              const t = (86 - eyeY) / up;
+              if (t < 220) {
+                const cx = Math.floor((camX + dirX * t) / 2), cz = Math.floor((camZ + dirZ * t) / 2);
+                const v = hash(cx, cz, 35) & 3;
+                c = mix(v === 0 ? 0x5E2424 : v === 1 ? 0x521E1E : v === 2 ? 0x682A2A : 0x4A1A1A, skyLow, Math.floor(t / 220 * 10) / 10);
+              }
+            }
+          } else if (dim === END) {
+            if (hash(azimuth, Math.floor(up * 130), 71) < 520) c = 0x6E55A0;
+          }
+          out[y * w + px] = canvasColor(c);
+        }
+      }
+
+      if (rain && dim === 0) {
+        const n = Math.floor(w * h / 160);
+        const streak = Math.max(2, Math.floor(h / 22));
+        const fall = Math.floor(clock * Math.max(1, Math.floor(h / 12)));
+        const drop = canvasColor(0xA8C4F0);
+        for (let k = 0; k < n; k++) {
+          const x = hash(k, 0, 81) % w;
+          const y0 = (hash(k, 1, 81) + fall) % (h + streak) - streak;
+          for (let y = Math.max(0, y0); y < Math.min(h, y0 + streak); y++) {
+            // Half way between what is there and the colour of a drop, one byte at a time.
+            const o = out[y * w + x];
+            out[y * w + x] = (0xFF000000 | ((o >> 1) & 0x7F7F7F) + ((drop >> 1) & 0x7F7F7F)) >>> 0;
+          }
+        }
+      }
+    }
+    return { render, eye };
+  }
+
+  // Where the pretend player is. The preview says so five times a second; in between the page
+  // walks on by itself at the same speed, and steers gently back when the two drift apart.
+  const place = { have: false, x: 0, z: 0, yaw: 0, moving: 0, clock: 0, clockAt: 0, rain: 0, dim: 0, pace: 0, turn: 0, ex: 0, ez: 0, eyaw: 0, fresh: true };
+  function worldState(text) {
+    const p = text.split(' ').map(Number);
+    if (p.length < 9 || p.some(isNaN)) return;
+    if (!place.have || p[6] !== place.dim || Math.hypot(p[0] - place.x, p[1] - place.z) > 6) {
+      place.x = p[0]; place.z = p[1]; place.yaw = p[2];
+      place.ex = place.ez = place.eyaw = 0;
+    } else {
+      place.ex = p[0] - place.x;
+      place.ez = p[1] - place.z;
+      place.eyaw = ((p[2] - place.yaw) % 360 + 540) % 360 - 180;
+    }
+    place.moving = p[3]; place.clock = p[4]; place.clockAt = performance.now();
+    place.rain = p[5]; place.dim = p[6]; place.pace = p[7]; place.turn = p[8];
+    place.have = true;
+    place.fresh = true;
+  }
+
+  const worldCanvas = document.getElementById('world');
+  if (worldCanvas && worldCanvas.getContext && typeof requestAnimationFrame === 'function') {
+    const land = makeWorld();
+    const wctx = worldCanvas.getContext('2d');
+    const stage = document.getElementById('stage');
+    let wimg = null, wpx = null;
+    let coarse = 1;          // 1 = a world pixel is as big as a phone pixel; 2 and 3 = bigger, for slow devices
+    let cost = 0, last = 0, drawn = 0;
+    function fit() {
+      const k = canvas.getBoundingClientRect().width / 154;
+      const sw = stage.getBoundingClientRect().width;
+      if (!(k > 0) || !(sw > 0)) return false;
+      const w = Math.max(40, Math.min(640, Math.ceil(sw / k / coarse))), h = Math.round(252 / coarse);
+      if (!wimg || worldCanvas.width !== w || worldCanvas.height !== h) {
+        worldCanvas.width = w;
+        worldCanvas.height = h;
+        wimg = wctx.createImageData(w, h);
+        wpx = new Uint32Array(wimg.data.buffer);
+        place.fresh = true;
+      }
+      return true;
+    }
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!place.have) return;
+      if (place.moving) {
+        place.yaw = (place.yaw + place.turn * dt) % 360;
+        const a = place.yaw * Math.PI / 180;
+        place.x += -Math.sin(a) * place.pace * dt;
+        place.z += Math.cos(a) * place.pace * dt;
+      }
+      const k = 1 - Math.exp(-dt * 4);
+      const settling = Math.abs(place.ex) + Math.abs(place.ez) + Math.abs(place.eyaw) > 0.02;
+      place.x += place.ex * k; place.ex -= place.ex * k;
+      place.z += place.ez * k; place.ez -= place.ez * k;
+      place.yaw += place.eyaw * k; place.eyaw -= place.eyaw * k;
+      // Standing still, only the clouds move, and slowly: five pictures a second are plenty.
+      if (!place.moving && !place.rain && !settling && !place.fresh && now - drawn < 200) return;
+      if (!fit()) return;
+      place.fresh = false;
+      drawn = now;
+      const t0 = performance.now();
+      const clock = place.clock + (t0 - place.clockAt) / 50;
+      land.render(wpx, worldCanvas.width, worldCanvas.height, place.x, place.z, place.yaw, place.dim, clock, !!place.rain);
+      wctx.putImageData(wimg, 0, 0);
+      // Too slow for this device? Draw the world coarser rather than let anything stutter.
+      cost = cost * 0.9 + (performance.now() - t0) * 0.1;
+      if (cost > 9 && coarse < 3) { coarse++; cost = 0; }
+    }
+    requestAnimationFrame(frame);
   }
 
   // ---- connection: one WebSocket for pictures and input; plain requests if that is not possible
@@ -174,7 +545,9 @@
     };
     sock.onmessage = e => {
       if (typeof e.data === 'string') return;
-      applyFrame(new Uint8Array(e.data));
+      const b = new Uint8Array(e.data);
+      if (b[0] === 2) { worldState(String.fromCharCode.apply(null, b.subarray(1))); return; }
+      applyFrame(b);
       sock.send('a');
     };
     sock.onclose = () => {
@@ -199,6 +572,8 @@
     while (true) {
       try {
         const res = await fetch(base + 'poll?c=' + clientId + '&v=' + have, { cache: 'no-store' });
+        const where = res.headers.get('X-World');
+        if (where) worldState(where);
         if (res.status === 200) { applyFrame(new Uint8Array(await res.arrayBuffer())); have = 1; }
         else if (res.status !== 204) throw new Error('status ' + res.status);
         online(true);

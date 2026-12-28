@@ -5,8 +5,8 @@ public final class Wallpaper {
 	public static final String[] NAMES = {"Aurora", "Sunset", "Meadow", "Nether", "End", "Slate", "Warp", "Neon", "Tunnel"};
 	/** The first wallpaper that moves; this one and all after it are drawn in 3D and animated. */
 	public static final int FIRST_LIVE = 6;
-	/** What a new phone starts with. */
-	public static final int DEFAULT = 7;
+	/** What a new phone starts with: one that stands still, so an idle phone costs nothing to draw. */
+	public static final int DEFAULT = 0;
 
 	public static boolean live(int idx) {
 		return Math.floorMod(idx, NAMES.length) >= FIRST_LIVE;

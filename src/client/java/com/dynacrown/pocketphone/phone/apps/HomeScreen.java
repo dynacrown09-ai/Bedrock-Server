@@ -1,10 +1,15 @@
 package com.dynacrown.pocketphone.phone.apps;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.DynaBookIcon;
+import com.dynacrown.pocketphone.phone.DynaStoreIcon;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Icons;
 import com.dynacrown.pocketphone.phone.Key;
@@ -20,22 +25,22 @@ public final class HomeScreen extends App {
 	private static final int ICON = 26;
 	private static final int PER_PAGE = 9;
 
-	/** Nine apps fit on a page; the games have a page of their own. */
-	private static final Entry[][] PAGES = {
-		{
-			new Entry("DynaBook", "DynaBook", "dynabook", 0xFF4C8DFF, 0xFF1A56D6, DynaBookApp::new),
-			new Entry("GPS", "GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
-			new Entry("Notes", "Notes", "notes", 0xFFFFD866, 0xFFF0A21E, NotesApp::new),
-			new Entry("Weather", "Weather", "weather", 0xFF6FB7FF, 0xFF2E6FE0, WeatherApp::new),
-			new Entry("Clock", "Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
-			new Entry("Calc", "Calculator", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
-			new Entry("Usage", "Screen Time", "hourglass", 0xFF35D6C2, 0xFF0E8F8A, ScreenTimeApp::new),
-			new Entry("Settings", "Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
-		},
-		{
-			new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
-			new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
-		},
+	/** The apps every phone has. Nine fit on a page. */
+	private static final Entry[] FIRST = {
+		new Entry("DynaBook", "DynaBook", "dynabook", 0xFF4C8DFF, 0xFF1A56D6, DynaBookApp::new),
+		new Entry("GPS", "GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
+		new Entry("Notes", "Notes", "notes", 0xFFFFD866, 0xFFF0A21E, NotesApp::new),
+		new Entry("Weather", "Weather", "weather", 0xFF6FB7FF, 0xFF2E6FE0, WeatherApp::new),
+		new Entry("Clock", "Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
+		new Entry("Calc", "Calculator", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
+		new Entry("Usage", "Screen Time", "hourglass", 0xFF35D6C2, 0xFF0E8F8A, ScreenTimeApp::new),
+		new Entry("Settings", "Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
+		new Entry("Store", Catalog.STORE_NAME, "dynastore", 0xFF3D8BFF, 0xFF123A8A, StoreApp::new),
+	};
+	/** The games that come with the phone start the second page; apps from the store follow them. */
+	private static final Entry[] GAMES = {
+		new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
+		new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
 	};
 	private static final Entry[] DOCK = {
 		new Entry("Messages", "Messages", "chat", 0xFF5EE07A, 0xFF1FA84B, MessagesApp::new),
@@ -43,6 +48,13 @@ public final class HomeScreen extends App {
 		new Entry("Camera", "Camera", "camera", 0xFF4A505C, 0xFF1D2026, CameraApp::new),
 		new Entry("Photos", "Photos", "photos", 0xFFFF8FB0, 0xFFE0477A, GalleryApp::new),
 	};
+	private static final Map<String, Entry> STORE = new HashMap<>();
+
+	static {
+		for (Catalog.Item i : Catalog.ITEMS) {
+			STORE.put(i.id(), new Entry(i.label(), i.name(), i.icon(), i.top(), i.bottom(), i.make()));
+		}
+	}
 
 	/** The page asked for, and where the sliding picture currently is (in pages). */
 	private int page;
@@ -51,22 +63,42 @@ public final class HomeScreen extends App {
 	private int swipe;
 	private long swipeAt;
 	private boolean swiped;
+	/** Everything after the first page, in order; rebuilt when the installed apps change. */
+	private final List<Entry> more = new ArrayList<>();
+	private List<String> moreFor;
 
 	/** Colour of an app by its full name, for lists that show apps; grey when unknown. */
 	public static int colorOf(String name) {
-		for (Entry[] p : PAGES) {
-			for (Entry e : p) {
-				if (e.name.equals(name)) return e.top;
-			}
+		for (Entry e : FIRST) {
+			if (e.name.equals(name)) return e.top;
+		}
+		for (Entry e : GAMES) {
+			if (e.name.equals(name)) return e.top;
 		}
 		for (Entry e : DOCK) {
 			if (e.name.equals(name)) return e.top;
 		}
-		return 0xFF7A8496;
+		Catalog.Item item = Catalog.byName(name);
+		return item != null ? item.top() : 0xFF7A8496;
 	}
 
-	public static int pages() {
-		return PAGES.length;
+	private List<Entry> more() {
+		List<String> apps = phone.store.apps();
+		if (moreFor == null || !moreFor.equals(apps)) {
+			moreFor = new ArrayList<>(apps);
+			more.clear();
+			more.addAll(List.of(GAMES));
+			for (String id : apps) {
+				Entry e = STORE.get(id);
+				if (e != null) more.add(e);
+			}
+		}
+		return more;
+	}
+
+	/** Number of home pages; it grows as apps are installed. */
+	public int pages() {
+		return 1 + (more().size() + PER_PAGE - 1) / PER_PAGE;
 	}
 
 	public int page() {
@@ -74,7 +106,16 @@ public final class HomeScreen extends App {
 	}
 
 	public void showPage(int p) {
-		page = Math.max(0, Math.min(PAGES.length - 1, p));
+		page = Math.max(0, Math.min(pages() - 1, p));
+	}
+
+	/** Position of an installed store app: {page, slot}, or null when it is not on the home screen. */
+	public int[] slotOf(String name) {
+		List<Entry> list = more();
+		for (int i = 0; i < list.size(); i++) {
+			if (list.get(i).name.equals(name)) return new int[] {1 + i / PER_PAGE, i % PER_PAGE};
+		}
+		return null;
 	}
 
 	@Override
@@ -112,21 +153,27 @@ public final class HomeScreen extends App {
 		shown += (page - shown) * (1 - Math.exp(-dt * 0.02));
 		if (Math.abs(page - shown) < 0.004) shown = page;
 
+		List<Entry> rest = more();
+		int count = pages();
+		if (page >= count) page = count - 1;
 		int gap = (Phone.W - 3 * ICON) / 4;
-		for (int p = 0; p < PAGES.length; p++) {
+		for (int p = 0; p < count; p++) {
 			int ox = (int) Math.round((p - shown) * Phone.W);
 			if (Math.abs(ox) >= Phone.W) continue;
-			for (int i = 0; i < PAGES[p].length && i < PER_PAGE; i++) {
+			for (int i = 0; i < PER_PAGE; i++) {
+				int at = (p - 1) * PER_PAGE + i;
+				Entry e = p == 0 ? (i < FIRST.length ? FIRST[i] : null) : (at < rest.size() ? rest.get(at) : null);
+				if (e == null) break;
 				int x = ox + gap + (i % 3) * (ICON + gap);
 				int y = 51 + (i / 3) * 40;
-				icon(g, mx, my, PAGES[p][i], x, y, true);
+				icon(g, mx, my, e, x, y, true);
 			}
 		}
 
 		int dockY = Phone.H - 46;
 		// Page dots; click one to go to that page.
-		for (int p = 0; p < PAGES.length; p++) {
-			int dx = Phone.W / 2 - (PAGES.length * 8 - 4) / 2 + p * 8;
+		for (int p = 0; p < count; p++) {
+			int dx = Phone.W / 2 - (count * 8 - 4) / 2 + p * 8;
 			Draw.round(g, dx, dockY - 6, 4, 4, 2, p == page ? Theme.WHITE : 0x70FFFFFF);
 			int target = p;
 			hit(dx - 2, dockY - 9, 8, 9, () -> {
@@ -174,9 +221,10 @@ public final class HomeScreen extends App {
 	private void icon(Gfx g, int mx, int my, Entry e, int x, int y, boolean label) {
 		boolean hot = over(mx, my, x - 2, y - 2, ICON + 4, ICON + (label ? 14 : 4));
 		g.fill(x + 2, y + ICON, ICON - 4, 1, 0x40000000);
-		if (e.icon.equals("dynabook")) {
-			// DynaBook has its own picture instead of a glyph on a colour.
-			Draw.sprite(g, DynaBookIcon.PIXELS, DynaBookIcon.SIZE, DynaBookIcon.SIZE, x + (ICON - DynaBookIcon.SIZE) / 2, y + (ICON - DynaBookIcon.SIZE) / 2);
+		if (e.icon.equals("dynabook") || e.icon.equals("dynastore")) {
+			// DynaBook and the store have their own pictures instead of a glyph on a colour.
+			int[] px = e.icon.equals("dynabook") ? DynaBookIcon.PIXELS : DynaStoreIcon.PIXELS;
+			Draw.sprite(g, px, ICON, ICON, x, y);
 			if (hot) Draw.round(g, x, y, ICON, ICON, 7, 0x30FFFFFF);
 		} else {
 			Draw.roundGradient(g, x, y, ICON, ICON, 7, hot ? Draw.lighten(e.top, 0.18f) : e.top, hot ? Draw.lighten(e.bottom, 0.18f) : e.bottom);

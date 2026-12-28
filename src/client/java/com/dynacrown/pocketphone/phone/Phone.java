@@ -6,12 +6,14 @@ import java.util.Map;
 
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.apps.Catalog;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
 import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
 import com.dynacrown.pocketphone.phone.apps.PostApp;
+import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 
 /**
@@ -41,6 +43,9 @@ public final class Phone {
 	public final Social social;
 	public final ClockApp.State clock = new ClockApp.State();
 	public final List<Notice> notices = new ArrayList<>();
+	/** Downloads from the DynaAPP Store that are on their way. */
+	public final Installer installer = new Installer();
+	private final MobAlarm mobAlarm = new MobAlarm();
 	public long ticks;
 
 	private final List<App> stack = new ArrayList<>();
@@ -76,6 +81,10 @@ public final class Phone {
 	public App current() {
 		if (locked) return lock;
 		return stack.isEmpty() ? home : stack.get(stack.size() - 1);
+	}
+
+	public HomeScreen home() {
+		return (HomeScreen) home;
 	}
 
 	public boolean locked() {
@@ -132,6 +141,7 @@ public final class Phone {
 		messages.reset();
 		social.reset();
 		notices.clear();
+		mobAlarm.reset();
 		if (host.serverHasMod()) {
 			messages.hello();
 			social.sync();
@@ -317,10 +327,45 @@ public final class Phone {
 		ticks++;
 		if (bannerTicks > 0 && --bannerTicks == 0) banner = null;
 		clock.tick(this);
+		for (String id : installer.finished(host.nowMillis())) installed(id);
+		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {
 			recordUsage();
 			current().tick();
 		}
+	}
+
+	/** A download is complete: the app goes on the home screen. */
+	private void installed(String id) {
+		Catalog.Item item = Catalog.find(id);
+		if (item == null || !store.install(id)) return;
+		save();
+		if (visible && !locked && Catalog.STORE_NAME.equals(current().usageName())) {
+			// Already looking at the store: a short confirmation is enough.
+			sound(Host.Sound.NOTIFY);
+			toast(item.name() + " installed");
+			return;
+		}
+		notify(Catalog.STORE_NAME, item.name() + " is ready", () -> {
+			goHome();
+			launch(item.make().get());
+		});
+	}
+
+	/** Mob Checker's alarm; it also runs while the phone is in the pocket. */
+	private void watchForMonsters() {
+		Host.Mob m = mobAlarm.check(host, host.nowMillis());
+		if (m == null) return;
+		// With the radar on screen the danger is already in view; the sound is enough.
+		boolean watching = visible && !locked && current() instanceof RadarApp;
+		long blocks = Math.max(1, Math.round(m.distance(host.x(), host.y(), host.z())));
+		if (!watching) {
+			notify("Monster nearby", m.name() + ", " + blocks + (blocks == 1 ? " block away" : " blocks away"), () -> {
+				goHome();
+				launch(new RadarApp());
+			});
+		}
+		sound(Host.Sound.ALARM);
 	}
 
 	/** Screen time: credits the time since the last call to the app on screen. */

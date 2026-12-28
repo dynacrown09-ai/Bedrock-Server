@@ -9,7 +9,10 @@ import java.util.Map;
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.MessageBook;
 import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Draw;
+import com.dynacrown.pocketphone.phone.Host;
+import com.dynacrown.pocketphone.phone.Installer;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
@@ -18,6 +21,16 @@ import com.dynacrown.pocketphone.phone.Usage;
 import com.dynacrown.pocketphone.phone.Wallpaper;
 import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.CalcApp;
+import com.dynacrown.pocketphone.phone.apps.CameraApp;
+import com.dynacrown.pocketphone.phone.apps.Catalog;
+import com.dynacrown.pocketphone.phone.apps.DashApp;
+import com.dynacrown.pocketphone.phone.apps.GalleryApp;
+import com.dynacrown.pocketphone.phone.apps.LightApp;
+import com.dynacrown.pocketphone.phone.apps.MergeApp;
+import com.dynacrown.pocketphone.phone.apps.RadarApp;
+import com.dynacrown.pocketphone.phone.apps.SnakeApp;
+import com.dynacrown.pocketphone.phone.apps.TrackerApp;
+import com.dynacrown.pocketphone.phone.apps.VideoApp;
 import com.dynacrown.pocketphone.phone.apps.MunchApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 
@@ -259,7 +272,7 @@ public final class SelfTest {
 		sim.host.manualNow = now;
 		Phone p = sim.phone;
 		Usage pu = p.store.usage;
-		eq("new phone has the moving wallpaper", true, Wallpaper.live(p.store.wallpaper));
+		eq("new phone has a still wallpaper", false, Wallpaper.live(p.store.wallpaper));
 		sim.openPhone();
 		p.unlock();
 		for (int i = 0; i < 100; i++) {
@@ -325,7 +338,7 @@ public final class SelfTest {
 		sim.openPhone();
 		p.unlock();
 		p.goHome();
-		eq("home has two pages", 2, com.dynacrown.pocketphone.phone.apps.HomeScreen.pages());
+		eq("home has two pages", 2, p.home().pages());
 		p.key(Key.RIGHT);
 		for (int i = 0; i < 60; i++) {
 			sim.host.manualNow += 16;
@@ -362,6 +375,359 @@ public final class SelfTest {
 	}
 
 	/** Every wallpaper draws at any size and time; the moving ones move and repeat after a minute. */
+	/** The DynaAPP Store and the apps that come from it. */
+	private static void store(Path tmp) throws Exception {
+		eq("store has seven apps", 7, Catalog.ITEMS.size());
+		java.util.Set<String> ids = new java.util.HashSet<>(), names = new java.util.HashSet<>();
+		for (Catalog.Item i : Catalog.ITEMS) {
+			ids.add(i.id());
+			names.add(i.name());
+			eq(i.name() + " can be opened", true, i.make().get() != null);
+			eq(i.name() + " label fits under an icon", true, i.label().length() <= 7);
+		}
+		eq("store ids and names are all different", "7 7", ids.size() + " " + names.size());
+		eq("unknown app is not in the store", null, Catalog.find("nope"));
+		eq("size text", "860 KB|1.2 MB", Catalog.sizeText(860) + "|" + Catalog.sizeText(1200));
+
+		Installer in = new Installer();
+		eq("download time grows with size", "1200 2040", Installer.duration(0) + " " + Installer.duration(420));
+		eq("download starts", true, in.start("radar", 420, 10_000));
+		eq("download does not start twice", false, in.start("radar", 420, 10_500));
+		eq("half way", 0.5, in.progress("radar", 11_020));
+		eq("nothing finished yet", 0, in.finished(11_020).size());
+		eq("finished", "[radar]", in.finished(12_040));
+		eq("finished only once", false, in.busy());
+		in.start("snake", 240, 0);
+		in.cancel("snake");
+		eq("cancelled", -1.0, in.progress("snake", 5));
+
+		Path dir = Files.createTempDirectory(tmp, "store");
+		Sim sim = new Sim(dir, 1);
+		sim.host.manualNow = 1_800_000_000_000L;
+		sim.host.emptyWorld = true;
+		sim.openPhone();
+		Phone p = sim.phone;
+		p.unlock();
+		eq("new phone has no store apps", 0, p.store.apps().size());
+		Catalog.Item radar = Catalog.find(Catalog.RADAR);
+		p.installer.start(radar.id(), radar.sizeKb(), sim.host.manualNow);
+		sim.tick();
+		eq("not installed while downloading", false, p.store.installed(Catalog.RADAR));
+		sim.host.manualNow += Installer.duration(radar.sizeKb());
+		sim.tick();
+		eq("installed when the download ends", true, p.store.installed(Catalog.RADAR));
+		eq("installed apps are saved", "[radar]", Store.load(dir).apps().toString());
+		for (Catalog.Item i : Catalog.ITEMS) p.store.install(i.id());
+		eq("an app cannot be installed twice", 7, p.store.apps().size());
+		eq("nine apps still fit the second page", 2, p.home().pages());
+		p.goHome();
+		p.key(Key.RIGHT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		p.mouseDown(101, 64);
+		p.mouseUp(101, 64);
+		eq("third icon on the second page is the first store app", "Mob Checker", p.current().title());
+		p.goHome();
+		eq("removing an app", true, p.store.uninstall(Catalog.TORCH));
+		eq("removed app is gone", false, p.store.installed(Catalog.TORCH));
+		Files.writeString(dir.resolve("phone.json"), "{\"apps\":[\"snake\",\"snake\",7,\"\",\"from-a-newer-version\"]}");
+		Store odd = Store.load(dir);
+		eq("odd saved app list is cleaned up", "[snake, from-a-newer-version]", odd.apps().toString());
+
+		// Monster alarm: needs the app, a monster within 10 blocks, and stays quiet afterwards.
+		sim.host.events.clear();
+		for (int i = 0; i < 40; i++) sim.tick();
+		eq("no alarm in an empty world", false, sim.host.events.contains("sound:alarm"));
+		sim.closePhone();
+		sim.host.lurk();
+		int alarms = 0;
+		for (int i = 0; i < 200; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+			alarms += java.util.Collections.frequency(sim.host.events, "sound:alarm");
+			sim.host.events.clear();
+		}
+		eq("one alarm when a monster comes close, with the phone put away", 1, alarms);
+		eq("the alarm is shown outside the phone", "Monster nearby", sim.host.alertTitle);
+		p.store.uninstall(Catalog.RADAR);
+		for (int i = 0; i < 400; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+		}
+		sim.host.events.clear();
+		sim.host.lurk();
+		for (int i = 0; i < 200; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+		}
+		eq("no alarm without the app", false, sim.host.events.contains("sound:alarm"));
+		sim.host.emptyWorld = false;
+
+		eq("radar levels", RadarApp.SAFE + " " + RadarApp.DANGER + " " + RadarApp.DANGER + " " + RadarApp.CAUTION + " " + RadarApp.SAFE,
+				RadarApp.level(-1) + " " + RadarApp.level(3) + " " + RadarApp.level(10) + " " + RadarApp.level(24) + " " + RadarApp.level(24.5));
+		Sim fresh = new Sim(Files.createTempDirectory(tmp, "mobs"), 1);
+		List<TrackerApp.Kind> kinds = TrackerApp.kinds(fresh.host, TrackerApp.RANGE);
+		int sheep = 0, total = 0;
+		double before = -1;
+		boolean ordered = true;
+		for (TrackerApp.Kind k : kinds) {
+			if (k.name().equals("Sheep")) sheep = k.count();
+			total += k.count();
+			double d = k.nearest().distance(fresh.host.x(), fresh.host.y(), fresh.host.z());
+			if (d < before) ordered = false;
+			before = d;
+		}
+		eq("tracker counts the sheep", 3, sheep);
+		eq("tracker lists every creature once", fresh.host.nearbyMobs(TrackerApp.RANGE).size(), total);
+		eq("tracker lists the closest kind first", true, ordered);
+		eq("height text", "On your level|3 blocks above you|1 block below you",
+				TrackerApp.heightText(0.3) + "|" + TrackerApp.heightText(3.2) + "|" + TrackerApp.heightText(-1));
+		String ow = "minecraft:overworld";
+		eq("light: a torch makes it safe", LightApp.SAFE, LightApp.verdict(9, 0, true, false, ow));
+		eq("light: open sky by day", LightApp.SAFE_BY_DAY, LightApp.verdict(0, 15, false, false, ow));
+		eq("light: open sky at night", LightApp.SPAWNS, LightApp.verdict(0, 15, true, false, ow));
+		eq("light: a dark cave", LightApp.SPAWNS, LightApp.verdict(0, 0, false, false, ow));
+		eq("light: thunder", LightApp.SPAWNS, LightApp.verdict(0, 15, false, true, ow));
+		eq("light: no verdict in the Nether", LightApp.UNKNOWN, LightApp.verdict(0, 0, false, false, "minecraft:the_nether"));
+		eq("light: no verdict without a reading", LightApp.UNKNOWN, LightApp.verdict(-1, 15, false, false, ow));
+
+		// Ore Merge: the sliding rules.
+		sim.openPhone();
+		p.unlock();
+		MergeApp m = new MergeApp(5);
+		p.launch(m);
+		m.set(1, 1, 1, 1,  2, 0, 2, 0,  0, 0, 0, 3,  4, 5, 4, 5);
+		eq("merge: slide left", true, m.move(MergeApp.LEFT));
+		eq("merge: pairs fuse once each", "2 2", m.cell(0, 0) + " " + m.cell(1, 0));
+		eq("merge: gaps close before fusing", 3, m.cell(0, 1));
+		eq("merge: a single ore slides", 3, m.cell(0, 2));
+		eq("merge: different neighbours stay", "4 5 4 5", m.cell(0, 3) + " " + m.cell(1, 3) + " " + m.cell(2, 3) + " " + m.cell(3, 3));
+		eq("merge: score is 2^rank for each fusion", 4 + 4 + 8, m.score());
+		m.set(1, 2, 1, 2,  2, 1, 2, 1,  1, 2, 1, 2,  2, 1, 2, 1);
+		eq("merge: a full board without pairs is over", true, m.gameOver());
+		eq("merge: no move when over", false, m.move(MergeApp.UP));
+		MergeApp last = new MergeApp(5);
+		p.launch(last);
+		// One fusion is left; the ore that appears afterwards fills the board.
+		last.set(3, 3, 5, 4,  5, 4, 5, 4,  4, 5, 4, 5,  5, 4, 5, 4);
+		eq("merge: the last move", "true true 16", last.move(MergeApp.LEFT) + " " + last.gameOver() + " " + last.score());
+		eq("merge: best score is kept", 16, p.store.score(MergeApp.SCORE_KEY));
+		p.pop();
+		eq("merge: ore names", "Coal Netherite", MergeApp.oreName(1) + " " + MergeApp.oreName(MergeApp.GOAL));
+		p.pop();
+
+		// Snake: straight on into the wall.
+		SnakeApp sn = new SnakeApp(3);
+		p.launch(sn);
+		sim.renderPixels(-100, -100);
+		eq("snake waits for a key", false, sn.playing());
+		p.key(Key.SPACE);
+		eq("snake starts", true, sn.playing());
+		int x0 = sn.headX();
+		for (int i = 0; i < 40 && !sn.gameOver(); i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		eq("snake moves right", true, sn.headX() > x0);
+		p.key(Key.LEFT);
+		for (int i = 0; i < 30; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		eq("snake cannot turn back on itself", false, sn.gameOver());
+		for (int i = 0; i < 400 && !sn.gameOver(); i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		eq("snake ends at the wall", true, sn.gameOver());
+		p.pop();
+
+		// Danger Dash: standing still in the middle lane does not last.
+		DashApp d = new DashApp(4);
+		p.launch(d);
+		sim.renderPixels(-100, -100);
+		eq("dash starts with three hearts", 3, d.lives());
+		p.key(Key.SPACE);
+		eq("dash runs", true, d.playing());
+		p.key(Key.A);
+		eq("dash changes lane", -1, d.lane());
+		p.key(Key.A);
+		eq("dash stays on the road", -1, d.lane());
+		p.key(Key.D);
+		eq("dash comes back to the middle", 0, d.lane());
+		p.key(Key.SPACE);
+		sim.host.manualNow += 32;
+		sim.renderPixels(-100, -100);
+		eq("dash jumps", true, d.inAir());
+		for (int i = 0; i < 6000 && !d.gameOver(); i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		eq("dash ends when the hearts are gone", "true 0", d.gameOver() + " " + d.lives());
+		eq("dash keeps the best score", true, p.store.score(DashApp.SCORE_KEY) > 0 && p.store.score(DashApp.SCORE_KEY) == d.score());
+		p.pop();
+		sim.host.manualNow = -1;
+	}
+
+	/** The world behind the phone, the camera that films it, and the videos. */
+	private static void video(Path tmp) throws Exception {
+		// The world: the same numbers always give the same picture.
+		World a = new World(), b = new World();
+		int w = 96, h = 54;
+		int[] p1 = new int[w * h], p2 = new int[w * h], p3 = new int[w * h];
+		a.render(p1, w, h, 128.5, -342.5, 205, World.OVERWORLD, 6000, false);
+		a.render(p3, w, h, 131.5, -340.5, 215, World.OVERWORLD, 6000, false);
+		b.render(p2, w, h, 128.5, -342.5, 205, World.OVERWORLD, 6000, false);
+		eq("world: same place, same picture", true, java.util.Arrays.equals(p1, p2));
+		eq("world: another place, another picture", false, java.util.Arrays.equals(p1, p3));
+		for (int dim = 0; dim < 3; dim++) {
+			java.util.Set<Integer> colors = new java.util.HashSet<>();
+			int[] px = new int[w * h];
+			java.util.Arrays.fill(px, -5);
+			a.render(px, w, h, 128.5, -342.5, 205, dim, 18000, dim == 0);
+			boolean all = true;
+			for (int c : px) {
+				if (c == -5) all = false;
+				colors.add(c);
+			}
+			eq("world " + dim + ": every pixel is drawn", true, all);
+			eq("world " + dim + ": it is a picture, not a flat colour", true, colors.size() > 12);
+		}
+		boolean above = true;
+		for (int i = 0; i < 400; i++) {
+			double x = 128.5 + i * 1.7, z = -342.5 - i * 0.9;
+			for (int dim = 0; dim < 3; dim++) {
+				if (World.eye(x, z, dim) < Math.floor(World.smooth(x, z, dim)) + 1.5) above = false;
+			}
+		}
+		eq("world: the eyes are above the ground", true, above);
+
+		Path dir = Files.createTempDirectory(tmp, "video");
+		Sim sim = new Sim(dir, 1);
+		sim.host.manualNow = 1_800_000_000_000L;
+		sim.openPhone();
+		Phone p = sim.phone;
+		p.unlock();
+		int[] frame = sim.renderPixels(-100, -100);
+		eq("around the phone nothing is drawn, so the world shows", ImageGfx.KEY, frame[0]);
+		eq("the phone itself is drawn", true, frame[(Sim.VH / 2) * Sim.VW + Sim.VW / 2] != ImageGfx.KEY);
+		int[] staged = sim.stage(frame.clone(), 448);
+		boolean holes = false;
+		for (int c : staged) {
+			if (c == ImageGfx.KEY) holes = true;
+		}
+		eq("the stage has the world in every gap", "112896 false", staged.length + " " + holes);
+		eq("world state for the page has nine numbers", 9, sim.host.worldState().split(" ").length);
+		int[] view = sim.host.viewPixels(Clip.W, Clip.H, false), self = sim.host.viewPixels(Clip.W, Clip.H, true);
+		eq("the camera sees a picture of the right size", Clip.W * Clip.H, view.length);
+		eq("the camera picture is solid", 0xFF, view[0] >>> 24);
+		eq("a selfie is another picture", false, java.util.Arrays.equals(view, self));
+
+		// Filming.
+		CameraApp cam = new CameraApp();
+		p.launch(cam);
+		sim.renderPixels(-100, -100);
+		cam.videoMode(true);
+		eq("no videos yet", 0, Clip.list(Clip.dir(sim.host)).size());
+		cam.shutter();
+		eq("the red button starts filming", true, cam.recording());
+		for (int i = 0; i < 30; i++) {
+			sim.tick();
+			sim.renderPixels(-100, -100);
+		}
+		eq("ten pictures a second", 1500, cam.filmedMillis());
+		cam.videoMode(false);
+		cam.shutter();
+		eq("the mode cannot change while filming, and the button stops it", false, cam.recording());
+		List<String> names = Clip.list(Clip.dir(sim.host));
+		eq("the video is saved", 1, names.size());
+		Clip clip = Clip.load(Clip.dir(sim.host), names.get(0));
+		eq("the saved video", "54x30, 15 pictures, 10 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
+		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(14)));
+		Clip poster = Clip.load(Clip.dir(sim.host), names.get(0), 1);
+		eq("the first picture alone can be read, with the full length", "1 1500 true",
+				poster.frames.size() + " " + poster.totalMillis() + " " + java.util.Arrays.equals(poster.frames.get(0), clip.frames.get(0)));
+		// Saving loses a little colour (5-6-5 bits); saving what was loaded loses nothing more.
+		Path copy = Files.createTempDirectory(tmp, "copy");
+		String again = Clip.save(copy, 5, clip.frames);
+		Clip second = Clip.load(copy, again);
+		boolean same = second.frames.size() == clip.frames.size();
+		for (int i = 0; same && i < clip.frames.size(); i++) same = java.util.Arrays.equals(second.frames.get(i), clip.frames.get(i));
+		eq("a video survives saving and loading", true, same);
+		int worst = 0;
+		int[] live = sim.host.viewPixels(Clip.W, Clip.H, false);
+		Clip.save(copy, 6, List.of(live));
+		int[] back = Clip.load(copy, Clip.list(copy).get(0)).frames.get(0);
+		for (int i = 0; i < live.length; i++) {
+			for (int sh = 0; sh <= 16; sh += 8) worst = Math.max(worst, Math.abs((live[i] >> sh & 255) - (back[i] >> sh & 255)));
+		}
+		eq("colours change by 7 at most", true, worst <= 7);
+		eq("a video file is small", true, Clip.size(Clip.dir(sim.host), names.get(0)) < 15 * Clip.W * Clip.H);
+
+		cam.videoMode(true);
+		cam.shutter();
+		for (int i = 0; i < 6; i++) sim.tick();
+		cam.shutter();
+		eq("a slip of the finger is not saved", 1, Clip.list(Clip.dir(sim.host)).size());
+		sim.host.manualNow += 5000;
+		cam.shutter();
+		for (int i = 0; i < 450; i++) sim.tick();
+		eq("filming stops by itself after twenty seconds", false, cam.recording());
+		names = Clip.list(Clip.dir(sim.host));
+		eq("the long video is saved, newest first", "2 20000", names.size() + " " + Clip.load(Clip.dir(sim.host), names.get(0)).millis());
+		sim.host.manualNow += 5000;
+		cam.shutter();
+		for (int i = 0; i < 20; i++) sim.tick();
+		sim.closePhone();
+		eq("putting the phone away saves what was filmed", 3, Clip.list(Clip.dir(sim.host)).size());
+		sim.openPhone();
+		p.unlock();
+		Files.writeString(Clip.dir(sim.host).resolve("video-9999999999999.ppv"), "not a video");
+		eq("a damaged file does not load", null, Clip.load(Clip.dir(sim.host), "video-9999999999999.ppv"));
+
+		// Photos show what the camera saw.
+		int photos = sim.host.photos().size();
+		cam.videoMode(false);
+		cam.shutter();
+		for (int i = 0; i < 30; i++) sim.tick();
+		eq("a photo is taken and the phone comes back", (photos + 1) + " true", sim.host.photos().size() + " " + sim.open);
+		eq("the photo has a picture", Clip.W * Clip.H, sim.host.photoPixels(sim.host.photos().get(0), Clip.W, Clip.H).length);
+
+		// Watching.
+		p.goHome();
+		p.launch(new GalleryApp(true));
+		sim.renderPixels(-100, -100);
+		names = Clip.list(Clip.dir(sim.host));
+		VideoApp player = new VideoApp(names.get(names.size() - 1));
+		p.launch(player);
+		sim.renderPixels(-100, -100);
+		eq("the video starts at the beginning", 0, player.frame());
+		sim.host.manualNow += 520;
+		sim.renderPixels(-100, -100);
+		eq("half a second later it shows the sixth picture", 5, player.frame());
+		p.key(Key.SPACE);
+		sim.host.manualNow += 700;
+		sim.renderPixels(-100, -100);
+		eq("space pauses", "true 5", player.paused() + " " + player.frame());
+		p.key(Key.SPACE);
+		for (int i = 0; i < 4; i++) {
+			sim.host.manualNow += 500;
+			sim.renderPixels(-100, -100);
+		}
+		eq("the video starts again at its end", 10, player.frame());
+		VideoApp broken = new VideoApp("video-9999999999999.ppv");
+		p.launch(broken);
+		sim.renderPixels(-100, -100);
+		p.pop();
+		player.onAction();
+		eq("the bin asks first", "Delete video?", player.title());
+		player.onAction();
+		eq("the video is deleted and the player closes", (names.size() - 1) + " Photos", Clip.list(Clip.dir(sim.host)).size() + " " + p.current().title());
+		sim.host.manualNow = -1;
+	}
+
 	private static void wallpapers() {
 		int most = 0;
 		for (int i = 0; i < Wallpaper.NAMES.length; i++) {
@@ -750,6 +1116,8 @@ public final class SelfTest {
 		frames(tmp);
 		screenTime(tmp);
 		wallpapers();
+		store(tmp);
+		video(tmp);
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());
 
 		System.out.println(passed + " passed, " + failed + " failed");

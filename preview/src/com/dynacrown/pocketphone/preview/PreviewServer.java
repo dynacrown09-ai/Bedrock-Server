@@ -51,6 +51,24 @@ public final class PreviewServer {
 	private static int[] latest;
 	private static long version;
 	private static long frames;
+	/** Where the pretend player is and what the world is like, as the page needs it. Guarded by LOCK. */
+	private static String world = "";
+	private static byte[] worldBytes = new byte[0];
+	private static long worldVersion;
+	private static long ticks;
+
+	/** Tells the pages about the world when it changed. LOCK must be held. */
+	private static void world() {
+		String now = sim.host.worldState();
+		if (now.equals(world)) return;
+		world = now;
+		byte[] text = now.getBytes(StandardCharsets.ISO_8859_1);
+		worldBytes = new byte[text.length + 1];
+		worldBytes[0] = 2;
+		System.arraycopy(text, 0, worldBytes, 1, text.length);
+		worldVersion++;
+		LOCK.notifyAll();
+	}
 
 	/** One browser tab. */
 	private static final class Client {
@@ -59,6 +77,7 @@ public final class PreviewServer {
 		/** The picture this browser has, or null when it has none. */
 		int[] has;
 		long hasVersion = -1;
+		long hasWorld = -1;
 		final StringBuilder sounds = new StringBuilder();
 		int inFlight;
 		long lastSeen = System.nanoTime();
@@ -89,8 +108,8 @@ public final class PreviewServer {
 		Path data = Path.of(args.length > 1 ? args[1] : "preview/out/data-live");
 		sim = new Sim(data, 1);
 		sim.demoData();
-		// Standing still keeps the world behind the phone from changing all the time.
-		sim.host.moving = false;
+		// The pretend player strolls about. The page draws the world itself from a few numbers
+		// (see world()), so a moving world costs no pictures on the line.
 		sim.openPhone();
 		latest = new int[Sim.VW * Sim.VH];
 		synchronized (LOCK) {
@@ -132,6 +151,8 @@ public final class PreviewServer {
 					while (now - nextTick >= 0) {
 						sim.tick();
 						nextTick += 50_000_000L;
+						// Five times a second is enough: the page walks on by itself in between.
+						if (++ticks % 4 == 0) world();
 					}
 					dropStale(now);
 					if (CLIENTS.isEmpty()) sim.host.events.clear();
@@ -296,9 +317,22 @@ public final class PreviewServer {
 				} catch (NumberFormatException e) {
 					// keep the default
 				}
-				BufferedImage img = new BufferedImage(Sim.VW * k, Sim.VH * k, BufferedImage.TYPE_INT_RGB);
+				// With w=..., the picture is that wide and shows the world behind the phone, as the page does.
+				int wide = Sim.VW;
+				try {
+					if (rq.param("w") != null) wide = Math.max(Sim.VW, Math.min(640, Integer.parseInt(rq.param("w"))));
+				} catch (NumberFormatException e) {
+					// keep the plain picture
+				}
+				int[] shown = px;
+				if (rq.param("w") != null) {
+					synchronized (LOCK) {
+						shown = sim.stage(px, wide);
+					}
+				}
+				BufferedImage img = new BufferedImage(wide * k, Sim.VH * k, BufferedImage.TYPE_INT_RGB);
 				for (int y = 0; y < Sim.VH * k; y++) {
-					for (int x = 0; x < Sim.VW * k; x++) img.setRGB(x, y, px[y / k * Sim.VW + x / k]);
+					for (int x = 0; x < wide * k; x++) img.setRGB(x, y, shown[y / k * wide + x / k]);
 				}
 				ByteArrayOutputStream png = new ByteArrayOutputStream(32 * 1024);
 				ImageIO.write(img, "png", png);
@@ -312,6 +346,25 @@ public final class PreviewServer {
 				}
 				crc.update(rgb);
 				send(out, 200, "image/png", png.toByteArray(), close, "X-Info", info, "X-Sum", Long.toHexString(crc.getValue()));
+			}
+			case "/world.rgb" -> {
+				// The world as World.java draws it, 3 bytes a pixel: lets a test compare it with the page's copy.
+				try {
+					int w = Math.max(1, Math.min(640, Integer.parseInt(rq.param("w"))));
+					int h = Math.max(1, Math.min(360, Integer.parseInt(rq.param("h"))));
+					int[] px = new int[w * h];
+					new World().render(px, w, h, Double.parseDouble(rq.param("x")), Double.parseDouble(rq.param("z")), Double.parseDouble(rq.param("yaw")),
+							Integer.parseInt(rq.param("dim")), Long.parseLong(rq.param("clock")), "1".equals(rq.param("rain")));
+					byte[] rgb = new byte[px.length * 3];
+					for (int i = 0; i < px.length; i++) {
+						rgb[i * 3] = (byte) (px[i] >> 16);
+						rgb[i * 3 + 1] = (byte) (px[i] >> 8);
+						rgb[i * 3 + 2] = (byte) px[i];
+					}
+					send(out, 200, "application/octet-stream", rgb, close);
+				} catch (RuntimeException e) {
+					send(out, 400, "text/plain", "bad numbers".getBytes(StandardCharsets.UTF_8), close);
+				}
 			}
 			default -> send(out, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8), close);
 		}
@@ -329,6 +382,7 @@ public final class PreviewServer {
 				}
 			}
 			try {
+				world();
 				publish();
 			} catch (RuntimeException e) {
 				e.printStackTrace();
@@ -341,6 +395,7 @@ public final class PreviewServer {
 		String id = String.valueOf(rq.param("c"));
 		boolean fresh = "0".equals(rq.param("v"));
 		byte[] frame = null;
+		String place;
 		synchronized (LOCK) {
 			Client c = null;
 			for (Client x : CLIENTS) {
@@ -367,9 +422,11 @@ public final class PreviewServer {
 			}
 			c.lastSeen = System.nanoTime();
 			if (c.news()) frame = c.take();
+			world();
+			place = world;
 		}
-		if (frame == null) send(out, 204, null, NONE, close);
-		else send(out, 200, "application/octet-stream", frame, close);
+		if (frame == null) send(out, 204, null, NONE, close, "X-World", place);
+		else send(out, 200, "application/octet-stream", frame, close, "X-World", place);
 	}
 
 	// ---------------------------------------------------------------- WebSocket
@@ -397,14 +454,22 @@ public final class PreviewServer {
 		Thread writer = new Thread(() -> {
 			try {
 				while (true) {
-					byte[] frame;
+					byte[] frame = null;
+					byte[] place = null;
 					synchronized (LOCK) {
-						while (!c.gone && !(c.news() && c.inFlight < WINDOW)) LOCK.wait(1000);
+						while (!c.gone && !(c.news() && c.inFlight < WINDOW) && c.hasWorld == worldVersion) LOCK.wait(1000);
 						if (c.gone) return;
-						frame = c.take();
-						c.inFlight++;
+						if (c.hasWorld != worldVersion) {
+							place = worldBytes;
+							c.hasWorld = worldVersion;
+						}
+						if (c.news() && c.inFlight < WINDOW) {
+							frame = c.take();
+							c.inFlight++;
+						}
 					}
-					write(out, 2, frame);
+					if (place != null) write(out, 2, place);
+					if (frame != null) write(out, 2, frame);
 				}
 			} catch (IOException | InterruptedException | RuntimeException e) {
 				// handled by the reader below, which notices the closed socket
@@ -548,6 +613,7 @@ public final class PreviewServer {
 				if (sim.host.serverMod) sim.phone.connected();
 			}
 			case "walk" -> sim.host.moving = !sim.host.moving;
+			case "mob" -> sim.host.lurk();
 			default -> {
 				// unknown command from the page: ignore
 			}

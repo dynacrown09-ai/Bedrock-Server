@@ -10,16 +10,43 @@ import java.nio.file.Path;
 import javax.imageio.ImageIO;
 
 /**
- * Turns art/dynabook-icon.png into the pixel table the phone draws on the home screen.
- * Run after changing the picture: java -cp preview/out/classes ...MakeIcon
+ * Turns the pictures in art/ into the pixel tables the phone draws on the home screen.
+ * Run after changing a picture: java -cp preview/out/classes ...MakeIcon
+ *
+ * <p>With arguments it converts one picture: MakeIcon picture.png Output.java ClassName "what it is".
+ * "shrink in.png out.png size" makes a small copy of a large picture to keep in art/.
  */
 public final class MakeIcon {
 	private static final int SIZE = 26;
 	private static final int RADIUS = 7;
+	private static final String DIR = "src/client/java/com/dynacrown/pocketphone/phone/";
 
 	public static void main(String[] args) throws IOException {
-		Path src = Path.of(args.length > 0 ? args[0] : "art/dynabook-icon.png");
-		Path dst = Path.of(args.length > 1 ? args[1] : "src/client/java/com/dynacrown/pocketphone/phone/DynaBookIcon.java");
+		if (args.length == 4 && args[0].equals("shrink")) {
+			shrink(Path.of(args[1]), Path.of(args[2]), Integer.parseInt(args[3]));
+		} else if (args.length >= 3) {
+			make(Path.of(args[0]), Path.of(args[1]), args[2], args.length > 3 ? args[3] : args[2]);
+		} else {
+			make(Path.of("art/dynabook-icon.png"), Path.of(DIR + "DynaBookIcon.java"), "DynaBookIcon", "The DynaBook app icon");
+			make(Path.of("art/dynastore-icon.png"), Path.of(DIR + "DynaStoreIcon.java"), "DynaStoreIcon", "The DynaAPP Store icon");
+		}
+	}
+
+	private static void shrink(Path src, Path dst, int size) throws IOException {
+		BufferedImage im = ImageIO.read(new File(src.toString()));
+		if (im == null) throw new IOException("not an image: " + src);
+		BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+		int w = im.getWidth(), h = im.getHeight();
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				out.setRGB(x, y, average(im, x * w / (double) size, y * h / (double) size, (x + 1) * w / (double) size, (y + 1) * h / (double) size));
+			}
+		}
+		ImageIO.write(out, "png", new File(dst.toString()));
+		System.out.println("wrote " + dst + " (" + size + "x" + size + ") from " + w + "x" + h + " picture");
+	}
+
+	private static void make(Path src, Path dst, String name, String what) throws IOException {
 		BufferedImage im = ImageIO.read(new File(src.toString()));
 		if (im == null) throw new IOException("not an image: " + src);
 		int w = im.getWidth(), h = im.getHeight();
@@ -32,16 +59,16 @@ public final class MakeIcon {
 		}
 		StringBuilder sb = new StringBuilder();
 		sb.append("package com.dynacrown.pocketphone.phone;\n\n");
-		sb.append("/**\n * The DynaBook app icon as ").append(SIZE).append("x").append(SIZE).append(" pixels (0 = transparent corner).\n");
-		sb.append(" * Generated from art/dynabook-icon.png by the preview tool MakeIcon; do not edit by hand.\n */\n");
-		sb.append("public final class DynaBookIcon {\n\tpublic static final int SIZE = ").append(SIZE).append(";\n\n");
+		sb.append("/**\n * ").append(what).append(" as ").append(SIZE).append("x").append(SIZE).append(" pixels (0 = transparent corner).\n");
+		sb.append(" * Generated from ").append(src.toString().replace('\\', '/')).append(" by the preview tool MakeIcon; do not edit by hand.\n */\n");
+		sb.append("public final class ").append(name).append(" {\n\tpublic static final int SIZE = ").append(SIZE).append(";\n\n");
 		sb.append("\tpublic static final int[] PIXELS = {\n");
 		for (int i = 0; i < out.length; i++) {
 			if (i % 13 == 0) sb.append("\t\t");
 			sb.append(String.format("0x%08X,", out[i]));
 			sb.append(i % 13 == 12 ? "\n" : " ");
 		}
-		sb.append("\t};\n\n\tprivate DynaBookIcon() {\n\t}\n}\n");
+		sb.append("\t};\n\n\tprivate ").append(name).append("() {\n\t}\n}\n");
 		Files.writeString(dst, sb.toString(), StandardCharsets.UTF_8);
 		System.out.println("wrote " + dst + " from " + w + "x" + h + " picture");
 	}

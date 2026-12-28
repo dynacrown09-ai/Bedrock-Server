@@ -1,9 +1,13 @@
 package com.dynacrown.pocketphone.phone.apps;
 
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import com.dynacrown.pocketphone.phone.App;
+import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Host;
@@ -23,9 +27,19 @@ public final class GalleryApp extends App {
 	private final Consumer<String> onPick;
 	private String viewing;
 	private boolean confirm;
+	/** Showing the videos instead of the photos. */
+	private boolean videos;
+	/** First picture and length of each video, read once. */
+	private final Map<String, Clip> posters = new HashMap<>();
 
 	public GalleryApp() {
 		this(null);
+	}
+
+	/** Opens on the videos when {@code videos} is true. */
+	public GalleryApp(boolean videos) {
+		this(null);
+		this.videos = videos;
 	}
 
 	/** Picker mode: tapping a photo closes the screen and hands the photo's name to {@code onPick}. */
@@ -84,11 +98,19 @@ public final class GalleryApp extends App {
 			viewer(g, mx, my, photos);
 			return;
 		}
+		int top = Phone.TOP;
+		if (onPick == null) {
+			tabs(g, photos.size());
+			top += TABS;
+			if (videos) {
+				videoGrid(g, mx, my, top);
+				return;
+			}
+		}
 		if (photos.isEmpty()) {
 			empty(g, "photos", "No photos yet", "Open the Camera to take one.");
 			return;
 		}
-		int top = Phone.TOP;
 		int h = Phone.BOTTOM - top;
 		int gap = (Phone.W - 3 * CELL_W) / 4;
 		int rows = (photos.size() + 2) / 3;
@@ -115,6 +137,66 @@ public final class GalleryApp extends App {
 				} else {
 					viewing = name;
 				}
+			});
+		}
+		unclip(g);
+		scroll.bar(g, Phone.W);
+	}
+
+	private static final int TABS = 20;
+
+	private void tabs(Gfx g, int photoCount) {
+		int top = Phone.TOP;
+		int videoCount = Clip.list(Clip.dir(phone.host)).size();
+		int tw = (Phone.W - 8) / 2;
+		for (int i = 0; i < 2; i++) {
+			int x = 4 + i * tw;
+			boolean on = videos == (i == 1);
+			if (on) Draw.round(g, x + 1, top + 4, tw - 2, 12, 4, accent());
+			Draw.textC(g, (i == 0 ? "Photos " + photoCount : "Videos " + videoCount), x + tw / 2, top + 7, on ? Theme.WHITE : Theme.SUB);
+			boolean want = i == 1;
+			hit(x, top, tw, TABS, () -> {
+				if (videos == want) return;
+				phone.click();
+				videos = want;
+				scroll.off = 0;
+			});
+		}
+	}
+
+	private void videoGrid(Gfx g, int mx, int my, int top) {
+		Path dir = Clip.dir(phone.host);
+		List<String> names = Clip.list(dir);
+		if (names.isEmpty()) {
+			empty(g, "camera", "No videos yet", "In the Camera, choose VIDEO and press the red button.");
+			return;
+		}
+		int h = Phone.BOTTOM - top;
+		int gap = (Phone.W - 3 * CELL_W) / 4;
+		int rows = (names.size() + 2) / 3;
+		scroll.view(top, h);
+		scroll.content(rows * (CELL_H + gap) + gap);
+		clip(g, 0, top, Phone.W, h);
+		for (int i = 0; i < names.size(); i++) {
+			int x = gap + (i % 3) * (CELL_W + gap);
+			int y = top + gap + (i / 3) * (CELL_H + gap) - scroll.off;
+			if (y + CELL_H <= top || y >= top + h) continue;
+			String name = names.get(i);
+			Clip c = posters.computeIfAbsent(name, n -> Clip.load(dir, n, 1));
+			if (c != null) {
+				Draw.image(g, Clip.shrink(c.frames.get(0), c.w, c.h, TW, TH), TW, TH, x, y, 2);
+				String t = Clip.time(c.totalMillis());
+				int tw = g.textWidth(t);
+				g.fill(x + CELL_W - tw - 3, y + CELL_H - 10, tw + 3, 10, 0xB0000000);
+				g.text(t, x + CELL_W - tw - 1, y + CELL_H - 8, Theme.WHITE);
+			} else {
+				g.fill(x, y, CELL_W, CELL_H, Theme.CARD);
+			}
+			VideoApp.playMark(g, x + 7, y + 7, 0xE0FFFFFF);
+			if (over(mx, my, x, y, CELL_W, CELL_H)) Draw.roundOutline(g, x - 1, y - 1, CELL_W + 2, CELL_H + 2, 0, Theme.WHITE);
+			hit(x, y, CELL_W, CELL_H, () -> {
+				phone.click();
+				phone.launch(new VideoApp(name));
 			});
 		}
 		unclip(g);

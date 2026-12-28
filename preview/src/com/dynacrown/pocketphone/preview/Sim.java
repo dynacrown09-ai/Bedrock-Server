@@ -125,9 +125,29 @@ final class Sim {
 	private ImageGfx surface;
 
 	BufferedImage render(int mx, int my) {
+		return wide(mx, my, VW);
+	}
+
+	/** A picture of the phone with {@code w} pixels of world behind it (before enlarging). */
+	BufferedImage wide(int mx, int my, int w) {
 		int[] px = renderPixels(mx, my);
-		BufferedImage img = new BufferedImage(surface.width, surface.height, BufferedImage.TYPE_INT_RGB);
-		img.setRGB(0, 0, surface.width, surface.height, px, 0, surface.width);
+		int[] small = px;
+		if (scale != 1) {
+			small = new int[VW * VH];
+			for (int y = 0; y < VH; y++) {
+				for (int x = 0; x < VW; x++) small[y * VW + x] = px[y * scale * surface.width + x * scale];
+			}
+		}
+		int[] back = stage(small, w);
+		BufferedImage img = new BufferedImage(w * scale, VH * scale, BufferedImage.TYPE_INT_RGB);
+		int left = (w - VW) / 2;
+		for (int y = 0; y < VH * scale; y++) {
+			for (int x = 0; x < w * scale; x++) {
+				int sx = x - left * scale;
+				int c = sx >= 0 && sx < surface.width ? px[y * surface.width + sx] : ImageGfx.KEY;
+				img.setRGB(x, y, c == ImageGfx.KEY ? back[y / scale * w + x / scale] : c);
+			}
+		}
 		return img;
 	}
 
@@ -139,9 +159,7 @@ final class Sim {
 		if (surface == null) surface = new ImageGfx(VW * scale, VH * scale, scale);
 		ImageGfx g = surface;
 		g.reset();
-		world(g);
 		if (open) {
-			g.fill(0, 0, VW, VH, 0x90101010);
 			g.origin(OX, OY);
 			int before = g.rects;
 			phone.render(g, mx, my);
@@ -164,45 +182,26 @@ final class Sim {
 			}
 			if (flash > 0) g.fill(0, 0, VW, VH, Draw.alpha(0xFFFFFFFF, flash * 40));
 		}
+		g.finish();
 		return g.px;
 	}
 
-	/** Simple stand-in for the game world behind the phone. */
-	private void world(ImageGfx g) {
-		boolean night = phone.night();
-		boolean rain = host.raining();
-		int top, bottom, ground;
-		switch (host.dim) {
-			case "minecraft:the_nether" -> {
-				top = 0xFF2A0808;
-				bottom = 0xFF5A1410;
-				ground = 0xFF3A1010;
-			}
-			case "minecraft:the_end" -> {
-				top = 0xFF07040F;
-				bottom = 0xFF1A0E2A;
-				ground = 0xFFC9CA8E;
-			}
-			default -> {
-				top = rain ? 0xFF4A5566 : night ? 0xFF060A1E : 0xFF6FA8F5;
-				bottom = rain ? 0xFF76808F : night ? 0xFF1A1F3C : 0xFFBFDCFF;
-				ground = night ? 0xFF1F4A22 : 0xFF4E9A3F;
+	/**
+	 * Puts the world behind a picture from {@link #renderPixels}, the way the page does it in the
+	 * browser. {@code px} is {@code VW*VH} pixels; the world is drawn {@code w} wide, with the phone
+	 * view in the middle. Returns {@code w*VH} pixels.
+	 */
+	int[] stage(int[] px, int w) {
+		int[] out = new int[w * VH];
+		host.world.render(out, w, VH, host.px, host.pz, host.yawDeg, World.dimOf(host.dim), host.clock, host.raining());
+		int left = (w - VW) / 2;
+		for (int y = 0; y < VH; y++) {
+			for (int x = 0; x < w; x++) {
+				int sx = x - left;
+				int c = sx >= 0 && sx < VW ? px[y * VW + sx] : ImageGfx.KEY;
+				out[y * w + x] = c == ImageGfx.KEY ? 0xFF000000 | out[y * w + x] : c;
 			}
 		}
-		g.gradient(0, 0, VW, VH, top, bottom);
-		for (int x = 0; x < VW; x += 4) {
-			double t = (x + host.yawDeg * 2) / 40.0;
-			int h = (int) (VH * (0.58 + 0.05 * Math.sin(t) + 0.03 * Math.sin(t * 2.3 + 1)));
-			h -= h % 4;
-			g.fill(x, h, 4, VH - h, ground);
-			g.fill(x, h + 4, 4, VH - h - 4, Draw.darken(ground, 0.25f));
-		}
-		if (rain) {
-			for (int i = 0; i < 40; i++) {
-				int x = (i * 37 + (int) host.tick * 3) % VW;
-				int y = (i * 53 + (int) host.tick * 11) % VH;
-				g.fill(x, y, 1, 5, 0x809FC4FF);
-			}
-		}
+		return out;
 	}
 }

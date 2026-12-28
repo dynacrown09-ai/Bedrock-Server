@@ -2,6 +2,8 @@
 
 A phone you can carry in Minecraft: Java Edition (Fabric). Original code and artwork, MIT licence.
 
+![The phone in the preview world](docs/world.png)
+
 ![Every screen of the phone](docs/preview.png)
 
 ## Status
@@ -14,13 +16,23 @@ usable phone so far.
 ## What the phone has
 
 - Lock screen and home screen (two pages: swipe, scroll or use the arrow keys), six accent colours
-- Nine wallpapers; three of them are moving 3D scenes (Warp, Neon, Tunnel), drawn by code like the rest
+- Nine wallpapers drawn by code. Six stand still; three are moving 3D scenes (Warp, Neon, Tunnel)
+  that you can switch on in Settings. A new phone starts with a still one.
 - DynaBook: a feed where players post text and photos taken with the phone camera, like and comment,
   add each other as friends and chat; posts are kept by the server
 - Messages and Contacts: write to other players; history is kept by the server
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
-- Camera and Photos
+- Camera and Photos: a live viewfinder, photos, selfies, and videos of up to 20 seconds
+  (10 pictures a second, 54 x 30 pixels, kept in the `videos` folder of the phone's data);
+  Photos plays them back
+- DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
+  Everything in it is free and ships with the mod; "downloading" is a short wait.
+  - Mob Checker: a radar of the creatures around you and a monster alarm that also warns with the phone put away
+  - Mob Tracker: pick a kind of creature and follow the arrow to the closest one
+  - Light Meter: whether monsters can spawn where you stand
+  - Torch: turns the screen into a lamp
+  - Danger Dash (three-lane endless run), Snake, Ore Merge (slide ores together up to netherite)
 - Two games, best scores kept on the phone:
   - Brick Breaker: hold Left/Right to move the paddle (or drag it), Space launches the ball
   - Munch, a maze chase: steer with W/A/S/D (arrow keys and swipes work too), P pauses
@@ -37,8 +49,8 @@ You need Java 25.
     preview/run.sh serve      # interactive preview at http://localhost:8080
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
 
-Checks of the logic (messages, DynaBook, calculator, text editing, saving, both games, screen time,
-wallpapers, the picture sent to the browser):
+Checks of the logic (messages, DynaBook, calculator, text editing, saving, the games, screen time,
+wallpapers, the store and its apps, the world, filming and playing videos, the picture sent to the browser):
 
     java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
 
@@ -46,6 +58,13 @@ With the preview running, this runs the page's own script outside a browser and 
 shows what was drawn, that keys reach the games and how many frames arrive (needs Node 22):
 
     node preview/test/page-test.mjs http://localhost:8080 ws      # or "poll" for the fallback
+
+The phone is shown held up in a pretend world that the pretend player walks through: blocky hills,
+water, trees, clouds, day and night, rain, the Nether and the End. The page draws that world itself,
+in the browser, from a few numbers it is sent five times a second (place, direction, clock, weather),
+so the moving world puts no pictures on the line. The phone's camera films the same world:
+`World.java` and the script in `page.html` are two copies of the same code, and the page test checks
+that they produce the same picture.
 
 The preview draws the phone 60 times a second on the computer that runs it and sends only the pixels
 that changed, over a WebSocket (plain requests if that is not available). Opened from another
@@ -65,4 +84,5 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks
-- `art/dynabook-icon.png`: the DynaBook icon; after changing it run the preview tool `MakeIcon`
+- `art/dynabook-icon.png`, `art/dynastore-icon.png`: the DynaBook and DynaAPP Store icons; after
+  changing one run the preview tool `MakeIcon`

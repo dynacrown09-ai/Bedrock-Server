@@ -11,6 +11,17 @@ public interface Host {
 	record Player(String id, String name) {
 	}
 
+	/**
+	 * A creature near the player. {@code type} is the entity id such as {@code minecraft:creeper},
+	 * {@code name} is what the game calls it ("Creeper"), {@code hostile} is true for monsters.
+	 */
+	record Mob(String type, String name, double x, double y, double z, boolean hostile) {
+		public double distance(double px, double py, double pz) {
+			double dx = x - px, dy = y - py, dz = z - pz;
+			return Math.sqrt(dx * dx + dy * dy + dz * dz);
+		}
+	}
+
 	enum Sound { CLICK, NOTIFY, SHUTTER, ERROR, ALARM }
 
 	String playerName();
@@ -79,7 +90,29 @@ public interface Host {
 
 	boolean deletePhoto(String name);
 
+	/**
+	 * What the player is looking at right now, without the phone in the picture, as {@code w*h}
+	 * ARGB pixels; with {@code selfie} the view back at the player. Null when there is no picture
+	 * (yet). The camera asks ten times a second while it is open, for its viewfinder and for videos.
+	 */
+	int[] viewPixels(int w, int h, boolean selfie);
+
 	String clipboard();
+
+	/**
+	 * Living creatures other than players that the game currently knows about within
+	 * {@code radius} blocks of the player. Never null.
+	 */
+	List<Mob> nearbyMobs(double radius);
+
+	/** Light from torches, lava and the like at the player's feet, 0 to 15; -1 when unknown. */
+	int blockLight();
+
+	/** Light from the sky at the player's feet, 0 to 15, not dimmed by night or weather; -1 when unknown. */
+	int skyLight();
+
+	/** Name of the biome the player stands in, such as "Plains"; empty when unknown. */
+	String biome();
 
 	long nowMillis();
 }

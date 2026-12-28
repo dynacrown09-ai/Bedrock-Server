@@ -27,6 +27,42 @@ final class FakeHost implements Host {
 	private record Later(long at, Runnable run) {
 	}
 
+	/** A pretend creature: it wanders round a spot near where the player started. */
+	private static final class Wanderer {
+		final String type;
+		final String name;
+		final boolean hostile;
+		final double ax, az, reach, pace, phase, dy;
+
+		Wanderer(String type, String name, boolean hostile, double ax, double az, double reach, double pace, double phase, double dy) {
+			this.type = type;
+			this.name = name;
+			this.hostile = hostile;
+			this.ax = ax;
+			this.az = az;
+			this.reach = reach;
+			this.pace = pace;
+			this.phase = phase;
+			this.dy = dy;
+		}
+	}
+
+	private static final Wanderer[] CREATURES = {
+		new Wanderer("minecraft:cow", "Cow", false, 9, 6, 3, 0.011, 0.4, 0),
+		new Wanderer("minecraft:cow", "Cow", false, 12, 9, 2.5, 0.009, 2.1, 0),
+		new Wanderer("minecraft:sheep", "Sheep", false, -14, 5, 4, 0.012, 1.2, 0),
+		new Wanderer("minecraft:sheep", "Sheep", false, -18, 9, 3, 0.008, 3.3, 1),
+		new Wanderer("minecraft:sheep", "Sheep", false, -11, 12, 3, 0.010, 5.0, 0),
+		new Wanderer("minecraft:chicken", "Chicken", false, 4, -7, 2, 0.02, 0.9, 0),
+		new Wanderer("minecraft:pig", "Pig", false, 21, -16, 4, 0.01, 2.6, -1),
+		new Wanderer("minecraft:villager", "Villager", false, -27, -30, 5, 0.007, 4.2, 2),
+		new Wanderer("minecraft:zombie", "Zombie", true, -6, -21, 5, 0.013, 0.2, -3),
+		new Wanderer("minecraft:skeleton", "Skeleton", true, 24, 19, 6, 0.011, 1.7, 4),
+		new Wanderer("minecraft:creeper", "Creeper", true, 5, 17, 4, 0.009, 3.9, 0),
+		new Wanderer("minecraft:spider", "Spider", true, -38, 22, 7, 0.014, 5.5, -6),
+		new Wanderer("minecraft:enderman", "Enderman", true, 44, -31, 6, 0.006, 2.9, 1),
+	};
+
 	private static final String[] REPLIES = {
 		"ok!", "on my way", "haha nice", "where are you?", "bring some torches", "found diamonds at y -58",
 		"brb, creeper", "meet at spawn?", "sure", "sounds good",
@@ -38,6 +74,15 @@ final class FakeHost implements Host {
 	private final List<Later> later = new ArrayList<>();
 	private final List<String> photos = new ArrayList<>();
 	private final PhoneServer book;
+	/** The land the pretend player walks through; the page draws the same one behind the phone. */
+	final World world = new World();
+	/** Photos taken in the preview: what the camera saw, {@link #SHOT_W} by {@link #SHOT_H}. */
+	private final Map<String, int[]> shots = new java.util.HashMap<>();
+	private static final int SHOT_W = 116;
+	private static final int SHOT_H = 72;
+	/** Blocks walked and degrees turned in one tick while {@link #moving}. */
+	static final double PACE = 0.16;
+	static final double TURN = 0.3;
 	private long skew;
 	private boolean seeding = true;
 	private int replyIdx;
@@ -54,6 +99,12 @@ final class FakeHost implements Host {
 	boolean moving = true;
 	boolean serverMod = true;
 	long tick;
+	/** Where the pretend creatures live: around the spot the player started from. */
+	private final double homeX = px, homeY = py, homeZ = pz;
+	/** A zombie that walks up to the player when {@link #lurk()} is called; -1 when it is not about. */
+	private long lurkFrom = -1;
+	/** For the tests: none of the creatures that live here, only the visitor of {@link #lurk()}. */
+	boolean emptyWorld;
 	/** When not negative, the time the phone sees; lets tests and screenshots control game time. */
 	long manualNow = -1;
 	/** Set by the phone; the preview window reacts to them. */
@@ -170,9 +221,9 @@ final class FakeHost implements Host {
 		clock++;
 		if (alertTicks > 0) alertTicks--;
 		if (moving) {
-			yawDeg += 0.35f;
-			px += -Math.sin(Math.toRadians(yawDeg)) * 0.08;
-			pz += Math.cos(Math.toRadians(yawDeg)) * 0.08;
+			yawDeg = (float) ((yawDeg + TURN) % 360);
+			px += -Math.sin(Math.toRadians(yawDeg)) * PACE;
+			pz += Math.cos(Math.toRadians(yawDeg)) * PACE;
 		}
 		for (int i = 0; i < later.size(); i++) {
 			if (later.get(i).at <= tick) later.remove(i--).run.run();
@@ -296,7 +347,42 @@ final class FakeHost implements Host {
 
 	void addPhoto() {
 		photoSeq++;
-		photos.add(0, String.format("2026-12-28_09.%02d.%02d%s.png", photoSeq, (int) (tick % 60), photoSelfie ? "_selfie" : ""));
+		String name = String.format("2026-12-28_09.%02d.%02d%s.png", photoSeq, (int) (tick % 60), photoSelfie ? "_selfie" : "");
+		photos.add(0, name);
+		shots.put(name, viewPixels(SHOT_W, SHOT_H, photoSelfie));
+	}
+
+	/** What the page needs to draw the same world: place, direction, speed, clock, weather, dimension. */
+	String worldState() {
+		return String.format(java.util.Locale.ROOT, "%.3f %.3f %.2f %d %d %d %d %.3f %.3f",
+				px, pz, yawDeg, moving ? 1 : 0, clock, raining() ? 1 : 0, World.dimOf(dim), PACE * 20, TURN * 20);
+	}
+
+	@Override
+	public int[] viewPixels(int w, int h, boolean selfie) {
+		int[] out = new int[w * h];
+		world.render(out, w, h, px, pz, selfie ? yawDeg + 180 : yawDeg, World.dimOf(dim), clock, raining());
+		for (int i = 0; i < out.length; i++) out[i] |= 0xFF000000;
+		if (selfie) {
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) {
+					int c = face(x / (double) w, y / (double) h, w / (double) h);
+					if (c != 0) out[y * w + x] = c;
+				}
+			}
+		}
+		return out;
+	}
+
+	/** The player's head and shoulders for a selfie; 0 where the background shows. */
+	private static int face(double u, double v, double aspect) {
+		double dx = (u - 0.5) * aspect, dy = v - 0.62;
+		int c = 0;
+		if (Math.abs(dx) < 0.17 && Math.abs(dy) < 0.17) c = 0xFFC6916B;
+		if (Math.abs(dx) < 0.17 && dy < -0.09 && dy > -0.17) c = 0xFF3B2A1A;
+		if (dy >= 0.17 && Math.abs(dx) < 0.28) c = 0xFF1FA8A8;
+		if (Math.abs(Math.abs(dx) - 0.08) < 0.03 && Math.abs(dy + 0.02) < 0.025) c = 0xFF2B2BC8;
+		return c;
 	}
 
 	@Override
@@ -307,6 +393,14 @@ final class FakeHost implements Host {
 	/** Invented landscape, different for each file name. */
 	@Override
 	public int[] photoPixels(String name, int w, int h) {
+		int[] shot = shots.get(name);
+		if (shot != null) {
+			int[] small = new int[w * h];
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) small[y * w + x] = shot[(y * SHOT_H / h) * SHOT_W + x * SHOT_W / w];
+			}
+			return small;
+		}
 		int seed = name.hashCode();
 		int[] out = new int[w * h];
 		int[][] skies = {{0xFF4FA8F5, 0xFFBFE6FF}, {0xFF2B1B5E, 0xFFE8663D}, {0xFF0B1030, 0xFF241A4A}, {0xFF6FB7FF, 0xFFEAF6FF}};
@@ -330,11 +424,8 @@ final class FakeHost implements Host {
 					if (Math.hypot((u - sx) * w / (double) h, v - sy) < 0.07) c = 0xFFFFF0B0;
 				}
 				if (selfie) {
-					double dx = (u - 0.5) * w / (double) h, dy = v - 0.62;
-					if (Math.abs(dx) < 0.17 && Math.abs(dy) < 0.17) c = 0xFFC6916B;
-					if (Math.abs(dx) < 0.17 && dy < -0.09 && dy > -0.17) c = 0xFF3B2A1A;
-					if (dy >= 0.17 && Math.abs(dx) < 0.28) c = 0xFF1FA8A8;
-					if (Math.abs(Math.abs(dx) - 0.08) < 0.03 && Math.abs(dy + 0.02) < 0.025) c = 0xFF2B2BC8;
+					int f = face(u, v, w / (double) h);
+					if (f != 0) c = f;
 				}
 				out[y * w + x] = c;
 			}
@@ -352,12 +443,71 @@ final class FakeHost implements Host {
 
 	@Override
 	public boolean deletePhoto(String name) {
+		shots.remove(name);
 		return photos.remove(name);
 	}
 
 	@Override
 	public String clipboard() {
 		return "pasted text";
+	}
+
+	/** A zombie appears 14 blocks away, walks up to 5 blocks, waits a while and wanders off again. */
+	void lurk() {
+		lurkFrom = tick;
+	}
+
+	/** Distance of the visiting zombie from the player, or -1 when there is none. */
+	private double lurkDistance() {
+		if (lurkFrom < 0) return -1;
+		long t = tick - lurkFrom;
+		if (t < 90) return 14 - 9 * t / 90.0;
+		if (t < 290) return 5;
+		if (t < 420) return 5 + 20 * (t - 290) / 130.0;
+		lurkFrom = -1;
+		return -1;
+	}
+
+	@Override
+	public List<Mob> nearbyMobs(double radius) {
+		List<Mob> out = new ArrayList<>();
+		if (!emptyWorld && dim.equals("minecraft:overworld")) {
+			for (Wanderer w : CREATURES) {
+				double x = homeX + w.ax + w.reach * Math.sin(tick * w.pace + w.phase);
+				double z = homeZ + w.az + w.reach * Math.cos(tick * w.pace * 0.8 + w.phase);
+				Mob m = new Mob(w.type, w.name, x, homeY + w.dy, z, w.hostile);
+				if (m.distance(px, py, pz) <= radius) out.add(m);
+			}
+		}
+		double d = lurkDistance();
+		if (d >= 0 && d <= radius) {
+			// It comes from behind and to the left, where you would not see it.
+			double a = Math.toRadians(yawDeg + 140);
+			out.add(new Mob("minecraft:zombie", "Zombie", px - Math.sin(a) * d, py, pz + Math.cos(a) * d, true));
+		}
+		return out;
+	}
+
+	/** Brighter and darker patches as the player walks, as if torches stood here and there. */
+	@Override
+	public int blockLight() {
+		if (dim.equals("minecraft:the_nether")) return 9;
+		double v = Math.sin(px * 0.45) + Math.cos(pz * 0.45);
+		return Math.max(0, Math.min(14, (int) Math.round((v - 0.2) * 9)));
+	}
+
+	@Override
+	public int skyLight() {
+		return dim.equals("minecraft:overworld") ? 15 : 0;
+	}
+
+	@Override
+	public String biome() {
+		return switch (dim) {
+			case "minecraft:the_nether" -> "Crimson Forest";
+			case "minecraft:the_end" -> "The End";
+			default -> "Plains";
+		};
 	}
 
 	@Override
