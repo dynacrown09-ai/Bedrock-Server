@@ -1,0 +1,25 @@
+-protected|net.minecraft.client.gui.screens.Screen|protected
+-public|net.minecraft.client.gui.components.events.GuiEventListener|
+-public|net.minecraft.client.gui.components.events.ContainerEventHandler|
+-public|net.minecraft.client.gui.Hud|
+-public|net.minecraft.client.gui.Gui|
+-public|net.minecraft.client.Options|CameraType|hideGui|hud
+-public|net.minecraft.client.CameraType|
+-public|com.mojang.blaze3d.platform.InputConstants|KEY_
+-public|net.minecraft.network.chat.Component|static
+-public|net.minecraft.client.multiplayer.ServerData|String
+-public|net.minecraft.world.level.storage.WorldData|getLevelName
+-public|net.minecraft.server.MinecraftServer|getWorldData|getPlayerList|getWorldPath|isSameThread|execute
+-public|net.minecraft.server.network.ServerGamePacketListenerImpl|player
+-public|net.minecraft.client.multiplayer.ClientPacketListener|getServerData|getLevel|getConnection
+-public|net.minecraft.client.DeltaTracker|
+-public|com.mojang.blaze3d.platform.Window|getGuiScaled|getWidth|getHeight|getGuiScale
+-public|net.minecraft.world.item.ItemStack|is\(|getItem
+-public|net.minecraft.world.item.Item$Properties|
+-public|net.minecraft.client.gui.components.toasts.ToastManager|
+-c -p|net.minecraft.client.Screenshot|
+-public|net.minecraft.client.renderer.GameRenderer|screenshot|Screenshot|getMainCamera|hideGui|renderHand|Panorama
+-public|net.minecraft.client.Minecraft|RenderTarget|gameRenderer|isSameThread|schedule|execute|tell|window|getToast
+-public|net.minecraft.client.gui.screens.ChatScreen|
+-public|net.minecraft.world.level.Level|getGameTime|getDayTime|getMoon|getDayCount|getOverworldClockTime|getDefaultClockTime
+-public|net.minecraft.world.clock.ClockInstance|
