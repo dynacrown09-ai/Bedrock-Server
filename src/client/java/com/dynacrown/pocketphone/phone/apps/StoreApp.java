@@ -74,6 +74,17 @@ public final class StoreApp extends App {
 		g.text(Draw.fit(g, have == 0 ? "Apps & games" : have + " of " + Catalog.ITEMS.size() + " installed", Phone.W - 48), 42, y + 19, 0xC8FFFFFF);
 		y += 41;
 
+		// The way to the whole list: what is here, and what is still to come.
+		boolean hotAll = over(mx, my, 5, y, Phone.W - 10, 16);
+		Draw.round(g, 5, y, Phone.W - 10, 16, 5, hotAll ? Theme.CARD_HI : Theme.CARD);
+		g.text(Catalog.PLAN.size() + " apps", 11, y + 4, Theme.TEXT);
+		Draw.textR(g, Catalog.planReady() + " ready >", Phone.W - 10, y + 4, accent());
+		hit(5, y, Phone.W - 10, 16, () -> {
+			phone.click();
+			phone.launch(new StoreListApp());
+		});
+		y += 20;
+
 		// Filter.
 		int cw = (Phone.W - 10 - 2 * 4) / 3;
 		for (int i = 0; i < FILTERS.length; i++) {

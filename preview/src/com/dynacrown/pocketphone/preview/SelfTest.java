@@ -44,6 +44,10 @@ public final class SelfTest {
 	private static int failed;
 	private static int passed;
 
+	static void check(String what, Object expected, Object actual) {
+		eq(what, expected, actual);
+	}
+
 	private static void eq(String what, Object expected, Object actual) {
 		if (String.valueOf(expected).equals(String.valueOf(actual))) {
 			passed++;
@@ -382,7 +386,7 @@ public final class SelfTest {
 	/** Every wallpaper draws at any size and time; the moving ones move and repeat after a minute. */
 	/** The DynaAPP Store and the apps that come from it. */
 	private static void store(Path tmp) throws Exception {
-		eq("store has eight apps", 8, Catalog.ITEMS.size());
+		eq("store has twenty apps", 20, Catalog.ITEMS.size());
 		java.util.Set<String> ids = new java.util.HashSet<>(), names = new java.util.HashSet<>();
 		for (Catalog.Item i : Catalog.ITEMS) {
 			ids.add(i.id());
@@ -390,7 +394,7 @@ public final class SelfTest {
 			eq(i.name() + " can be opened", true, i.make().get() != null);
 			eq(i.name() + " label fits under an icon", true, i.label().length() <= 7);
 		}
-		eq("store ids and names are all different", "8 8", ids.size() + " " + names.size());
+		eq("store ids and names are all different", "20 20", ids.size() + " " + names.size());
 		eq("unknown app is not in the store", null, Catalog.find("nope"));
 		eq("size text", "860 KB|1.2 MB", Catalog.sizeText(860) + "|" + Catalog.sizeText(1200));
 
@@ -424,7 +428,7 @@ public final class SelfTest {
 		eq("installed apps are saved", "[radar]", Store.load(dir).apps().toString());
 		for (Catalog.Item i : Catalog.ITEMS) p.store.install(i.id());
 		eq("an app cannot be installed twice", Catalog.ITEMS.size(), p.store.apps().size());
-		eq("a tenth app on the second page opens a third", 3, p.home().pages());
+		eq("twenty store apps and two games fill three more pages", 4, p.home().pages());
 		p.goHome();
 		p.key(Key.RIGHT);
 		for (int i = 0; i < 60; i++) {
@@ -946,6 +950,11 @@ public final class SelfTest {
 		real.connect();
 		answer(net);
 		eq("http: server stopped", "Cannot reach the ChatGPT server. Is it running, and is the address right?", real.linkError());
+	}
+
+	/** The list of a hundred apps in the store, and the apps added for it. */
+	private static void hundred(Path tmp) throws Exception {
+		AppsTest.run(tmp);
 	}
 
 	private static void video(Path tmp) throws Exception {
@@ -1493,6 +1502,7 @@ public final class SelfTest {
 		screenTime(tmp);
 		wallpapers();
 		store(tmp);
+		hundred(tmp);
 		video(tmp);
 		gpt(tmp);
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());

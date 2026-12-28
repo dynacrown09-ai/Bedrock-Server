@@ -28,6 +28,9 @@ usable phone so far.
   Photos plays them back
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
+- The list of 100 apps: the store's "100 apps" row opens the whole plan, in nine groups, with a
+  filter for what is ready and what is coming. 31 of the 100 can be opened or got today; the other 69
+  are listed as SOON, and each says what it waits for. See [The 100 apps](#the-100-apps) below.
 - ChatGPT, from the store: a real conversation with OpenAI's models, on the phone. See
   [ChatGPT](#chatgpt) below; it needs the small server in `backend/`.
   - Mob Checker: a radar of the creatures around you and a monster alarm that also warns with the phone put away
@@ -96,6 +99,50 @@ own computer and there is no such delay.
 
 The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
 is drawn with the game's font.
+
+## The 100 apps
+
+The plan is in `Catalog.PLAN` (`src/client/java/.../phone/apps/Catalog.java`), one entry per app.
+An entry is either ready, and then it opens a real screen, or it names what it waits for. Nothing
+in the list pretends: a planned app has no Get button and shows no made-up data.
+
+Ready, already on every phone (15): Settings, App Store, Clock, Calculator, Notes, Compass (in GPS),
+Contacts, Messages, Chirp (as DynaBook), Waypoints (in GPS), Weather, Camera, Gallery (as Photos),
+Video Recorder (in Camera), Themes & Wallpapers (in Settings). Where one of these does less than the
+plan says, its page in the list says what is there now.
+
+Ready, in the store (16): Flashlight (Torch), Radar (Mob Checker), Pet Tracker (Mob Tracker), Block
+Snake (Snake), 2048 (Ore Merge), and written for this list:
+
+| App | What it does |
+| --- | --- |
+| Block Drop | Falling shapes of four blocks; full rows vanish; faster every 10 rows |
+| TNT Sweeper | 9 x 11 blocks, 15 TNT, the first dig is always safe; counts wins and best time |
+| Elytra Glide | Flap through gaps between basalt pillars |
+| Dice & Coin | One to six dice with 4, 6, 8, 10, 12 or 20 sides, and a coin |
+| Depth Gauge | Your height and, for each ore, its best level and how far up or down that is |
+| Chunk Grid | The chunk you stand in, the way to its edges and, with the world seed typed in, the slime chunks |
+| Converter | Items to stacks, shulker boxes and double chests; Overworld to Nether coordinates and back |
+| XP Calculator | Experience points, bottles and monsters between two levels |
+| Brewing Guide | 19 potions: ingredients, steps and how long each lasts |
+| Farm Timers | Up to six countdowns that ring with the phone put away |
+| Death Log | Where and when you died, how long the items lie, and a button that saves the spot to GPS |
+| Pixel Paint | Four 16 x 16 pictures in the 16 dye colours |
+
+Waiting (69), by what they wait for:
+
+- A server that runs the mod (29): everything players share, such as Mail, Polls, Bank, Marketplace,
+  Auction House, Server Stats, the Admin Panel.
+- The link to the game (20): what must be read from Minecraft itself, such as Ore Sonar, Biome
+  Finder, Recipe Book, Gear Health, Status Effects, Ender Peek, Music Player.
+- New blocks and items (14): the twelve Smart Base apps, QR Scanner, Vending.
+- Nothing but work (6): File Manager, Translate, Enchantment Planner, Bestiary, Slime Pet, Trivia.
+
+Limits of the new apps: the Death Log records where and when, not the cause; Pixel Paint has no
+32 x 32 canvas and cannot print to maps; Chunk Grid does not show light levels; Block Drop keeps
+your own best score, not a shared leaderboard. The numbers in the Depth Gauge, Brewing Guide and XP
+Calculator were written from memory of the game's rules and checked for consistency, not against a
+running game.
 
 ## ChatGPT
 

@@ -85,6 +85,9 @@ public final class StoreItemApp extends App {
 		y += 4;
 		y = section(g, "ABOUT", item.about(), y);
 		if (item.controls() != null) y = section(g, item.category().equals(Catalog.GAMES) ? "HOW TO PLAY" : "GOOD TO KNOW", item.controls(), y);
+		for (Catalog.Planned plan : Catalog.PLAN) {
+			if (item.id().equals(plan.item()) && plan.note() != null) y = section(g, "NO. " + plan.number() + ": " + plan.name().toUpperCase(), plan.note(), y);
+		}
 
 		if (installed) {
 			button(g, mx, my, 6, y, Phone.W - 12, 16, confirmRemove ? "Tap again to remove" : "Remove from phone", confirmRemove ? Theme.RED : Theme.CARD_HI, Theme.TEXT, () -> {

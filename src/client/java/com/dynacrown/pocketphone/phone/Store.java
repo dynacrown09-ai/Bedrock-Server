@@ -58,6 +58,10 @@ public final class Store {
 	public final Usage usage = new Usage();
 	/** Best score per game. */
 	public final Map<String, Integer> scores = new LinkedHashMap<>();
+	/** Small texts that apps keep: a drawing, running timers, a world seed. */
+	public static final int MAX_DATA = 64;
+	public static final int MAX_DATA_CHARS = 8000;
+	private final Map<String, String> data = new LinkedHashMap<>();
 	private final Map<String, List<Waypoint>> waypoints = new LinkedHashMap<>();
 	/** Id of the waypoint being tracked per world, or absent. */
 	public String lastError;
@@ -83,6 +87,23 @@ public final class Store {
 
 	public boolean uninstall(String id) {
 		return apps.remove(id);
+	}
+
+	/** What an app kept under this key; empty when nothing. */
+	public String data(String key) {
+		return data.getOrDefault(key, "");
+	}
+
+	/** Keeps a text for an app; an empty text forgets the key. Returns false when it does not fit. */
+	public boolean data(String key, String value) {
+		if (key == null || key.isEmpty() || key.length() > 48) return false;
+		if (value == null || value.isEmpty()) {
+			data.remove(key);
+			return true;
+		}
+		if (value.length() > MAX_DATA_CHARS || (!data.containsKey(key) && data.size() >= MAX_DATA)) return false;
+		data.put(key, value);
+		return true;
 	}
 
 	public int score(String game) {
@@ -137,6 +158,9 @@ public final class Store {
 			for (Map.Entry<String, Object> e : Json.obj(root.get("scores")).entrySet()) {
 				s.scores.put(e.getKey(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, Json.num(e.getValue(), 0))));
 			}
+			for (Map.Entry<String, Object> e : Json.obj(root.get("data")).entrySet()) {
+				s.data(e.getKey(), Json.str(e.getValue(), ""));
+			}
 			for (Map.Entry<String, Object> e : Json.obj(root.get("waypoints")).entrySet()) {
 				List<Waypoint> list = s.waypoints(e.getKey());
 				for (Object o : Json.list(e.getValue())) {
@@ -188,6 +212,7 @@ public final class Store {
 		root.put("waypoints", wp);
 		root.put("scores", new LinkedHashMap<String, Object>(scores));
 		root.put("usage", usage.toJson());
+		root.put("data", new LinkedHashMap<String, Object>(data));
 		try {
 			Files.createDirectories(file.getParent());
 			Path tmp = file.resolveSibling("phone.json.tmp");

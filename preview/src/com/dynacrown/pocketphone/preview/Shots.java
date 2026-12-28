@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import javax.imageio.ImageIO;
 
@@ -19,6 +20,20 @@ import com.dynacrown.pocketphone.phone.Wallpaper;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.Catalog;
+import com.dynacrown.pocketphone.phone.apps.BrewApp;
+import com.dynacrown.pocketphone.phone.apps.ChunkApp;
+import com.dynacrown.pocketphone.phone.apps.ConvertApp;
+import com.dynacrown.pocketphone.phone.apps.DeathApp;
+import com.dynacrown.pocketphone.phone.apps.DepthApp;
+import com.dynacrown.pocketphone.phone.apps.DiceApp;
+import com.dynacrown.pocketphone.phone.apps.DropApp;
+import com.dynacrown.pocketphone.phone.apps.GlideApp;
+import com.dynacrown.pocketphone.phone.apps.PaintApp;
+import com.dynacrown.pocketphone.phone.apps.StoreListApp;
+import com.dynacrown.pocketphone.phone.apps.StoreSoonApp;
+import com.dynacrown.pocketphone.phone.apps.SweeperApp;
+import com.dynacrown.pocketphone.phone.apps.TimersApp;
+import com.dynacrown.pocketphone.phone.apps.XpApp;
 import com.dynacrown.pocketphone.phone.apps.DashApp;
 import com.dynacrown.pocketphone.phone.apps.LightApp;
 import com.dynacrown.pocketphone.phone.apps.MergeApp;
@@ -316,6 +331,7 @@ public final class Shots {
 		open(sim, new GptApp());
 		wait(sim);
 		shot(sim, "70-chatgpt-offline", "ChatGPT: server not reachable");
+		hundred(sim);
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -340,6 +356,119 @@ public final class Shots {
 	}
 
 	/** Lets the ChatGPT app's requests come back. */
+	/** The list of a hundred apps and the apps added for it. */
+	private static void hundred(Sim sim) throws IOException {
+		Phone p = sim.phone;
+		sim.host.dim = "minecraft:overworld";
+		sim.host.px = 128.5;
+		sim.host.py = -58.4;
+		sim.host.pz = -342.5;
+		p.goHome();
+		// A death first, and then a wait: its notice lies over the top of the screen for a while.
+		p.store.install(Catalog.DEATHS);
+		sim.host.hp = 0;
+		sim.tick();
+		sim.host.hp = 20;
+		for (int i = 0; i < 400; i++) sim.tick();
+		open(sim, new StoreApp());
+		shot(sim, "71-store-all", "Store: the way to all 100");
+		StoreListApp all = new StoreListApp();
+		open(sim, all);
+		shot(sim, "72-all-apps", "All 100 apps");
+		all.showFilter(2);
+		shot(sim, "73-all-coming", "All apps: coming");
+		open(sim, new StoreSoonApp(Catalog.PLAN.get(46)));
+		shot(sim, "74-soon", "A planned app");
+		open(sim, new StoreSoonApp(Catalog.PLAN.get(3)));
+		shot(sim, "75-builtin", "An app every phone has");
+		open(sim, new StoreItemApp(Catalog.find(Catalog.DROP)));
+		shot(sim, "76-store-drop", "Block Drop in the store");
+
+		DiceApp dice = new DiceApp(new Random(4));
+		open(sim, dice);
+		dice.choose(1, 3);
+		dice.roll();
+		dice.flip();
+		dice.roll();
+		shot(sim, "77-dice", "Dice & Coin");
+		XpApp xp = new XpApp();
+		open(sim, xp);
+		xp.set(12, 30);
+		shot(sim, "78-xp", "XP Calculator");
+		open(sim, new DepthApp());
+		shot(sim, "79-depth", "Depth Gauge");
+		ConvertApp conv = new ConvertApp();
+		open(sim, conv);
+		p.typed("1234");
+		shot(sim, "80-convert", "Converter: items");
+		conv.showTab(1);
+		shot(sim, "81-portal", "Converter: portal");
+		open(sim, new TimersApp());
+		p.timers.start(p, "Bees come out", 120);
+		p.timers.start(p, "Baby grows up", 1200);
+		long clock = sim.host.manualNow;
+		sim.host.manualNow = sim.host.nowMillis() + 47_000;
+		shot(sim, "82-timers", "Farm Timers");
+		sim.host.manualNow = clock;
+		BrewApp brew = new BrewApp();
+		open(sim, brew);
+		shot(sim, "83-brew", "Brewing Guide");
+		brew.show(BrewApp.find("Invisibility"));
+		shot(sim, "84-potion", "Brewing Guide: a potion");
+		ChunkApp chunks = new ChunkApp();
+		open(sim, chunks);
+		shot(sim, "85-chunk", "Chunk Grid: no seed");
+		p.store.data("seed:" + sim.host.worldId(), "12345");
+		open(sim, new ChunkApp());
+		shot(sim, "86-slime", "Chunk Grid: slime chunks");
+		open(sim, new DeathApp());
+		shot(sim, "87-deaths", "Death Log");
+		PaintApp paint = new PaintApp();
+		open(sim, paint);
+		String[] art = {
+			"................", "................", "....gggggggg....", "...gggggggggg...", "...gggggggggg...", "...ggkkggkkgg...",
+			"...ggkkggkkgg...", "...ggggkkgggg...", "...gggkkkkggg...", "...gggkkkkggg...", "...ggkggggkgg...", "...gggggggggg...",
+			"....gggggggg....", "................", "................", "................"};
+		for (int row = 0; row < 16; row++) {
+			for (int col = 0; col < 16; col++) {
+				char c = art[row].charAt(col);
+				if (c == '.') continue;
+				paint.pick(c == 'g' ? 8 : 3);
+				paint.paint(col, row);
+			}
+		}
+		shot(sim, "88-paint", "Pixel Paint");
+		SweeperApp sweeper = new SweeperApp(new Random(3));
+		open(sim, sweeper);
+		sweeper.dig(4, 5);
+		sweeper.dig(0, 0);
+		for (int row = 0, flags = 0; row < SweeperApp.ROWS && flags < 3; row++) {
+			for (int col = 0; col < SweeperApp.COLS && flags < 3; col++) {
+				if (sweeper.hasTnt(col, row)) {
+					sweeper.flag(col, row);
+					flags++;
+				}
+			}
+		}
+		shot(sim, "89-sweeper", "TNT Sweeper");
+		GlideApp glide = new GlideApp(new Random(5));
+		open(sim, glide);
+		glide.flap();
+		glide.fly(330, true);
+		shot(sim, "90-glide", "Elytra Glide");
+		DropApp drop = new DropApp(new Random(11));
+		open(sim, drop);
+		drop.start();
+		for (int i = 0; i < 9; i++) {
+			if (i % 3 == 1) drop.rotate();
+			for (int m = 0; m < 4; m++) drop.move(i % 2 == 0 ? -1 : 1);
+			if (i % 4 == 3) drop.move(-1);
+			drop.drop();
+		}
+		shot(sim, "91-drop", "Block Drop");
+		p.goHome();
+	}
+
 	private static void wait(Sim sim) {
 		long until = System.nanoTime() + 5_000_000_000L;
 		do {

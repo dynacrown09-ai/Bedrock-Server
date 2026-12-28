@@ -9,6 +9,7 @@ import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.apps.Catalog;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
+import com.dynacrown.pocketphone.phone.apps.DeathApp;
 import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.GptApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
@@ -16,6 +17,7 @@ import com.dynacrown.pocketphone.phone.apps.LockScreen;
 import com.dynacrown.pocketphone.phone.apps.PostApp;
 import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
+import com.dynacrown.pocketphone.phone.apps.TimersApp;
 
 /**
  * The phone itself: owns the screen stack, routes input, draws the frame, status bar and
@@ -47,6 +49,8 @@ public final class Phone {
 	/** The ChatGPT app's connection to its server. */
 	public final Assistant assistant;
 	public final ClockApp.State clock = new ClockApp.State();
+	public final TimersApp.State timers = new TimersApp.State();
+	public final DeathApp.Watch deaths = new DeathApp.Watch();
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
 	public final Installer installer = new Installer();
@@ -372,6 +376,8 @@ public final class Phone {
 		assistant.pump();
 		if (bannerTicks > 0 && --bannerTicks == 0) banner = null;
 		clock.tick(this);
+		timers.tick(this);
+		deaths.tick(this);
 		for (String id : installer.finished(host.nowMillis())) installed(id);
 		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {

@@ -96,6 +96,7 @@ final class FakeHost implements Host {
 	double px = 128.5, py = 71, pz = -342.5;
 	float yawDeg = 205;
 	int foodLevel = 17;
+	float hp = 18;
 	boolean moving = true;
 	boolean serverMod = true;
 	long tick;
@@ -289,7 +290,7 @@ final class FakeHost implements Host {
 
 	@Override
 	public float health() {
-		return 18;
+		return hp;
 	}
 
 	@Override
