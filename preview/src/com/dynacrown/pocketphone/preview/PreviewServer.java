@@ -185,6 +185,7 @@ public final class PreviewServer {
 				case 2 -> "found a stronghold!!";
 				default -> "do you have spare iron?";
 			});
+			case "post" -> sim.host.friendPosts();
 			case "close" -> {
 				if (sim.open) sim.closePhone();
 				else sim.openPhone();

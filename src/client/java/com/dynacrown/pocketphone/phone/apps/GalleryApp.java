@@ -1,6 +1,7 @@
 package com.dynacrown.pocketphone.phone.apps;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Draw;
@@ -19,12 +20,22 @@ public final class GalleryApp extends App {
 	private static final int VH = 36;
 
 	private final Scroller scroll = new Scroller();
+	private final Consumer<String> onPick;
 	private String viewing;
 	private boolean confirm;
 
+	public GalleryApp() {
+		this(null);
+	}
+
+	/** Picker mode: tapping a photo closes the screen and hands the photo's name to {@code onPick}. */
+	public GalleryApp(Consumer<String> onPick) {
+		this.onPick = onPick;
+	}
+
 	@Override
 	public String title() {
-		return viewing == null ? "Photos" : confirm ? "Delete photo?" : "Photo";
+		return onPick != null ? "Choose a photo" : viewing == null ? "Photos" : confirm ? "Delete photo?" : "Photo";
 	}
 
 	@Override
@@ -93,7 +104,12 @@ public final class GalleryApp extends App {
 			if (over(mx, my, x, y, CELL_W, CELL_H)) Draw.roundOutline(g, x - 1, y - 1, CELL_W + 2, CELL_H + 2, 0, Theme.WHITE);
 			hit(x, y, CELL_W, CELL_H, () -> {
 				phone.click();
-				viewing = name;
+				if (onPick != null) {
+					phone.pop();
+					onPick.accept(name);
+				} else {
+					viewing = name;
+				}
 			});
 		}
 		unclip(g);
@@ -124,7 +140,10 @@ public final class GalleryApp extends App {
 		if (idx < photos.size() - 1) {
 			button(g, mx, my, 9 + bw, y, bw, 16, "Older", Theme.CARD, Theme.TEXT, () -> viewing = photos.get(idx + 1));
 		}
-		y += 24;
+		y += 20;
+		String current = viewing;
+		button(g, mx, my, 5, y, Phone.W - 10, 16, "Post to DynaBook", accent(), Theme.WHITE, () -> phone.launch(new ComposeApp(current)));
+		y += 22;
 		for (String l : Draw.wrap(g, "Full-size photos are in the pocketphone/photos folder of your game.", Phone.W - 16)) {
 			Draw.textC(g, l, Phone.W / 2, y, Theme.DIM);
 			y += 10;

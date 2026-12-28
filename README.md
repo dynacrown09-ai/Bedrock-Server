@@ -14,6 +14,8 @@ usable phone so far.
 ## What the phone has
 
 - Lock screen and home screen, six wallpapers, six accent colours
+- DynaBook: a feed where players post text and photos taken with the phone camera, like and comment,
+  add each other as friends and chat; posts are kept by the server
 - Messages and Contacts: write to other players; history is kept by the server
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
@@ -29,7 +31,7 @@ You need Java 25.
     preview/run.sh serve      # interactive preview at http://localhost:8080
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
 
-Checks of the logic (messages, calculator, text editing, saving):
+Checks of the logic (messages, DynaBook, calculator, text editing, saving):
 
     java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
 
@@ -43,6 +45,6 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 
 ## Layout
 
-- `src/main/java/.../core`: code shared by client and server (JSON, message protocol, message store)
+- `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks

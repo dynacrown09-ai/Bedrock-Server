@@ -17,9 +17,10 @@ public final class HomeScreen extends App {
 	private static final int ICON = 26;
 
 	private static final Entry[] GRID = {
+		new Entry("DynaBook", "dynabook", 0xFF4C8DFF, 0xFF1A56D6, DynaBookApp::new),
+		new Entry("GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
 		new Entry("Notes", "notes", 0xFFFFD866, 0xFFF0A21E, NotesApp::new),
 		new Entry("Weather", "weather", 0xFF6FB7FF, 0xFF2E6FE0, WeatherApp::new),
-		new Entry("GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
 		new Entry("Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
 		new Entry("Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
 		new Entry("Calc", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
@@ -57,7 +58,7 @@ public final class HomeScreen extends App {
 		int gap = (Phone.W - 3 * ICON) / 4;
 		for (int i = 0; i < GRID.length; i++) {
 			int x = gap + (i % 3) * (ICON + gap);
-			int y = 58 + (i / 3) * 48;
+			int y = 53 + (i / 3) * 41;
 			icon(g, mx, my, GRID[i], x, y, true);
 		}
 
@@ -76,13 +77,13 @@ public final class HomeScreen extends App {
 		Draw.roundGradient(g, x, y, ICON, ICON, 7, hot ? Draw.lighten(e.top, 0.18f) : e.top, hot ? Draw.lighten(e.bottom, 0.18f) : e.bottom);
 		Icons.draw(g, e.icon, x + (ICON - 14) / 2, y + (ICON - 14) / 2, Theme.WHITE, Draw.darken(e.bottom, 0.35f));
 		if (label) {
-			String s = Draw.fit(g, e.label, ICON + 14);
+			String s = Draw.fit(g, e.label, ICON + 22);
 			int tw = g.textWidth(s);
 			g.text(s, x + ICON / 2 - tw / 2 + 1, y + ICON + 4, 0x90000000);
 			g.text(s, x + ICON / 2 - tw / 2, y + ICON + 3, Theme.WHITE);
 		}
-		if (e.icon.equals("chat")) {
-			int n = phone.messages.totalUnread();
+		if (e.icon.equals("chat") || e.icon.equals("dynabook")) {
+			int n = e.icon.equals("chat") ? phone.messages.totalUnread() : phone.social.incoming.size();
 			if (n > 0) {
 				String s = n > 9 ? "9+" : String.valueOf(n);
 				int bw = Math.max(9, g.textWidth(s) + 4);

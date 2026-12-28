@@ -8,13 +8,14 @@ import java.util.List;
 import java.util.Map;
 
 import com.dynacrown.pocketphone.core.Json;
-import com.dynacrown.pocketphone.core.MessageBook;
+import com.dynacrown.pocketphone.core.PhoneServer;
 import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.Host;
+import com.dynacrown.pocketphone.phone.Social;
 
 /**
  * Pretend game for the preview. The world data is made up, but messages go through the real
- * server-side {@link MessageBook}, with a few scripted players answering.
+ * server-side code ({@link PhoneServer}), with a few scripted players answering.
  */
 final class FakeHost implements Host {
 	static final String ME = "00000000-0000-0000-0000-000000000001";
@@ -36,11 +37,12 @@ final class FakeHost implements Host {
 	private final Deque<String> inbox = new ArrayDeque<>();
 	private final List<Later> later = new ArrayList<>();
 	private final List<String> photos = new ArrayList<>();
-	private final MessageBook book;
+	private final PhoneServer book;
 	private long skew;
 	private boolean seeding = true;
 	private int replyIdx;
 	private int photoSeq = 4;
+	private int postSeq;
 
 	long clock = 1000 + 24000L * 11;
 	boolean rain;
@@ -62,7 +64,7 @@ final class FakeHost implements Host {
 
 	FakeHost(Path dir) {
 		this.dir = dir;
-		book = new MessageBook(this::deliver, () -> System.currentTimeMillis() + skew);
+		book = new PhoneServer(this::deliver, () -> System.currentTimeMillis() + skew);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");
@@ -79,6 +81,22 @@ final class FakeHost implements Host {
 		seed(OLD, ME, "the iron farm is done", -2 * 86400_000L);
 		seed(ME, OLD, "amazing, thank you", -2 * 86400_000L + 60_000);
 		seed(STEVE, ME, "want to go mining later?", -5 * 60_000L);
+		// DynaBook: a few posts, one friend, one request waiting.
+		social(ALEX, -26 * 3600_000L, Protocol.DB_FRIEND, "to", ME, "op", "add");
+		social(ME, -25 * 3600_000L, Protocol.DB_FRIEND, "to", ALEX, "op", "accept");
+		social(MINA, -2 * 3600_000L, Protocol.DB_FRIEND, "to", ME, "op", "add");
+		social(OLD, -50 * 3600_000L, Protocol.DB_POST, "text", "Iron farm is finished. 400 ingots an hour, help yourselves from the chest by the portal.");
+		social(STEVE, -9 * 3600_000L, Protocol.DB_POST, "text", "Sunset from the top of the mountain", "img", Social.encode(photoPixels("steve-sunset-1.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(ALEX, -9 * 3600_000L + 60_000, Protocol.DB_LIKE, "id", 2);
+		social(MINA, -8 * 3600_000L, Protocol.DB_LIKE, "id", 2);
+		social(MINA, -8 * 3600_000L + 5000, Protocol.DB_COMMENT, "id", 2, "text", "wow, where is that?");
+		social(STEVE, -7 * 3600_000L, Protocol.DB_COMMENT, "id", 2, "text", "north of spawn, around -200 900");
+		social(ME, -6 * 3600_000L, Protocol.DB_POST, "text", "Bridge is done at last!", "img", Social.encode(photoPixels("my-bridge-4.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(ALEX, -5 * 3600_000L, Protocol.DB_LIKE, "id", 3);
+		social(ALEX, -5 * 3600_000L + 5000, Protocol.DB_COMMENT, "id", 3, "text", "looks great");
+		social(MINA, -90 * 60_000L, Protocol.DB_POST, "text", "Looking for builders for a castle project. Bring stone bricks and ideas!");
+		social(ALEX, -12 * 60_000L, Protocol.DB_POST, "text", "Found a village with a blacksmith", "img", Social.encode(photoPixels("alex-village-2.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(STEVE, -10 * 60_000L, Protocol.DB_LIKE, "id", 5);
 		skew = 0;
 		seeding = false;
 		later.clear();
@@ -92,6 +110,22 @@ final class FakeHost implements Host {
 		book.handle(from, Json.write(Json.map("t", Protocol.SEND, "to", to, "text", text)));
 	}
 
+	private void social(String from, long offset, String type, Object... kv) {
+		skew = offset;
+		Map<String, Object> m = Json.map(kv);
+		m.put("t", type);
+		book.handle(from, Json.write(m));
+	}
+
+	/** One of the scripted players posts something new. */
+	void friendPosts() {
+		String[] texts = {"Anyone want to trade emeralds?", "New house, what do you think?", "Just beat the Ender Dragon!", "Lost in a cave again..."};
+		int n = postSeq++;
+		String who = new String[] {ALEX, STEVE, MINA}[n % 3];
+		boolean pic = n % 2 == 1;
+		social(who, 0, Protocol.DB_POST, "text", texts[n % texts.length], "img", pic ? Social.encode(photoPixels("friend-post-" + n + ".png", Protocol.IMG_W, Protocol.IMG_H)) : "");
+	}
+
 	/** Packets from the server arrive here; ours go to the phone, the rest to the scripted players. */
 	private void deliver(String id, String json) {
 		if (id.equals(ME)) {
@@ -99,10 +133,25 @@ final class FakeHost implements Host {
 			return;
 		}
 		Map<String, Object> p = Json.readObject(json);
+		if (!seeding) react(id, p);
 		if (!Protocol.MSG.equals(Json.str(p.get("t"), "")) || !ME.equals(Json.str(p.get("f"), ""))) return;
 		if (seeding || id.equals(OLD)) return;
 		String reply = REPLIES[replyIdx++ % REPLIES.length];
 		later.add(new Later(tick + 30, () -> book.handle(id, Json.write(Json.map("t", Protocol.SEND, "to", ME, "text", reply)))));
+	}
+
+	/** How the scripted players respond to what we do on DynaBook. */
+	private void react(String bot, Map<String, Object> p) {
+		String type = Json.str(p.get("t"), "");
+		if (type.equals(Protocol.DB_NEW) && ME.equals(Json.str(p.get("a"), ""))) {
+			long post = Json.num(p.get("id"), 0);
+			if (bot.equals(ALEX)) later.add(new Later(tick + 30, () -> social(ALEX, 0, Protocol.DB_LIKE, "id", post)));
+			if (bot.equals(STEVE)) later.add(new Later(tick + 70, () -> social(STEVE, 0, Protocol.DB_COMMENT, "id", post, "text", "nice one!")));
+			if (bot.equals(MINA)) later.add(new Later(tick + 110, () -> social(MINA, 0, Protocol.DB_LIKE, "id", post)));
+		}
+		if (type.equals(Protocol.DB_NOTE) && "request".equals(Json.str(p.get("kind"), "")) && !bot.equals(OLD)) {
+			later.add(new Later(tick + 50, () -> social(bot, 0, Protocol.DB_FRIEND, "to", ME, "op", "accept")));
+		}
 	}
 
 	/** A message from another player, as if they had just written. */

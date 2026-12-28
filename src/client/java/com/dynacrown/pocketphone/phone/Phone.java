@@ -8,8 +8,10 @@ import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
+import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
+import com.dynacrown.pocketphone.phone.apps.PostApp;
 
 /**
  * The phone itself: owns the screen stack, routes input, draws the frame, status bar and
@@ -35,6 +37,7 @@ public final class Phone {
 	public final Host host;
 	public final Store store;
 	public final Messages messages;
+	public final Social social;
 	public final ClockApp.State clock = new ClockApp.State();
 	public final List<Notice> notices = new ArrayList<>();
 	public long ticks;
@@ -61,6 +64,7 @@ public final class Phone {
 		this.host = host;
 		this.store = Store.load(host.dataDir());
 		this.messages = new Messages(host);
+		this.social = new Social(host);
 		home.attach(this);
 		lock.attach(this);
 	}
@@ -111,8 +115,12 @@ public final class Phone {
 	/** Called after joining a world or server. */
 	public void connected() {
 		messages.reset();
+		social.reset();
 		notices.clear();
-		if (host.serverHasMod()) messages.hello();
+		if (host.serverHasMod()) {
+			messages.hello();
+			social.sync();
+		}
 	}
 
 	public void unlock() {
@@ -210,6 +218,11 @@ public final class Phone {
 			banner(new Notice("Messages", Json.str(p.get("text"), "Something went wrong"), null));
 			return;
 		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {
+			Social.Note n = social.apply(p);
+			if (n != null) socialNote(n);
+			return;
+		}
 		String[] from = new String[1];
 		Messages.Msg m = messages.apply(p, from);
 		if (m == null) return;
@@ -220,6 +233,25 @@ public final class Phone {
 			return;
 		}
 		notify(messages.name(peer), ChatApp.preview(m.text), () -> launch(new ChatApp(peer)));
+	}
+
+	private void socialNote(Social.Note n) {
+		String who = messages.name(n.from());
+		String body = switch (n.kind()) {
+			case "like" -> "liked your post";
+			case "comment" -> "wrote a comment";
+			case "request" -> "wants to be friends";
+			case "accept" -> "is now your friend";
+			default -> null;
+		};
+		if (body == null) return;
+		boolean friendsTab = n.kind().equals("request") || n.kind().equals("accept");
+		Social.Post post = friendsTab ? null : social.find(n.postId());
+		notify(who, body, () -> {
+			goHome();
+			launch(new DynaBookApp(friendsTab ? 1 : 0));
+			if (post != null) launch(new PostApp(post.id));
+		});
 	}
 
 	// ---------------------------------------------------------------- time helpers

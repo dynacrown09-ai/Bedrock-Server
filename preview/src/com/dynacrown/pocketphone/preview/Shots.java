@@ -19,12 +19,15 @@ import com.dynacrown.pocketphone.phone.apps.CalcApp;
 import com.dynacrown.pocketphone.phone.apps.CameraApp;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
+import com.dynacrown.pocketphone.phone.apps.ComposeApp;
 import com.dynacrown.pocketphone.phone.apps.ContactsApp;
+import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.GalleryApp;
 import com.dynacrown.pocketphone.phone.apps.GpsApp;
 import com.dynacrown.pocketphone.phone.apps.MessagesApp;
 import com.dynacrown.pocketphone.phone.apps.NoteApp;
 import com.dynacrown.pocketphone.phone.apps.NotesApp;
+import com.dynacrown.pocketphone.phone.apps.PostApp;
 import com.dynacrown.pocketphone.phone.apps.SettingsApp;
 import com.dynacrown.pocketphone.phone.apps.WeatherApp;
 
@@ -55,6 +58,21 @@ public final class Shots {
 		shot(sim, "01-lock", "Lock screen");
 		p.unlock();
 		shot(sim, "02-home", "Home screen");
+
+		open(sim, new DynaBookApp(0));
+		settle(sim);
+		shot(sim, "20-dynabook-feed", "DynaBook: feed");
+		open(sim, new PostApp(2));
+		settle(sim);
+		shot(sim, "21-dynabook-post", "DynaBook: post and comments");
+		open(sim, new DynaBookApp(1));
+		shot(sim, "22-dynabook-friends", "DynaBook: friends");
+		open(sim, new DynaBookApp(2));
+		settle(sim);
+		shot(sim, "23-dynabook-me", "DynaBook: your profile");
+		open(sim, new ComposeApp(sim.host.photos().get(0)));
+		p.typed("Exploring the new world today");
+		shot(sim, "24-dynabook-compose", "DynaBook: new post");
 
 		open(sim, new MessagesApp());
 		shot(sim, "03-messages", "Messages");
@@ -106,6 +124,14 @@ public final class Shots {
 		System.out.println("screens: " + IMAGES.size() + ", most rectangles in one frame: " + maxRects + " (" + maxRectsAt + ")");
 	}
 
+	/** Lets requested photos and comments arrive. */
+	private static void settle(Sim sim) {
+		for (int i = 0; i < 40; i++) {
+			sim.render(-100, -100);
+			sim.tick();
+		}
+	}
+
 	private static void open(Sim sim, App app) {
 		sim.phone.goHome();
 		sim.phone.launch(app);
@@ -133,7 +159,7 @@ public final class Shots {
 		Graphics2D g = sheet.createGraphics();
 		g.setColor(new Color(0x15171C));
 		g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
-		label(sheet, "Pocket Phone 0.1.0 - preview of every screen", pad, 22, 4, 0xFFFFFFFF);
+		label(sheet, "Pocket Phone 0.1.0 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
 		label(sheet, "Drawn by the same code that runs in the game. Lettering here is a stand-in for Minecraft's own font.", pad, 66, 2, 0xFF9BA4B5);
 		for (int i = 0; i < IMAGES.size(); i++) {
 			int x = pad + (i % cols) * (cw + pad);

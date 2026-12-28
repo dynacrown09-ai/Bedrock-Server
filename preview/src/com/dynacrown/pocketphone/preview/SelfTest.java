@@ -30,6 +30,22 @@ public final class SelfTest {
 		}
 	}
 
+	private static int[] fill(int n, int value) {
+		int[] a = new int[n];
+		java.util.Arrays.fill(a, value);
+		return a;
+	}
+
+	private static byte[] deflate(byte[] raw) {
+		java.util.zip.Deflater d = new java.util.zip.Deflater();
+		d.setInput(raw);
+		d.finish();
+		byte[] buf = new byte[raw.length + 64];
+		int n = d.deflate(buf);
+		d.end();
+		return java.util.Arrays.copyOf(buf, n);
+	}
+
 	private static String calc(String... keys) {
 		CalcApp c = new CalcApp();
 		for (String k : keys) c.press(k);
@@ -118,6 +134,137 @@ public final class SelfTest {
 		eq("damaged save reported", true, threw);
 		eq("damaged save set aside", true, Files.exists(tmp.resolve("bad.json.broken")));
 
+		// --- DynaBook on the server
+		List<String> ds = new ArrayList<>();
+		long[] dnow = {5_000_000};
+		com.dynacrown.pocketphone.core.PhoneServer srv = new com.dynacrown.pocketphone.core.PhoneServer((id, json) -> ds.add(id + " " + json), () -> dnow[0]);
+		srv.join("A", "Ann");
+		srv.join("B", "Bob");
+		srv.join("C", "Cy");
+		int[] pic = new int[Protocol.IMG_W * Protocol.IMG_H];
+		java.util.Random noise = new java.util.Random(1);
+		for (int i = 0; i < pic.length; i++) pic[i] = 0xFF000000 | noise.nextInt(0x1000000);
+		String worst = com.dynacrown.pocketphone.phone.Social.encode(pic);
+		eq("noisy photo still fits the limit", true, worst.length() <= Protocol.IMG_MAX_CHARS);
+		int[] round = com.dynacrown.pocketphone.phone.Social.decode(worst);
+		eq("photo survives the round trip (4 bits per channel)", true, round != null && (round[7] & 0xF0F0F0) == (pic[7] & 0xF0F0F0) && (round[999] & 0xF0F0F0) == (pic[999] & 0xF0F0F0));
+		eq("white stays white", 0xFFFFFFFF, com.dynacrown.pocketphone.phone.Social.decode(com.dynacrown.pocketphone.phone.Social.encode(fill(pic.length, 0xFFFFFFFF)))[0]);
+		eq("garbage photo rejected", null, com.dynacrown.pocketphone.phone.Social.decode("AAAA"));
+		eq("non-base64 photo rejected", null, com.dynacrown.pocketphone.phone.Social.decode("<script>"));
+		String shortPic = java.util.Base64.getEncoder().encodeToString(deflate(new byte[100]));
+		eq("too-short photo rejected", null, com.dynacrown.pocketphone.phone.Social.decode(shortPic));
+		String longPic = java.util.Base64.getEncoder().encodeToString(deflate(new byte[Protocol.IMG_W * Protocol.IMG_H * 3 + 50]));
+		eq("too-long photo rejected", null, com.dynacrown.pocketphone.phone.Social.decode(longPic));
+
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_POST, "text", " hello\nworld \u00a7k ", "img", worst, "a", "B", "id", 99)));
+		eq("post reaches everyone online", 3, ds.size());
+		Map<String, Object> np = Json.readObject(ds.get(1).substring(2));
+		eq("post type", Protocol.DB_NEW, Json.str(np.get("t"), ""));
+		eq("post author from connection", "A", Json.str(np.get("a"), ""));
+		eq("post id from server", 1L, Json.num(np.get("id"), 0));
+		eq("post keeps line break, drops formatting code", "hello\nworld k", Json.str(np.get("x"), ""));
+		eq("post announces photo without sending it", true, np.get("img"));
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_POST, "text", "again")));
+		eq("second post too soon is refused", Protocol.ERROR, Json.str(Json.readObject(ds.get(0).substring(2)).get("t"), ""));
+		dnow[0] += 60_000;
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_POST, "text", "x", "img", "not base64 !!")));
+		eq("bad photo refused", Protocol.ERROR, Json.str(Json.readObject(ds.get(0).substring(2)).get("t"), ""));
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_POST, "text", "x", "img", "A".repeat(Protocol.IMG_MAX_CHARS + 4))));
+		eq("oversized photo refused", Protocol.ERROR, Json.str(Json.readObject(ds.get(0).substring(2)).get("t"), ""));
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_POST, "text", "   ")));
+		eq("empty post ignored", 0, ds.size());
+		srv.handle("B", "z".repeat(Protocol.MAX_C2S_CHARS + 1));
+		eq("oversized packet ignored", 0, ds.size());
+
+		dnow[0] += 60_000;
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_LIKE, "id", 1)));
+		eq("like tells everyone and notifies the author", 4, ds.size());
+		eq("like count", 1L, Json.num(Json.readObject(ds.get(0).substring(2)).get("likes"), 0));
+		eq("author is told who liked", true, ds.get(3).startsWith("A ") && ds.get(3).contains("\"like\"") && ds.get(3).contains("\"from\":\"B\""));
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_LIKE, "id", 1)));
+		eq("second tap removes the like", 0L, Json.num(Json.readObject(ds.get(0).substring(2)).get("likes"), -1));
+		eq("unlike does not notify", 3, ds.size());
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_LIKE, "id", 1)));
+		eq("liking your own post does not notify you", 3, ds.size());
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_LIKE, "id", 12345)));
+		eq("like on missing post ignored", 0, ds.size());
+		srv.handle("C", Json.write(Json.map("t", Protocol.DB_COMMENT, "id", 1, "text", "  nice\nplace  ")));
+		eq("comment text cleaned", "nice place", Json.str(Json.readObject(ds.get(0).substring(2)).get("x"), ""));
+		ds.clear();
+		srv.handle("C", Json.write(Json.map("t", Protocol.DB_OPEN, "id", 1)));
+		Map<String, Object> det = Json.readObject(ds.get(0).substring(2));
+		eq("detail carries the photo", worst, Json.str(det.get("img"), ""));
+		eq("detail carries the comments", 1, Json.list(det.get("comments")).size());
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_DELETE, "id", 1)));
+		eq("cannot delete someone else's post", Protocol.ERROR, Json.str(Json.readObject(ds.get(0).substring(2)).get("t"), ""));
+
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_FRIEND, "to", "B", "op", "add")));
+		eq("request notifies the other player", true, ds.stream().anyMatch(x -> x.startsWith("B ") && x.contains("\"request\"")));
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_FRIEND, "to", "B", "op", "accept")));
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_SYNC)));
+		Map<String, Object> stA = Json.readObject(ds.get(ds.size() - 1).substring(2));
+		eq("you cannot accept your own request", 0, Json.list(stA.get("friends")).size());
+		eq("request shows as sent", "[B]", Json.list(stA.get("out")).toString());
+		srv.handle("C", Json.write(Json.map("t", Protocol.DB_FRIEND, "to", "B", "op", "accept")));
+		ds.clear();
+		srv.handle("C", Json.write(Json.map("t", Protocol.DB_SYNC)));
+		eq("accepting without a request does nothing", 0, Json.list(Json.readObject(ds.get(0).substring(2)).get("friends")).size());
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_FRIEND, "to", "A", "op", "accept")));
+		ds.clear();
+		srv.handle("B", Json.write(Json.map("t", Protocol.DB_SYNC)));
+		Map<String, Object> stB = Json.readObject(ds.get(0).substring(2));
+		eq("accepted request makes friends", "[A]", Json.list(stB.get("friends")).toString());
+		eq("request list cleared", 0, Json.list(stB.get("in")).size());
+		eq("state lists the post with my like state", false, Json.obj(Json.list(stB.get("posts")).get(0)).get("liked"));
+		ds.clear();
+		srv.handle("A", Json.write(Json.map("t", Protocol.DB_FRIEND, "to", "A", "op", "add")));
+		eq("cannot befriend yourself", Protocol.ERROR, Json.str(Json.readObject(ds.get(0).substring(2)).get("t"), ""));
+
+		dnow[0] += 60_000;
+		ds.clear();
+		for (int i = 0; i < 30; i++) srv.handle("C", Json.write(Json.map("t", Protocol.DB_LIKE, "id", 1)));
+		eq("spamming likes is rate limited", true, ds.stream().anyMatch(x -> x.contains("Slow down")));
+		Path sdir = Files.createTempDirectory("pp-social");
+		srv.save(sdir);
+		eq("nothing left to save afterwards", false, srv.dirty());
+		com.dynacrown.pocketphone.core.PhoneServer srv2 = new com.dynacrown.pocketphone.core.PhoneServer((id, json) -> ds.add(id + " " + json), () -> dnow[0]);
+		srv2.load(sdir);
+		eq("DynaBook reloads identically", srv.social.toJson(), srv2.social.toJson());
+		srv2.join("A", "Ann");
+		ds.clear();
+		srv2.handle("A", Json.write(Json.map("t", Protocol.DB_DELETE, "id", 1)));
+		eq("author can delete after a restart", true, ds.get(0).contains(Protocol.DB_GONE));
+		dnow[0] += 60_000;
+		ds.clear();
+		srv2.handle("A", Json.write(Json.map("t", Protocol.DB_POST, "text", "new")));
+		eq("ids are not reused after a restart", 2L, Json.num(Json.readObject(ds.get(0).substring(2)).get("id"), 0));
+		for (int i = 0; i < Protocol.POSTS_KEPT + 20; i++) {
+			dnow[0] += 60_000;
+			srv2.handle("A", Json.write(Json.map("t", Protocol.DB_POST, "text", "p" + i)));
+		}
+		ds.clear();
+		srv2.handle("A", Json.write(Json.map("t", Protocol.DB_SYNC)));
+		eq("feed sync is limited", Protocol.POSTS_SYNCED, Json.list(Json.readObject(ds.get(0).substring(2)).get("posts")).size());
+		Files.writeString(sdir.resolve("dynabook.json"), "][");
+		boolean dthrew = false;
+		try {
+			new com.dynacrown.pocketphone.core.PhoneServer((a, b) -> { }, () -> 0).load(sdir);
+		} catch (java.io.IOException e) {
+			dthrew = true;
+		}
+		eq("damaged DynaBook save reported and set aside", true, dthrew && Files.exists(sdir.resolve("dynabook.json.broken")));
+
 		// --- Calculator
 		eq("calc add", "5", calc("2", "+", "3", "="));
 		eq("calc chain", "20", calc("2", "+", "3", "x", "4", "="));
@@ -200,7 +347,7 @@ public final class SelfTest {
 		Phone p = sim.phone;
 		// Tap everywhere on every screen reachable from home: nothing may throw.
 		java.util.Random r = new java.util.Random(7);
-		for (int i = 0; i < 6000; i++) {
+		for (int i = 0; i < 12000; i++) {
 			int x = r.nextInt(Phone.W), y = r.nextInt(Phone.H);
 			if (!sim.open) sim.openPhone();
 			sim.render(x, y);
@@ -213,7 +360,10 @@ public final class SelfTest {
 					p.mouseMove(x, y + r.nextInt(120) - 60);
 					p.mouseUp(x, y);
 				}
-				case 4 -> sim.host.incoming(FakeHost.ALEX, "ping " + i);
+				case 4 -> {
+					if (r.nextBoolean()) sim.host.incoming(FakeHost.ALEX, "ping " + i);
+					else sim.host.friendPosts();
+				}
 				default -> {
 					p.mouseDown(x, y);
 					p.mouseUp(x, y);

@@ -72,7 +72,7 @@ public final class MessageBook {
 
 	/** Handles one packet from a client. {@code id} must come from the connection, never from the packet. */
 	public void handle(String id, String json) {
-		if (json == null || json.length() > Protocol.MAX_C2S_CHARS || !names.containsKey(id)) return;
+		if (json == null || json.length() > Protocol.MAX_CHAT_PACKET_CHARS || !names.containsKey(id)) return;
 		Map<String, Object> p = Json.readObject(json);
 		switch (Json.str(p.get("t"), "")) {
 			case Protocol.HELLO -> out.send(id, Json.write(sync(id)));
@@ -124,12 +124,17 @@ public final class MessageBook {
 
 	/** Removes control and formatting characters, trims, and enforces the length limit. */
 	static String clean(String s) {
+		return clean(s, Protocol.MAX_TEXT, false);
+	}
+
+	/** As {@link #clean(String)} with a chosen length limit; line breaks can be kept. */
+	static String clean(String s, int max, boolean keepNewlines) {
 		StringBuilder sb = new StringBuilder();
-		for (int i = 0; i < s.length() && sb.length() < Protocol.MAX_TEXT; ) {
+		for (int i = 0; i < s.length() && sb.length() < max; ) {
 			int cp = s.codePointAt(i);
 			i += Character.charCount(cp);
-			if (cp == '\n' || cp == '\t') cp = ' ';
-			if (cp < 0x20 || cp == 0x7F || cp == 0xA7) continue;
+			if (cp == '\t' || (cp == '\n' && !keepNewlines)) cp = ' ';
+			if ((cp < 0x20 && cp != '\n') || cp == 0x7F || cp == 0xA7) continue;
 			sb.appendCodePoint(cp);
 		}
 		return sb.toString().trim();
