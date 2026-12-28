@@ -40,12 +40,25 @@ public final class Store {
 	public boolean clock24 = true;
 	public boolean notifications = true;
 	public final List<Note> notes = new ArrayList<>();
+	/** Best score per game. */
+	public final Map<String, Integer> scores = new LinkedHashMap<>();
 	private final Map<String, List<Waypoint>> waypoints = new LinkedHashMap<>();
 	/** Id of the waypoint being tracked per world, or absent. */
 	public String lastError;
 
 	private Store(Path file) {
 		this.file = file;
+	}
+
+	public int score(String game) {
+		return scores.getOrDefault(game, 0);
+	}
+
+	/** Records a score if it beats the best so far. Returns true when it is a new best. */
+	public boolean submitScore(String game, int score) {
+		if (score <= score(game)) return false;
+		scores.put(game, score);
+		return true;
 	}
 
 	public List<Waypoint> waypoints(String world) {
@@ -71,6 +84,9 @@ public final class Store {
 				n.text = Json.str(m.get("text"), "");
 				n.time = Json.num(m.get("time"), 0);
 				s.notes.add(n);
+			}
+			for (Map.Entry<String, Object> e : Json.obj(root.get("scores")).entrySet()) {
+				s.scores.put(e.getKey(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, Json.num(e.getValue(), 0))));
 			}
 			for (Map.Entry<String, Object> e : Json.obj(root.get("waypoints")).entrySet()) {
 				List<Waypoint> list = s.waypoints(e.getKey());
@@ -118,6 +134,7 @@ public final class Store {
 			wp.put(e.getKey(), l);
 		}
 		root.put("waypoints", wp);
+		root.put("scores", new LinkedHashMap<String, Object>(scores));
 		try {
 			Files.createDirectories(file.getParent());
 			Path tmp = file.resolveSibling("phone.json.tmp");

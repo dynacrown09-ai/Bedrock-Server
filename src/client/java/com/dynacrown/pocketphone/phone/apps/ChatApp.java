@@ -118,7 +118,7 @@ public final class ChatApp extends App {
 		for (int i = 0; i < msgs.size(); i++) {
 			Messages.Msg m = msgs.get(i);
 			Loc loc = Loc.parse(m.text);
-			heights[i] = loc != null ? 34 : Draw.wrap(g, m.text, BUBBLE_W - 10).size() * 10 + 6;
+			heights[i] = loc != null ? 34 : lines(g, m).size() * 10 + 6;
 			total += heights[i] + 3;
 		}
 		scroll.view(top, h);
@@ -145,7 +145,7 @@ public final class ChatApp extends App {
 					g.text(m.mine ? Ui.dimName(loc.dim()) : "Tap to save", bx + 5, y + 24, 0xA0FFFFFF);
 					if (!m.mine) hit(bx, y, BUBBLE_W, bh, () -> saveLocation(loc));
 				} else {
-					List<String> lines = Draw.wrap(g, m.text, BUBBLE_W - 10);
+					List<String> lines = lines(g, m);
 					int bw = 0;
 					for (String l : lines) bw = Math.max(bw, g.textWidth(l));
 					bw += 10;
@@ -175,6 +175,12 @@ public final class ChatApp extends App {
 			phone.click();
 			submit();
 		});
+	}
+
+	/** Wrapped lines of a message; worked out once, not every frame. */
+	private static List<String> lines(Gfx g, Messages.Msg m) {
+		if (m.lines == null) m.lines = Draw.wrap(g, m.text, BUBBLE_W - 10);
+		return m.lines;
 	}
 
 	private void saveLocation(Loc loc) {

@@ -110,8 +110,23 @@ final class Sim {
 		return (int) Math.floor(imageY / scale) - OY;
 	}
 
+	private ImageGfx surface;
+
 	BufferedImage render(int mx, int my) {
-		ImageGfx g = new ImageGfx(VW * scale, VH * scale, scale);
+		int[] px = renderPixels(mx, my);
+		BufferedImage img = new BufferedImage(surface.width, surface.height, BufferedImage.TYPE_INT_RGB);
+		img.setRGB(0, 0, surface.width, surface.height, px, 0, surface.width);
+		return img;
+	}
+
+	/**
+	 * Draws one frame and returns its pixels (0xFFRRGGBB, {@code VW*scale} wide). The array is
+	 * reused for the next frame, so callers that keep it must copy it.
+	 */
+	int[] renderPixels(int mx, int my) {
+		if (surface == null) surface = new ImageGfx(VW * scale, VH * scale, scale);
+		ImageGfx g = surface;
+		g.reset();
 		world(g);
 		if (open) {
 			g.fill(0, 0, VW, VH, 0x90101010);
@@ -137,9 +152,7 @@ final class Sim {
 			}
 			if (flash > 0) g.fill(0, 0, VW, VH, Draw.alpha(0xFFFFFFFF, flash * 40));
 		}
-		BufferedImage img = new BufferedImage(g.width, g.height, BufferedImage.TYPE_INT_RGB);
-		img.setRGB(0, 0, g.width, g.height, g.px, 0, g.width);
-		return img;
+		return g.px;
 	}
 
 	/** Simple stand-in for the game world behind the phone. */

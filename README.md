@@ -20,6 +20,9 @@ usable phone so far.
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
 - Camera and Photos
+- Two games, best scores kept on the phone:
+  - Brick Breaker: hold Left/Right to move the paddle (or drag it), Space launches the ball
+  - Munch, a maze chase: steer with W/A/S/D (arrow keys and swipes work too), P pauses
 - Settings
 
 ## Trying the phone without Minecraft
@@ -31,9 +34,20 @@ You need Java 25.
     preview/run.sh serve      # interactive preview at http://localhost:8080
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
 
-Checks of the logic (messages, DynaBook, calculator, text editing, saving):
+Checks of the logic (messages, DynaBook, calculator, text editing, saving, both games, the picture
+sent to the browser):
 
     java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
+
+With the preview running, this runs the page's own script outside a browser and checks that it
+shows what was drawn, that keys reach the games and how many frames arrive (needs Node 22):
+
+    node preview/test/page-test.mjs http://localhost:8080 ws      # or "poll" for the fallback
+
+The preview draws the phone 60 times a second on the computer that runs it and sends only the pixels
+that changed, over a WebSocket (plain requests if that is not available). Opened from another
+computer, keys and picture still travel over the network; in the game the phone runs on the player's
+own computer and there is no such delay.
 
 The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
 is drawn with the game's font.

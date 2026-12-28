@@ -25,6 +25,8 @@ public final class HomeScreen extends App {
 		new Entry("Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
 		new Entry("Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
 		new Entry("Calc", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
+		new Entry("Bricks", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
+		new Entry("Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
 	};
 	private static final Entry[] DOCK = {
 		new Entry("Messages", "chat", 0xFF5EE07A, 0xFF1FA84B, MessagesApp::new),

@@ -14,7 +14,9 @@ import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
 import com.dynacrown.pocketphone.phone.TextField;
+import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.CalcApp;
+import com.dynacrown.pocketphone.phone.apps.MunchApp;
 
 /** Checks of the logic that does not need the game. Run: java -cp preview/out/classes ...SelfTest */
 public final class SelfTest {
@@ -50,6 +52,192 @@ public final class SelfTest {
 		CalcApp c = new CalcApp();
 		for (String k : keys) c.press(k);
 		return c.display();
+	}
+
+	/** Both games, played with a controlled clock. */
+	private static void games(Path tmp) throws Exception {
+		// --- The maze itself: every crumb can be reached and the mobs can leave their den.
+		String[] maze = MunchApp.maze();
+		eq("maze rows", MunchApp.ROWS, maze.length);
+		int startX = -1, startY = -1, crumbs = 0, starts = 0;
+		for (int y = 0; y < maze.length; y++) {
+			eq("maze row " + y + " width", MunchApp.COLS, maze[y].length());
+			for (int x = 0; x < maze[y].length(); x++) {
+				char c = maze[y].charAt(x);
+				if (c == 'P') {
+					startX = x;
+					startY = y;
+					starts++;
+				}
+				if (c == '.' || c == 'o') crumbs++;
+				boolean edge = x == 0 || y == 0 || x == maze[y].length() - 1 || y == maze.length - 1;
+				if (edge && c != '#') eq("maze edge closed at " + x + "," + y, '#', c);
+			}
+		}
+		eq("maze has one start", 1, starts);
+		boolean[][] seen = new boolean[maze.length][maze[0].length()];
+		java.util.ArrayDeque<int[]> todo = new java.util.ArrayDeque<>();
+		todo.add(new int[] {startX, startY});
+		seen[startY][startX] = true;
+		int found = 0;
+		boolean denReached = false;
+		while (!todo.isEmpty()) {
+			int[] t = todo.poll();
+			char c = maze[t[1]].charAt(t[0]);
+			if (c == '.' || c == 'o') found++;
+			if (c == 'G') denReached = true;
+			int[][] d = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+			for (int[] dd : d) {
+				int nx = t[0] + dd[0], ny = t[1] + dd[1];
+				if (maze[ny].charAt(nx) == '#' || seen[ny][nx]) continue;
+				seen[ny][nx] = true;
+				todo.add(new int[] {nx, ny});
+			}
+		}
+		eq("every crumb can be reached", crumbs, found);
+		eq("den connects to the maze", true, denReached);
+
+		Sim sim = new Sim(tmp.resolve("games"), 1);
+		sim.openPhone();
+		Phone p = sim.phone;
+		p.unlock();
+		sim.host.manualNow = 5_000_000;
+
+		// --- Munch
+		MunchApp munch = new MunchApp(42);
+		p.launch(munch);
+		GameBot.run(sim, 1);
+		eq("munch waits for a key", false, munch.playing());
+		eq("munch start tile", startX + "," + startY, munch.playerX() + "," + munch.playerY());
+		eq("munch crumbs at start", crumbs, munch.crumbsLeft());
+		p.key(Key.D);
+		eq("munch starts on D", true, munch.playing());
+		GameBot.run(sim, 0.8);
+		eq("munch D moves right", true, munch.playerX() > startX && munch.playerY() == startY);
+		eq("munch eats crumbs", true, munch.score() >= 30 && munch.crumbsLeft() < crumbs);
+		int x1 = munch.playerX();
+		p.key(Key.A);
+		GameBot.run(sim, 0.5);
+		eq("munch A turns back left", true, munch.playerX() < x1);
+		p.key(Key.P);
+		int sx = munch.playerX(), sc = munch.score();
+		GameBot.run(sim, 1);
+		eq("munch P pauses", sx + " " + sc, munch.playerX() + " " + munch.score());
+		p.key(Key.P);
+		p.key(Key.S);
+		GameBot.run(sim, 0.2);
+		eq("munch resumes", true, munch.playing());
+		p.pop();
+		munch = new MunchApp(42);
+		p.launch(munch);
+		p.key(Key.W);
+		GameBot.run(sim, 1);
+		eq("munch W into a wall stays put", startX + "," + startY, munch.playerX() + "," + munch.playerY());
+		// A long game with random steering: must end in "game over" without anything going wrong.
+		java.util.Random r = new java.util.Random(3);
+		Key[] dirs = {Key.W, Key.A, Key.S, Key.D};
+		int best = 0;
+		for (int i = 0; i < 4000 && !munch.gameOver(); i++) {
+			p.key(dirs[r.nextInt(4)]);
+			GameBot.run(sim, 0.25);
+			best = Math.max(best, munch.score());
+			if (munch.lives() < 0 || munch.lives() > 3) eq("munch lives in range", "0..3", munch.lives());
+		}
+		eq("munch ends in game over", true, munch.gameOver());
+		eq("munch best score saved", best, p.store.score(MunchApp.SCORE_KEY));
+		eq("munch scored something", true, best > 100);
+		p.key(Key.SPACE);
+		eq("munch restarts on Space", "false 0 3", munch.gameOver() + " " + munch.score() + " " + munch.lives());
+		p.pop();
+
+		// --- Brick Breaker
+		BrickApp bricks = new BrickApp();
+		p.launch(bricks);
+		GameBot.run(sim, 0.5);
+		int all = bricks.bricksLeft();
+		eq("bricks waits for launch", false, bricks.ballInPlay());
+		double x0 = bricks.paddleX();
+		p.key(Key.RIGHT);
+		GameBot.run(sim, 0.25);
+		p.keyUp(Key.RIGHT);
+		double moved = bricks.paddleX() - x0;
+		eq("right arrow moves the paddle right", true, moved > 25 && moved < 45);
+		GameBot.run(sim, 0.25);
+		eq("paddle stops when the key is let go", x0 + moved, bricks.paddleX());
+		p.key(Key.LEFT);
+		GameBot.run(sim, 5);
+		p.keyUp(Key.LEFT);
+		eq("left arrow moves the paddle to the wall and no further", 3.0, bricks.paddleX());
+		p.key(Key.SPACE);
+		eq("space launches the ball", true, bricks.ballInPlay());
+		GameBot.run(sim, 30);
+		eq("an unattended ball is lost", true, bricks.lives() < 3 || bricks.gameOver());
+		p.pop();
+		bricks = new BrickApp();
+		p.launch(bricks);
+		GameBot.playBricks(sim, bricks, 600, 3);
+		eq("bricks: keeping the paddle under the ball clears levels", true, bricks.level() >= 3);
+		eq("bricks: score counts bricks", true, bricks.score() >= all * 10);
+		eq("bricks: no life lost while following the ball", 3, bricks.lives());
+		p.pop();
+		// Lose on purpose and check the score is kept.
+		bricks = new BrickApp();
+		p.launch(bricks);
+		GameBot.playBricks(sim, bricks, 6, 2);
+		int got = bricks.score();
+		for (int i = 0; i < 40 && !bricks.gameOver(); i++) {
+			if (!bricks.ballInPlay()) p.key(Key.SPACE);
+			GameBot.run(sim, 3);
+		}
+		eq("bricks ends in game over", true, bricks.gameOver());
+		eq("bricks best score saved", true, p.store.score(BrickApp.SCORE_KEY) >= got && got > 0);
+		p.close();
+		eq("scores survive a restart", p.store.score(BrickApp.SCORE_KEY) + " " + best,
+				Store.load(tmp.resolve("games")).score(BrickApp.SCORE_KEY) + " " + Store.load(tmp.resolve("games")).score(MunchApp.SCORE_KEY));
+
+		// Letters typed into a text field must not reach a game or anything else as keys.
+		eq("W is a typing key", true, Key.W.typing());
+		eq("arrow is not a typing key", false, Key.LEFT.typing());
+	}
+
+	/** The picture sent to the browser must decode to exactly what was drawn. */
+	private static void frames(Path tmp) throws Exception {
+		Sim sim = new Sim(tmp.resolve("frames"), 1);
+		sim.demoData();
+		sim.host.moving = false;
+		sim.openPhone();
+		int n = Sim.VW * Sim.VH;
+		int[] browser = new int[n];
+		int[] has = null;
+		java.util.Random r = new java.util.Random(11);
+		int whole = 0, total = 0, count = 0;
+		boolean same = true;
+		for (int i = 0; i < 1500; i++) {
+			int x = r.nextInt(Phone.W), y = r.nextInt(Phone.H);
+			if (!sim.open) sim.openPhone();
+			int[] px = sim.renderPixels(x, y);
+			byte[] f = FrameCodec.encode(px, has, Sim.VW, Sim.VH, i % 7 == 0 ? "click,notify" : "");
+			if (has == null) {
+				has = new int[n];
+				whole = f.length;
+			} else {
+				total += f.length;
+				count++;
+			}
+			System.arraycopy(px, 0, has, 0, n);
+			FrameCodec.decode(f, browser);
+			if (!java.util.Arrays.equals(browser, px)) same = false;
+			if (r.nextInt(3) == 0) {
+				sim.phone.mouseDown(x, y);
+				sim.phone.mouseUp(x, y);
+			}
+			if (r.nextInt(40) == 0) sim.phone.goHome();
+			sim.tick();
+		}
+		eq("frames decode to what was drawn", true, same);
+		eq("a whole picture is small", true, whole < 60_000);
+		eq("changes are much smaller than a whole picture", true, total / count < whole / 4);
+		System.out.println("frame sizes: whole picture " + whole + " bytes, average change " + total / count + " bytes");
 	}
 
 	public static void main(String[] args) throws Exception {
@@ -372,6 +560,8 @@ public final class SelfTest {
 			sim.tick();
 		}
 		passed++;
+		games(tmp);
+		frames(tmp);
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());
 
 		System.out.println(passed + " passed, " + failed + " failed");

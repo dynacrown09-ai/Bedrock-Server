@@ -69,12 +69,19 @@ public final class Draw {
 		if (w <= 0 || h <= 0) return;
 		r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
 		int[] in = insets(r);
-		// Draw in bands of 2 px to halve the number of rectangles.
-		for (int i = 0; i < h; i++) {
-			int inset = i < r ? in[i] : (i >= h - r ? in[h - 1 - i] : 0);
-			int c = mix(top, bottom, h <= 1 ? 0 : i / (float) (h - 1));
-			g.fill(x + inset, y + i, w - 2 * inset, 1, c);
+		// Rows with the same width are drawn two at a time, which halves the number of rectangles.
+		int i = 0;
+		while (i < h) {
+			int inset = rowInset(in, r, h, i);
+			int n = i + 1 < h && rowInset(in, r, h, i + 1) == inset ? 2 : 1;
+			int c = mix(top, bottom, h <= 1 ? 0 : (i + (n - 1) * 0.5f) / (h - 1));
+			g.fill(x + inset, y + i, w - 2 * inset, n, c);
+			i += n;
 		}
+	}
+
+	private static int rowInset(int[] in, int r, int h, int i) {
+		return i < r ? in[i] : (i >= h - r ? in[h - 1 - i] : 0);
 	}
 
 	/** Outline of a rounded rectangle, 1 px thick. */

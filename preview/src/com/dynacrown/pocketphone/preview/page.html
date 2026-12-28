@@ -28,11 +28,12 @@
 </head>
 <body>
 <main>
-  <div id="stage"><canvas id="c" width="462" height="756" tabindex="0" aria-label="Phone screen"></canvas></div>
+  <div id="stage"><canvas id="c" width="154" height="252" tabindex="0" aria-label="Phone screen"></canvas></div>
   <aside>
     <h1>Pocket Phone preview</h1>
     <p>This is the phone exactly as the mod draws it, running with a pretend world. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
     <p>The other players are scripted: write to Alex or Steve and they answer. Post on DynaBook and they like and comment; add Steve as a friend and he accepts.</p>
+    <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
 
     <label for="kb">Typing on a touch screen? Tap here and type:</label>
     <input id="kb" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="text goes to the phone">
@@ -76,24 +77,140 @@
   const ctx = canvas.getContext('2d');
   const status = document.getElementById('status');
   const kb = document.getElementById('kb');
-  let queue = [];
-  let sending = false;
-  let hash = '';
-  let failures = 0;
   let soundOn = false;
   let audio = null;
 
-  function send(line) { queue.push(line); flush(); }
-  async function flush() {
-    if (sending || !queue.length) return;
-    sending = true;
-    const body = queue.join('\n');
-    queue = [];
-    try { await fetch('ev', { method: 'POST', body }); } catch (e) { /* shown by the frame loop */ }
-    sending = false;
-    if (queue.length) flush();
+  // ---- picture: the server sends only the pixels that changed (see FrameCodec.java)
+  let img = null;
+  let px = null;
+  function applyFrame(b) {
+    const w = b[1] | b[2] << 8, h = b[3] | b[4] << 8, sl = b[5];
+    let p = 6;
+    if (sl) {
+      let names = '';
+      for (let k = 0; k < sl; k++) names += String.fromCharCode(b[p + k]);
+      names.split(',').forEach(beep);
+      p += sl;
+    }
+    if (!img || b[0] === 0 || img.width !== w || img.height !== h) {
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      img = ctx.createImageData(w, h);
+      px = new Uint32Array(img.data.buffer);
+      px.fill(0xFF000000);
+    }
+    if (p >= b.length) return;
+    const n = b.length;
+    let i = 0;
+    while (p < n) {
+      const op = b[p++];
+      let c = 0, sh = 0, v;
+      do { v = b[p++]; c |= (v & 127) << sh; sh += 7; } while (v & 128);
+      if (op === 0) {
+        i += c;
+      } else if (op === 1) {
+        px.fill((0xFF000000 | b[p + 2] << 16 | b[p + 1] << 8 | b[p]) >>> 0, i, i + c);
+        p += 3;
+        i += c;
+      } else {
+        for (let k = 0; k < c; k++, p += 3) px[i++] = (0xFF000000 | b[p + 2] << 16 | b[p + 1] << 8 | b[p]) >>> 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
+  // ---- connection: one WebSocket for pictures and input; plain requests if that is not possible
+  let ws = null;
+  let polling = false;
+  let wsFailures = 0;
+  let queue = [];
+  let posting = false;
+  let lostTimer = 0;
+  const base = location.pathname.replace(/[^/]*$/, '');
+  const clientId = Math.random().toString(36).slice(2, 10);
+
+  function online(ok) {
+    if (ok) {
+      clearTimeout(lostTimer);
+      lostTimer = 0;
+      if (status.textContent) status.textContent = '';
+    } else if (!lostTimer) {
+      lostTimer = setTimeout(() => { status.textContent = 'Lost contact with the preview. It may have stopped; trying again...'; }, 3000);
+    }
+  }
+
+  function send(line) {
+    if (ws && ws.readyState === 1) { ws.send(line); return; }
+    queue.push(line);
+    post();
+  }
+  async function post() {
+    if (posting || !queue.length) return;
+    posting = true;
+    const body = queue.join('\n');
+    queue = [];
+    try { await fetch(base + 'ev', { method: 'POST', body }); } catch (e) { /* the status line reports lost contact */ }
+    posting = false;
+    if (queue.length) post();
+  }
+
+  function connect() {
+    let opened = false;
+    let sock;
+    try {
+      sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base + 'ws');
+    } catch (e) {
+      startPolling();
+      return;
+    }
+    sock.binaryType = 'arraybuffer';
+    const giveUp = setTimeout(() => { if (!opened) sock.close(); }, 5000);
+    sock.onopen = () => {
+      opened = true;
+      ws = sock;
+      wsFailures = 0;
+      online(true);
+      if (queue.length) { sock.send(queue.join('\n')); queue = []; }
+    };
+    sock.onmessage = e => {
+      if (typeof e.data === 'string') return;
+      applyFrame(new Uint8Array(e.data));
+      sock.send('a');
+    };
+    sock.onclose = () => {
+      clearTimeout(giveUp);
+      if (ws === sock) ws = null;
+      if (opened) {
+        online(false);
+        setTimeout(connect, 500);
+      } else if (++wsFailures >= 2) {
+        startPolling();
+      } else {
+        setTimeout(connect, 300);
+      }
+    };
+  }
+  setInterval(() => { if (ws && ws.readyState === 1) ws.send('k'); }, 5000);
+
+  async function startPolling() {
+    if (polling) return;
+    polling = true;
+    let have = 0;
+    while (true) {
+      try {
+        const res = await fetch(base + 'poll?c=' + clientId + '&v=' + have, { cache: 'no-store' });
+        if (res.status === 200) { applyFrame(new Uint8Array(await res.arrayBuffer())); have = 1; }
+        else if (res.status !== 204) throw new Error('status ' + res.status);
+        online(true);
+      } catch (e) {
+        online(false);
+        have = 0;
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+  }
+
+  // ---- pointer
   function pos(e) {
     const r = canvas.getBoundingClientRect();
     const x = (e.clientX - r.left) * canvas.width / r.width;
@@ -113,16 +230,14 @@
   });
   canvas.addEventListener('pointermove', e => {
     const now = performance.now();
-    if (now - lastMove < (down ? 25 : 60)) return;
+    if (now - lastMove < (down ? 15 : 40)) return;
     lastMove = now;
     send('move ' + pos(e));
   });
   canvas.addEventListener('pointerup', e => {
     if (!down) return;
     down = false;
-    send('move ' + pos(e));
-    send('up ' + pos(e));
-    if (e.pointerType !== 'mouse') send('leave');
+    send('move ' + pos(e) + '\nup ' + pos(e) + (e.pointerType !== 'mouse' ? '\nleave' : ''));
   });
   canvas.addEventListener('pointercancel', () => { if (down) { down = false; send('up 0 0'); } });
   canvas.addEventListener('pointerleave', () => { if (!down) send('leave'); });
@@ -132,20 +247,39 @@
   }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+  // ---- keyboard. Game keys are reported when pressed and when let go, so they can be held.
   const KEYS = { Enter: 'ENTER', Backspace: 'BACKSPACE', Delete: 'DELETE', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
                  ArrowUp: 'UP', ArrowDown: 'DOWN', Home: 'HOME', End: 'END', Escape: 'ESCAPE', Tab: 'TAB' };
+  const CODES = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyP: 'P', Space: 'SPACE' };
+  const held = new Set();
+  function releaseAll() {
+    held.forEach(k => send('keyup ' + k));
+    held.clear();
+  }
   document.addEventListener('keydown', e => {
     if (e.target === kb || e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab') return;
+    const lines = [];
     if (KEYS[e.key]) {
-      if (e.key === 'Tab') return;
-      send('key ' + KEYS[e.key]);
-      e.preventDefault();
-    } else if (e.key.length === 1) {
-      send('text ' + e.key);
+      lines.push('key ' + KEYS[e.key]);
+      held.add(KEYS[e.key]);
+    } else if (CODES[e.code]) {
+      if (!e.repeat) lines.push('key ' + CODES[e.code]);
+      held.add(CODES[e.code]);
+    }
+    if (e.key.length === 1) lines.push('text ' + e.key);
+    if (lines.length) {
+      send(lines.join('\n'));
       e.preventDefault();
     }
   });
+  document.addEventListener('keyup', e => {
+    const k = KEYS[e.key] || CODES[e.code];
+    if (k && held.delete(k)) send('keyup ' + k);
+  });
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   document.addEventListener('paste', e => {
     if (e.target === kb) return;
     const t = (e.clipboardData || window.clipboardData).getData('text');
@@ -160,8 +294,9 @@
     if (KEYS[e.key] && e.key !== 'Tab' && e.key !== 'Escape') { send('key ' + KEYS[e.key]); e.preventDefault(); }
   });
 
-  document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', () => send(b.dataset.cmd)));
+  document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', () => { send(b.dataset.cmd); canvas.focus(); }));
 
+  // ---- sound
   const sndBtn = document.getElementById('snd');
   sndBtn.addEventListener('click', () => {
     soundOn = !soundOn;
@@ -180,25 +315,7 @@
     o.start(); o.stop(audio.currentTime + d);
   }
 
-  async function loop() {
-    try {
-      const res = await fetch('frame?h=' + hash, { cache: 'no-store' });
-      const snd = res.headers.get('X-Sounds');
-      if (snd) snd.split(',').forEach(s => beep(s.replace('sound:', '')));
-      if (res.status === 200) {
-        hash = res.headers.get('X-Frame') || '';
-        const bmp = await createImageBitmap(await res.blob());
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-      }
-      if (failures) status.textContent = '';
-      failures = 0;
-    } catch (e) {
-      if (++failures > 3) status.textContent = 'Lost contact with the preview. It may have stopped; reload once it is running again.';
-    }
-    setTimeout(loop, failures ? 1000 : 50);
-  }
-  loop();
+  if (window.WebSocket) connect(); else startPolling();
 })();
 </script>
 </body>

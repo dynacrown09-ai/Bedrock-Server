@@ -1,134 +1,484 @@
 package com.dynacrown.pocketphone.preview;
 
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.imageio.ImageIO;
 
 import com.dynacrown.pocketphone.phone.Key;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 
 /**
- * Interactive preview in a web browser: the real phone code runs here and the page shows its
- * picture and sends back clicks and typing. Start with {@code preview/run.sh}.
+ * Interactive preview in a web browser: the real phone code runs here, and the page shows its
+ * picture and sends back clicks and keys. Start with {@code preview/run.sh}.
+ *
+ * <p>The picture is drawn 60 times a second at the phone's own resolution and only the pixels
+ * that changed are sent, over one WebSocket that also carries the input. Browsers or proxies
+ * without WebSockets fall back to plain requests ({@code /poll} and {@code /ev}).
  */
 public final class PreviewServer {
+	private static final int FPS = 60;
+	/** Frames sent but not yet confirmed by a browser; more than this and we wait, so a slow line cannot pile up a backlog. */
+	private static final int WINDOW = 40;
 	private static final Object LOCK = new Object();
+	private static final List<Client> CLIENTS = new ArrayList<>();
 	private static Sim sim;
 	private static int mouseX = -100;
 	private static int mouseY = -100;
+	/** The newest picture and its number. Guarded by LOCK. */
+	private static int[] latest;
+	private static long version;
+	private static long frames;
+
+	/** One browser tab. */
+	private static final class Client {
+		final String id;
+		final boolean socket;
+		/** The picture this browser has, or null when it has none. */
+		int[] has;
+		long hasVersion = -1;
+		final StringBuilder sounds = new StringBuilder();
+		int inFlight;
+		long lastSeen = System.nanoTime();
+		boolean gone;
+
+		Client(String id, boolean socket) {
+			this.id = id;
+			this.socket = socket;
+		}
+
+		boolean news() {
+			return hasVersion != version || sounds.length() > 0;
+		}
+
+		/** Packs what this browser is missing. Call with LOCK held and only when {@link #news()}. */
+		byte[] take() {
+			byte[] out = FrameCodec.encode(latest, has, Sim.VW, Sim.VH, sounds.toString());
+			if (has == null) has = new int[latest.length];
+			System.arraycopy(latest, 0, has, 0, latest.length);
+			hasVersion = version;
+			sounds.setLength(0);
+			return out;
+		}
+	}
 
 	public static void main(String[] args) throws IOException {
 		int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
 		Path data = Path.of(args.length > 1 ? args[1] : "preview/out/data-live");
-		sim = new Sim(data, 3);
+		sim = new Sim(data, 1);
 		sim.demoData();
-		// Standing still keeps the picture unchanged between polls, which saves data.
+		// Standing still keeps the world behind the phone from changing all the time.
 		sim.host.moving = false;
 		sim.openPhone();
+		latest = new int[Sim.VW * Sim.VH];
+		synchronized (LOCK) {
+			publish();
+		}
 
-		Thread ticker = new Thread(() -> {
-			long next = System.nanoTime();
+		Thread loop = new Thread(PreviewServer::loop, "frames");
+		loop.setDaemon(true);
+		loop.start();
+
+		ExecutorService pool = Executors.newCachedThreadPool(r -> {
+			Thread t = new Thread(r, "connection");
+			t.setDaemon(true);
+			return t;
+		});
+		try (ServerSocket server = new ServerSocket()) {
+			server.setReuseAddress(true);
+			server.bind(new InetSocketAddress("0.0.0.0", port), 64);
+			System.out.println("Pocket Phone preview listening on port " + port);
 			while (true) {
-				synchronized (LOCK) {
-					try {
+				Socket s = server.accept();
+				pool.execute(() -> connection(s));
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- the frame loop
+
+	/** Ticks the phone 20 times a second like the game does, and draws it 60 times a second. */
+	private static void loop() {
+		long frame = 1_000_000_000L / FPS;
+		long next = System.nanoTime();
+		long nextTick = next;
+		while (true) {
+			synchronized (LOCK) {
+				try {
+					long now = System.nanoTime();
+					if (now - nextTick > 500_000_000L) nextTick = now;
+					while (now - nextTick >= 0) {
 						sim.tick();
-					} catch (RuntimeException e) {
-						e.printStackTrace();
+						nextTick += 50_000_000L;
 					}
-				}
-				next += 50_000_000L;
-				long sleep = next - System.nanoTime();
-				if (sleep < -1_000_000_000L) next = System.nanoTime();
-				if (sleep > 0) {
-					try {
-						Thread.sleep(sleep / 1_000_000L, (int) (sleep % 1_000_000L));
-					} catch (InterruptedException e) {
-						return;
-					}
+					dropStale(now);
+					if (CLIENTS.isEmpty()) sim.host.events.clear();
+					else publish();
+				} catch (RuntimeException e) {
+					e.printStackTrace();
 				}
 			}
-		}, "ticker");
-		ticker.setDaemon(true);
-		ticker.start();
-
-		HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
-		server.createContext("/", PreviewServer::page);
-		server.createContext("/frame", PreviewServer::frame);
-		server.createContext("/ev", PreviewServer::event);
-		server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4));
-		server.start();
-		System.out.println("Pocket Phone preview listening on port " + port);
+			next += frame;
+			long sleep = next - System.nanoTime();
+			if (sleep < -200_000_000L) next = System.nanoTime();
+			if (sleep > 0) {
+				try {
+					Thread.sleep(sleep / 1_000_000L, (int) (sleep % 1_000_000L));
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+		}
 	}
 
-	private static void page(HttpExchange ex) throws IOException {
-		if (!ex.getRequestURI().getPath().equals("/")) {
-			ex.sendResponseHeaders(404, -1);
-			ex.close();
-			return;
-		}
-		byte[] body;
-		try (InputStream in = PreviewServer.class.getResourceAsStream("page.html")) {
-			body = in == null ? "page.html missing".getBytes(StandardCharsets.UTF_8) : in.readAllBytes();
-		}
-		ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
-		ex.getResponseHeaders().set("Cache-Control", "no-store");
-		ex.sendResponseHeaders(200, body.length);
-		ex.getResponseBody().write(body);
-		ex.close();
-	}
-
-	private static void frame(HttpExchange ex) throws IOException {
-		String query = ex.getRequestURI().getQuery();
-		String have = query != null && query.startsWith("h=") ? query.substring(2) : "";
-		BufferedImage img;
-		String sounds;
-		String info;
-		synchronized (LOCK) {
-			img = sim.render(mouseX, mouseY);
-			sounds = String.join(",", sim.host.events);
+	/** Draws the phone and, when the picture changed, wakes everybody who is waiting for one. LOCK must be held. */
+	private static void publish() {
+		int[] px = sim.renderPixels(mouseX, mouseY);
+		frames++;
+		if (!sim.host.events.isEmpty()) {
+			for (String e : sim.host.events) {
+				for (Client c : CLIENTS) {
+					if (c.sounds.length() < 200) c.sounds.append(c.sounds.length() > 0 ? "," : "").append(e.replace("sound:", ""));
+				}
+			}
 			sim.host.events.clear();
-			info = sim.lastRects + ";" + (sim.open ? "open" : "closed");
+			LOCK.notifyAll();
 		}
-		String hash = Integer.toHexString(Arrays.hashCode(((DataBufferInt) img.getRaster().getDataBuffer()).getData()));
-		ex.getResponseHeaders().set("Cache-Control", "no-store");
-		ex.getResponseHeaders().set("X-Frame", hash);
-		ex.getResponseHeaders().set("X-Sounds", sounds);
-		ex.getResponseHeaders().set("X-Info", info);
-		if (hash.equals(have)) {
-			ex.sendResponseHeaders(204, -1);
-			ex.close();
-			return;
+		if (!Arrays.equals(px, latest)) {
+			System.arraycopy(px, 0, latest, 0, px.length);
+			version++;
+			LOCK.notifyAll();
 		}
-		ByteArrayOutputStream out = new ByteArrayOutputStream(64 * 1024);
-		ImageIO.write(img, "png", out);
-		ex.getResponseHeaders().set("Content-Type", "image/png");
-		ex.sendResponseHeaders(200, out.size());
-		out.writeTo(ex.getResponseBody());
-		ex.close();
 	}
 
-	private static void event(HttpExchange ex) throws IOException {
-		String body = new String(ex.getRequestBody().readNBytes(16 * 1024), StandardCharsets.UTF_8);
+	private static void dropStale(long now) {
+		for (Iterator<Client> it = CLIENTS.iterator(); it.hasNext();) {
+			Client c = it.next();
+			if (c.gone || (!c.socket && now - c.lastSeen > 10_000_000_000L)) it.remove();
+		}
+	}
+
+	// ---------------------------------------------------------------- connections
+
+	private record Request(String method, String path, String query, Map<String, String> headers, byte[] body) {
+		String param(String name) {
+			if (query == null) return null;
+			for (String kv : query.split("&")) {
+				int eq = kv.indexOf('=');
+				if (eq > 0 && kv.substring(0, eq).equals(name)) return kv.substring(eq + 1);
+			}
+			return null;
+		}
+	}
+
+	private static void connection(Socket s) {
+		try (s) {
+			s.setTcpNoDelay(true);
+			s.setSoTimeout(30_000);
+			InputStream in = new BufferedInputStream(s.getInputStream(), 8192);
+			OutputStream out = new BufferedOutputStream(s.getOutputStream(), 32768);
+			while (true) {
+				Request rq = read(in);
+				if (rq == null) return;
+				boolean close = "close".equalsIgnoreCase(rq.headers.get("connection"));
+				if (rq.path.equals("/ws") && "websocket".equalsIgnoreCase(rq.headers.get("upgrade"))) {
+					webSocket(s, in, out, rq);
+					return;
+				}
+				respond(rq, out, close);
+				out.flush();
+				if (close) return;
+			}
+		} catch (IOException | RuntimeException e) {
+			// The browser went away or sent something we do not understand: drop the connection.
+		}
+	}
+
+	private static String line(InputStream in) throws IOException {
+		ByteArrayOutputStream b = new ByteArrayOutputStream(128);
+		while (true) {
+			int c = in.read();
+			if (c < 0) return b.size() == 0 ? null : b.toString(StandardCharsets.ISO_8859_1);
+			if (c == '\n') break;
+			if (c != '\r') b.write(c);
+			if (b.size() > 8192) throw new IOException("line too long");
+		}
+		return b.toString(StandardCharsets.ISO_8859_1);
+	}
+
+	private static Request read(InputStream in) throws IOException {
+		String first = line(in);
+		if (first == null) return null;
+		String[] parts = first.split(" ");
+		if (parts.length < 2) throw new IOException("bad request");
+		Map<String, String> headers = new HashMap<>();
+		for (int i = 0; i < 100; i++) {
+			String l = line(in);
+			if (l == null || l.isEmpty()) break;
+			int colon = l.indexOf(':');
+			if (colon > 0) headers.put(l.substring(0, colon).trim().toLowerCase(Locale.ROOT), l.substring(colon + 1).trim());
+		}
+		int len = 0;
+		try {
+			len = Integer.parseInt(headers.getOrDefault("content-length", "0"));
+		} catch (NumberFormatException e) {
+			throw new IOException("bad length");
+		}
+		if (len < 0 || len > 64 * 1024) throw new IOException("body too large");
+		byte[] body = in.readNBytes(len);
+		String target = parts[1];
+		int q = target.indexOf('?');
+		return new Request(parts[0], q < 0 ? target : target.substring(0, q), q < 0 ? null : target.substring(q + 1), headers, body);
+	}
+
+	private static void send(OutputStream out, int status, String type, byte[] body, boolean close, String... extra) throws IOException {
+		StringBuilder h = new StringBuilder(160);
+		h.append("HTTP/1.1 ").append(status).append(status == 200 ? " OK" : status == 204 ? " No Content" : " Error").append("\r\n");
+		if (type != null) h.append("Content-Type: ").append(type).append("\r\n");
+		h.append("Content-Length: ").append(body.length).append("\r\n");
+		h.append("Cache-Control: no-store\r\n");
+		h.append("Connection: ").append(close ? "close" : "keep-alive").append("\r\n");
+		for (int i = 0; i + 1 < extra.length; i += 2) h.append(extra[i]).append(": ").append(extra[i + 1]).append("\r\n");
+		h.append("\r\n");
+		out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
+		out.write(body);
+	}
+
+	private static final byte[] NONE = new byte[0];
+
+	private static void respond(Request rq, OutputStream out, boolean close) throws IOException {
+		switch (rq.path) {
+			case "/" -> {
+				byte[] body;
+				try (InputStream in = PreviewServer.class.getResourceAsStream("page.html")) {
+					body = in == null ? "page.html missing".getBytes(StandardCharsets.UTF_8) : in.readAllBytes();
+				}
+				send(out, 200, "text/html; charset=utf-8", body, close);
+			}
+			case "/ev" -> {
+				events(new String(rq.body, StandardCharsets.UTF_8));
+				send(out, 204, null, NONE, close);
+			}
+			case "/poll" -> poll(rq, out, close);
+			case "/frame.png" -> {
+				int[] px;
+				String info;
+				synchronized (LOCK) {
+					publish();
+					px = latest.clone();
+					info = sim.lastRects + ";" + (sim.open ? "open" : "closed") + ";" + frames;
+				}
+				int k = 3;
+				try {
+					k = Math.max(1, Math.min(4, Integer.parseInt(String.valueOf(rq.param("s")))));
+				} catch (NumberFormatException e) {
+					// keep the default
+				}
+				BufferedImage img = new BufferedImage(Sim.VW * k, Sim.VH * k, BufferedImage.TYPE_INT_RGB);
+				for (int y = 0; y < Sim.VH * k; y++) {
+					for (int x = 0; x < Sim.VW * k; x++) img.setRGB(x, y, px[y / k * Sim.VW + x / k]);
+				}
+				ByteArrayOutputStream png = new ByteArrayOutputStream(32 * 1024);
+				ImageIO.write(img, "png", png);
+				// The checksum lets a test compare what a browser decoded with what was drawn.
+				java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+				byte[] rgb = new byte[px.length * 3];
+				for (int i = 0; i < px.length; i++) {
+					rgb[i * 3] = (byte) (px[i] >> 16);
+					rgb[i * 3 + 1] = (byte) (px[i] >> 8);
+					rgb[i * 3 + 2] = (byte) px[i];
+				}
+				crc.update(rgb);
+				send(out, 200, "image/png", png.toByteArray(), close, "X-Info", info, "X-Sum", Long.toHexString(crc.getValue()));
+			}
+			default -> send(out, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8), close);
+		}
+	}
+
+	/** Input from a browser: one command per line. Draws straight away so the answer does not wait for the next frame. */
+	private static void events(String text) {
 		synchronized (LOCK) {
-			for (String line : body.split("\n")) {
+			for (String line : text.split("\n")) {
+				if (line.isEmpty()) continue;
 				try {
 					handle(line);
 				} catch (RuntimeException e) {
 					e.printStackTrace();
 				}
 			}
+			try {
+				publish();
+			} catch (RuntimeException e) {
+				e.printStackTrace();
+			}
 		}
-		ex.sendResponseHeaders(204, -1);
-		ex.close();
+	}
+
+	/** Fallback for browsers without a WebSocket: answers as soon as the picture changes, or after a second. */
+	private static void poll(Request rq, OutputStream out, boolean close) throws IOException {
+		String id = String.valueOf(rq.param("c"));
+		boolean fresh = "0".equals(rq.param("v"));
+		byte[] frame = null;
+		synchronized (LOCK) {
+			Client c = null;
+			for (Client x : CLIENTS) {
+				if (!x.socket && x.id.equals(id)) c = x;
+			}
+			if (c == null) {
+				c = new Client(id, false);
+				CLIENTS.add(c);
+			}
+			if (fresh) {
+				c.has = null;
+				c.hasVersion = -1;
+			}
+			c.lastSeen = System.nanoTime();
+			long until = System.nanoTime() + 1_000_000_000L;
+			try {
+				while (!c.news()) {
+					long left = (until - System.nanoTime()) / 1_000_000L;
+					if (left <= 0) break;
+					LOCK.wait(left);
+				}
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			c.lastSeen = System.nanoTime();
+			if (c.news()) frame = c.take();
+		}
+		if (frame == null) send(out, 204, null, NONE, close);
+		else send(out, 200, "application/octet-stream", frame, close);
+	}
+
+	// ---------------------------------------------------------------- WebSocket
+
+	private static void webSocket(Socket s, InputStream in, OutputStream out, Request rq) throws IOException {
+		String key = rq.headers.get("sec-websocket-key");
+		if (key == null) throw new IOException("no key");
+		String accept;
+		try {
+			accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
+					.digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.ISO_8859_1)));
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IOException(e);
+		}
+		out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n")
+				.getBytes(StandardCharsets.ISO_8859_1));
+		out.flush();
+		s.setSoTimeout(20_000);
+
+		Client c = new Client("ws", true);
+		synchronized (LOCK) {
+			CLIENTS.add(c);
+			publish();
+		}
+		Thread writer = new Thread(() -> {
+			try {
+				while (true) {
+					byte[] frame;
+					synchronized (LOCK) {
+						while (!c.gone && !(c.news() && c.inFlight < WINDOW)) LOCK.wait(1000);
+						if (c.gone) return;
+						frame = c.take();
+						c.inFlight++;
+					}
+					write(out, 2, frame);
+				}
+			} catch (IOException | InterruptedException | RuntimeException e) {
+				// handled by the reader below, which notices the closed socket
+			} finally {
+				try {
+					s.close();
+				} catch (IOException ignored) {
+					// already closed
+				}
+			}
+		}, "frames-out");
+		writer.setDaemon(true);
+		writer.start();
+		try {
+			while (true) {
+				int b0 = in.read();
+				int b1 = in.read();
+				if (b0 < 0 || b1 < 0) throw new EOFException();
+				int op = b0 & 15;
+				long len = b1 & 127;
+				if (len == 126) {
+					len = (long) (in.read() & 255) << 8 | (in.read() & 255);
+				} else if (len == 127) {
+					len = 0;
+					for (int i = 0; i < 8; i++) len = len << 8 | (in.read() & 255);
+				}
+				// Browsers always mask and never need more than a few hundred bytes here.
+				if ((b0 & 128) == 0 || (b1 & 128) == 0 || len > 64 * 1024) throw new IOException("unsupported frame");
+				byte[] mask = in.readNBytes(4);
+				byte[] data = in.readNBytes((int) len);
+				if (mask.length < 4 || data.length < len) throw new EOFException();
+				for (int i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+				if (op == 8) return;
+				if (op == 9) {
+					write(out, 10, data);
+				} else if (op == 1) {
+					String text = new String(data, StandardCharsets.UTF_8);
+					if (text.equals("a")) {
+						synchronized (LOCK) {
+							if (c.inFlight > 0) c.inFlight--;
+							LOCK.notifyAll();
+						}
+					} else if (!text.equals("k")) {
+						events(text);
+					}
+				}
+			}
+		} catch (SocketTimeoutException e) {
+			// No sign of life for 20 seconds (the page sends a keep-alive every 5): the tab is gone.
+		} finally {
+			synchronized (LOCK) {
+				c.gone = true;
+				CLIENTS.remove(c);
+				LOCK.notifyAll();
+			}
+		}
+	}
+
+	private static void write(OutputStream out, int op, byte[] data) throws IOException {
+		synchronized (out) {
+			out.write(128 | op);
+			if (data.length < 126) {
+				out.write(data.length);
+			} else if (data.length < 65536) {
+				out.write(126);
+				out.write(data.length >> 8);
+				out.write(data.length & 255);
+			} else {
+				out.write(127);
+				for (int i = 7; i >= 0; i--) out.write((int) ((long) data.length >>> (8 * i)) & 255);
+			}
+			out.write(data);
+			out.flush();
+		}
 	}
 
 	private static void handle(String line) {
@@ -151,7 +501,7 @@ public final class PreviewServer {
 					case "move" -> sim.phone.mouseMove(x, y);
 					case "up" -> {
 						// Tap targets come from the last drawn frame; make sure it is current.
-						sim.render(x, y);
+						sim.renderPixels(x, y);
 						sim.phone.mouseUp(x, y);
 					}
 					default -> sim.phone.scroll(x, y, Double.parseDouble(p[2]));
@@ -163,6 +513,9 @@ public final class PreviewServer {
 			}
 			case "key" -> {
 				if (sim.open) sim.phone.key(Key.valueOf(arg));
+			}
+			case "keyup" -> {
+				if (sim.open) sim.phone.keyUp(Key.valueOf(arg));
 			}
 			case "text" -> {
 				if (sim.open) sim.phone.typed(arg);

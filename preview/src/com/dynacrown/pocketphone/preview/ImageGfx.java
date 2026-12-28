@@ -29,6 +29,13 @@ final class ImageGfx implements Gfx {
 		oy = y;
 	}
 
+	/** Forgets clips left over from a frame that failed half-way, so the surface can be reused. */
+	void reset() {
+		clips.clear();
+		ox = 0;
+		oy = 0;
+	}
+
 	private void raw(int x0, int y0, int x1, int y1, int argb) {
 		int a = argb >>> 24;
 		if (a == 0) return;

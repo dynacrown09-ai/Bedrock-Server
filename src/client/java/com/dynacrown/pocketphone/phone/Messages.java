@@ -15,6 +15,8 @@ public final class Messages {
 		public boolean mine;
 		public String text;
 		public long time;
+		/** Wrapped text, cached by the chat screen so it is not re-wrapped every frame. */
+		public List<String> lines;
 	}
 
 	public static final class Conv {

@@ -15,6 +15,8 @@ import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
+import com.dynacrown.pocketphone.phone.apps.BrickApp;
+import com.dynacrown.pocketphone.phone.apps.MunchApp;
 import com.dynacrown.pocketphone.phone.apps.CalcApp;
 import com.dynacrown.pocketphone.phone.apps.CameraApp;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
@@ -119,6 +121,23 @@ public final class Shots {
 		s.wallpaper = 0;
 		s.accent = 0;
 
+		// The games, a few seconds into play (after the message banner has gone).
+		for (int i = 0; i < 90; i++) sim.tick();
+		BrickApp bricks = new BrickApp();
+		open(sim, bricks);
+		shot(sim, "25-bricks-ready", "Brick Breaker: ready");
+		GameBot.playBricks(sim, bricks, 14, 2);
+		shot(sim, "26-bricks", "Brick Breaker");
+		MunchApp munch = new MunchApp(5);
+		open(sim, munch);
+		shot(sim, "27-munch-ready", "Munch: ready");
+		p.key(Key.A);
+		GameBot.run(sim, 1.25);
+		p.key(Key.W);
+		GameBot.run(sim, 1.3);
+		shot(sim, "28-munch", "Munch");
+		sim.host.manualNow = -1;
+
 		sheet();
 		deleteTree(data);
 		System.out.println("screens: " + IMAGES.size() + ", most rectangles in one frame: " + maxRects + " (" + maxRectsAt + ")");
@@ -139,6 +158,7 @@ public final class Shots {
 
 	private static void shot(Sim sim, String file, String label) throws IOException {
 		sim.phone.ticks = 0;
+		// Game time stands still between the two frames, so the picture is the state just reached.
 		sim.render(-100, -100);
 		BufferedImage img = sim.render(-100, -100);
 		if (sim.lastRects > maxRects) {

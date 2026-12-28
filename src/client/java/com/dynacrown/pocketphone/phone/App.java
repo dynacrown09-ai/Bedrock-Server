@@ -62,6 +62,10 @@ public abstract class App {
 		return false;
 	}
 
+	/** A key was let go. Only games care. */
+	public void keyUp(Key k) {
+	}
+
 	/** Characters typed while no text field has focus. */
 	public boolean typed(String s) {
 		return false;

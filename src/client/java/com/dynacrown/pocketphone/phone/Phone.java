@@ -474,8 +474,16 @@ public final class Phone {
 			back();
 			return true;
 		}
-		if (focus != null && focus.key(k, k == Key.PASTE ? host.clipboard() : null)) return true;
+		if (focus != null) {
+			// While a text field has focus, letters are text and nothing else.
+			if (k.typing()) return false;
+			if (focus.key(k, k == Key.PASTE ? host.clipboard() : null)) return true;
+		}
 		return current().key(k);
+	}
+
+	public void keyUp(Key k) {
+		if (!locked) current().keyUp(k);
 	}
 
 	public boolean typed(String s) {

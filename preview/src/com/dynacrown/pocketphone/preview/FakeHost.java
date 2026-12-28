@@ -54,6 +54,8 @@ final class FakeHost implements Host {
 	boolean moving = true;
 	boolean serverMod = true;
 	long tick;
+	/** When not negative, the time the phone sees; lets tests and screenshots control game time. */
+	long manualNow = -1;
 	/** Set by the phone; the preview window reacts to them. */
 	boolean wantClose;
 	boolean photoRequested;
@@ -360,6 +362,6 @@ final class FakeHost implements Host {
 
 	@Override
 	public long nowMillis() {
-		return System.currentTimeMillis();
+		return manualNow >= 0 ? manualNow : System.currentTimeMillis();
 	}
 }
