@@ -143,6 +143,20 @@ public final class Draw {
 		}
 	}
 
+	/** Draws ARGB pixels 1:1; pixels with zero alpha are left untouched. Equal neighbours share a rectangle. */
+	public static void sprite(Gfx g, int[] px, int w, int h, int x, int y) {
+		if (px == null || px.length < w * h) return;
+		for (int row = 0; row < h; row++) {
+			int col = 0;
+			while (col < w) {
+				int c = px[row * w + col];
+				int start = col;
+				while (col < w && px[row * w + col] == c) col++;
+				if (c >>> 24 != 0) g.fill(x + start, y + row, col - start, 1, c);
+			}
+		}
+	}
+
 	// ---------------------------------------------------------------- text
 
 	public static void textC(Gfx g, String s, int cx, int y, int c) {

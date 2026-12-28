@@ -48,3 +48,4 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks
+- `art/dynabook-icon.png`: the DynaBook icon; after changing it run the preview tool `MakeIcon`
