@@ -21,6 +21,11 @@ public abstract class App {
 
 	public abstract String title();
 
+	/** The app this screen belongs to, as Screen Time lists it. Screens of one app share a name. */
+	public String usageName() {
+		return title();
+	}
+
 	/** Icon name for the button at the right of the header, or null for none. */
 	public String action() {
 		return null;

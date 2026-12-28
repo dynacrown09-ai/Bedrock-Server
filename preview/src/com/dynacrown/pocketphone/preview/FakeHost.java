@@ -66,7 +66,7 @@ final class FakeHost implements Host {
 
 	FakeHost(Path dir) {
 		this.dir = dir;
-		book = new PhoneServer(this::deliver, () -> System.currentTimeMillis() + skew);
+		book = new PhoneServer(this::deliver, () -> nowMillis() + skew);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");

@@ -30,6 +30,11 @@ public final class WaypointApp extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "GPS";
+	}
+
+	@Override
 	public String action() {
 		return "share";
 	}

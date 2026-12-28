@@ -30,6 +30,11 @@ public final class ComposeApp extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "DynaBook";
+	}
+
+	@Override
 	public void opened() {
 		phone.focus(text);
 	}

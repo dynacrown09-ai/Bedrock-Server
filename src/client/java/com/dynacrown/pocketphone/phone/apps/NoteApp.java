@@ -33,6 +33,11 @@ public final class NoteApp extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "Notes";
+	}
+
+	@Override
 	public String action() {
 		return confirm ? "check" : "trash";
 	}

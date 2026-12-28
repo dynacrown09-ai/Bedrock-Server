@@ -65,6 +65,11 @@ public final class ChatApp extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "Messages";
+	}
+
+	@Override
 	public String action() {
 		return "pin";
 	}

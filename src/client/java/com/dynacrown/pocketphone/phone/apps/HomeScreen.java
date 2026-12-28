@@ -7,37 +7,84 @@ import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.DynaBookIcon;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Icons;
+import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
 import com.dynacrown.pocketphone.phone.Wallpaper;
 
 public final class HomeScreen extends App {
-	private record Entry(String label, String icon, int top, int bottom, Supplier<App> make) {
+	/** {@code name} is the app's full name, as Screen Time lists it. */
+	private record Entry(String label, String name, String icon, int top, int bottom, Supplier<App> make) {
 	}
 
 	private static final int ICON = 26;
+	private static final int PER_PAGE = 9;
 
-	private static final Entry[] GRID = {
-		new Entry("DynaBook", "dynabook", 0xFF4C8DFF, 0xFF1A56D6, DynaBookApp::new),
-		new Entry("GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
-		new Entry("Notes", "notes", 0xFFFFD866, 0xFFF0A21E, NotesApp::new),
-		new Entry("Weather", "weather", 0xFF6FB7FF, 0xFF2E6FE0, WeatherApp::new),
-		new Entry("Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
-		new Entry("Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
-		new Entry("Calc", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
-		new Entry("Bricks", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
-		new Entry("Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
+	/** Nine apps fit on a page; the games have a page of their own. */
+	private static final Entry[][] PAGES = {
+		{
+			new Entry("DynaBook", "DynaBook", "dynabook", 0xFF4C8DFF, 0xFF1A56D6, DynaBookApp::new),
+			new Entry("GPS", "GPS", "gps", 0xFF41C7F5, 0xFF1E7FD6, GpsApp::new),
+			new Entry("Notes", "Notes", "notes", 0xFFFFD866, 0xFFF0A21E, NotesApp::new),
+			new Entry("Weather", "Weather", "weather", 0xFF6FB7FF, 0xFF2E6FE0, WeatherApp::new),
+			new Entry("Clock", "Clock", "clock", 0xFF3A3F4B, 0xFF14161B, ClockApp::new),
+			new Entry("Calc", "Calculator", "calc", 0xFF5B6475, 0xFF2D323D, CalcApp::new),
+			new Entry("Usage", "Screen Time", "hourglass", 0xFF35D6C2, 0xFF0E8F8A, ScreenTimeApp::new),
+			new Entry("Settings", "Settings", "settings", 0xFF9AA3B2, 0xFF5B6475, SettingsApp::new),
+		},
+		{
+			new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
+			new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
+		},
 	};
 	private static final Entry[] DOCK = {
-		new Entry("Messages", "chat", 0xFF5EE07A, 0xFF1FA84B, MessagesApp::new),
-		new Entry("Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new),
-		new Entry("Camera", "camera", 0xFF4A505C, 0xFF1D2026, CameraApp::new),
-		new Entry("Photos", "photos", 0xFFFF8FB0, 0xFFE0477A, GalleryApp::new),
+		new Entry("Messages", "Messages", "chat", 0xFF5EE07A, 0xFF1FA84B, MessagesApp::new),
+		new Entry("Contacts", "Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new),
+		new Entry("Camera", "Camera", "camera", 0xFF4A505C, 0xFF1D2026, CameraApp::new),
+		new Entry("Photos", "Photos", "photos", 0xFFFF8FB0, 0xFFE0477A, GalleryApp::new),
 	};
+
+	/** The page asked for, and where the sliding picture currently is (in pages). */
+	private int page;
+	private double shown;
+	private long lastFrame = -1;
+	private int swipe;
+	private long swipeAt;
+	private boolean swiped;
+
+	/** Colour of an app by its full name, for lists that show apps; grey when unknown. */
+	public static int colorOf(String name) {
+		for (Entry[] p : PAGES) {
+			for (Entry e : p) {
+				if (e.name.equals(name)) return e.top;
+			}
+		}
+		for (Entry e : DOCK) {
+			if (e.name.equals(name)) return e.top;
+		}
+		return 0xFF7A8496;
+	}
+
+	public static int pages() {
+		return PAGES.length;
+	}
+
+	public int page() {
+		return page;
+	}
+
+	public void showPage(int p) {
+		page = Math.max(0, Math.min(PAGES.length - 1, p));
+	}
 
 	@Override
 	public String title() {
 		return "";
+	}
+
+	@Override
+	public String usageName() {
+		return "Home screen";
 	}
 
 	@Override
@@ -47,7 +94,7 @@ public final class HomeScreen extends App {
 
 	@Override
 	public void render(Gfx g, int mx, int my) {
-		Wallpaper.draw(g, phone.store.wallpaper, 0, 0, Phone.W, Phone.H);
+		Wallpaper.draw(g, phone.store.wallpaper, 0, 0, Phone.W, Phone.H, phone.animSeconds());
 		g.gradient(0, 0, Phone.W, 40, 0x60000000, 0x00000000);
 
 		// Small information widget.
@@ -58,20 +105,70 @@ public final class HomeScreen extends App {
 		g.text("Day " + phone.day(), tx, 23, Theme.WHITE);
 		g.text(Draw.fit(g, phone.weatherText(), Phone.W - 12 - tx), tx, 33, 0xC8FFFFFF);
 
+		// Pages slide sideways; the speed depends on real time, not on the frame rate.
+		long now = phone.host.nowMillis();
+		long dt = lastFrame < 0 ? 0 : Math.max(0, Math.min(100, now - lastFrame));
+		lastFrame = now;
+		shown += (page - shown) * (1 - Math.exp(-dt * 0.02));
+		if (Math.abs(page - shown) < 0.004) shown = page;
+
 		int gap = (Phone.W - 3 * ICON) / 4;
-		for (int i = 0; i < GRID.length; i++) {
-			int x = gap + (i % 3) * (ICON + gap);
-			int y = 53 + (i / 3) * 41;
-			icon(g, mx, my, GRID[i], x, y, true);
+		for (int p = 0; p < PAGES.length; p++) {
+			int ox = (int) Math.round((p - shown) * Phone.W);
+			if (Math.abs(ox) >= Phone.W) continue;
+			for (int i = 0; i < PAGES[p].length && i < PER_PAGE; i++) {
+				int x = ox + gap + (i % 3) * (ICON + gap);
+				int y = 51 + (i / 3) * 40;
+				icon(g, mx, my, PAGES[p][i], x, y, true);
+			}
 		}
 
 		int dockY = Phone.H - 46;
+		// Page dots; click one to go to that page.
+		for (int p = 0; p < PAGES.length; p++) {
+			int dx = Phone.W / 2 - (PAGES.length * 8 - 4) / 2 + p * 8;
+			Draw.round(g, dx, dockY - 6, 4, 4, 2, p == page ? Theme.WHITE : 0x70FFFFFF);
+			int target = p;
+			hit(dx - 2, dockY - 9, 8, 9, () -> {
+				phone.click();
+				showPage(target);
+			});
+		}
 		Draw.round(g, 6, dockY, Phone.W - 12, 34, 9, 0x70101319);
 		int dgap = (Phone.W - 12 - 4 * ICON) / 5;
 		for (int i = 0; i < DOCK.length; i++) {
 			int x = 6 + dgap + i * (ICON + dgap);
 			icon(g, mx, my, DOCK[i], x, dockY + 4, false);
 		}
+	}
+
+	/** Swipe sideways to change page: one page per swipe. */
+	@Override
+	public void drag(int x, int y, int dx, int dy) {
+		long now = phone.host.nowMillis();
+		if (now - swipeAt > 350) {
+			swipe = 0;
+			swiped = false;
+		}
+		swipeAt = now;
+		swipe += dx;
+		if (!swiped && Math.abs(swipe) > 16) {
+			showPage(page + (swipe < 0 ? 1 : -1));
+			swiped = true;
+		}
+	}
+
+	@Override
+	public void scroll(int x, int y, double amount) {
+		showPage(page + (amount < 0 ? 1 : -1));
+	}
+
+	@Override
+	public boolean key(Key k) {
+		if (k == Key.LEFT) showPage(page - 1);
+		else if (k == Key.RIGHT) showPage(page + 1);
+		else return false;
+		return true;
 	}
 
 	private void icon(Gfx g, int mx, int my, Entry e, int x, int y, boolean label) {
@@ -88,6 +185,8 @@ public final class HomeScreen extends App {
 		if (label) {
 			String s = Draw.fit(g, e.label, ICON + 22);
 			int tw = g.textWidth(s);
+			// A dark plate keeps the name readable over a busy or moving wallpaper.
+			Draw.round(g, x + ICON / 2 - tw / 2 - 2, y + ICON + 2, tw + 3, 10, 3, 0x66000010);
 			g.text(s, x + ICON / 2 - tw / 2 + 1, y + ICON + 4, 0x90000000);
 			g.text(s, x + ICON / 2 - tw / 2, y + ICON + 3, Theme.WHITE);
 		}

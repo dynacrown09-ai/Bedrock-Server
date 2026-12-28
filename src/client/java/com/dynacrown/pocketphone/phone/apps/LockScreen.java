@@ -15,13 +15,18 @@ public final class LockScreen extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "Home screen";
+	}
+
+	@Override
 	public boolean fullScreen() {
 		return true;
 	}
 
 	@Override
 	public void render(Gfx g, int mx, int my) {
-		Wallpaper.draw(g, phone.store.wallpaper, 0, 0, Phone.W, Phone.H);
+		Wallpaper.draw(g, phone.store.wallpaper, 0, 0, Phone.W, Phone.H, phone.animSeconds());
 		g.gradient(0, 0, Phone.W, 70, 0x70000000, 0x00000000);
 		g.gradient(0, Phone.H - 60, Phone.W, 60, 0x00000000, 0x80000000);
 

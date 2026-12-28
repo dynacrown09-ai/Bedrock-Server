@@ -14,9 +14,12 @@ import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
 import com.dynacrown.pocketphone.phone.TextField;
+import com.dynacrown.pocketphone.phone.Usage;
+import com.dynacrown.pocketphone.phone.Wallpaper;
 import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.CalcApp;
 import com.dynacrown.pocketphone.phone.apps.MunchApp;
+import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 
 /** Checks of the logic that does not need the game. Run: java -cp preview/out/classes ...SelfTest */
 public final class SelfTest {
@@ -198,6 +201,189 @@ public final class SelfTest {
 		// Letters typed into a text field must not reach a game or anything else as keys.
 		eq("W is a typing key", true, Key.W.typing());
 		eq("arrow is not a typing key", false, Key.LEFT.typing());
+	}
+
+	/** Screen time records, the home pages and the reminder. */
+	private static void screenTime(Path tmp) throws Exception {
+		long day = 86_400_000L;
+		long t0 = 1_800_000_000_000L;
+		Usage u = new Usage();
+		u.add(t0, "Notes", 90_000);
+		u.add(t0 + 1000, "Notes", 30_000);
+		u.add(t0 + 2000, "GPS", 200_000);
+		u.add(t0, "", 5000);
+		u.add(t0, "Clock", -5);
+		u.pickup(t0);
+		u.pickup(t0);
+		u.alert(t0);
+		Usage.Day d = u.today(t0);
+		eq("usage adds up per app", "120000 200000", d.apps.get("Notes") + " " + d.apps.get("GPS"));
+		eq("usage total", 320_000L, d.total());
+		eq("usage most used first", "[GPS, Notes]", d.ranked());
+		eq("usage pickups and alerts", "2 1", d.pickups + " " + d.alerts);
+		eq("usage: next day starts empty", 0L, u.today(t0 + day).total());
+		eq("usage: yesterday is kept", 320_000L, u.day(u.lastDays(t0 + day, 2).get(0)).total());
+		eq("usage: seven days listed, today last", "7 " + u.dayKey(t0), u.lastDays(t0, 7).size() + " " + u.lastDays(t0, 7).get(6));
+		eq("usage: a day that was never recorded is empty, not null", 0L, u.day("2001-01-01").total());
+		u.add(t0 + 2 * day, "GPS", 100_000);
+		eq("usage average skips empty days", 210_000L, u.average(u.lastDays(t0 + 2 * day, 7)));
+		eq("duration seconds", "45s", ScreenTimeApp.duration(45_999));
+		eq("duration minutes", "24m", ScreenTimeApp.duration(24 * 60_000L + 5000));
+		eq("duration hours", "1h 05m", ScreenTimeApp.duration(65 * 60_000L));
+		eq("limit text", "Off 30 min 2 h", ScreenTimeApp.limitText(0) + " " + ScreenTimeApp.limitText(30) + " " + ScreenTimeApp.limitText(120));
+
+		// The reminder comes once a day, and again after the choice is changed.
+		Usage r = new Usage();
+		r.add(t0, "Notes", 14 * 60_000L);
+		eq("no reminder when off", false, r.limitReached(t0));
+		r.nextLimit();
+		eq("first choice is 15 minutes", 15, r.limitMinutes);
+		eq("no reminder below the limit", false, r.limitReached(t0));
+		r.add(t0, "Notes", 61_000);
+		eq("reminder when the limit is passed", true, r.limitReached(t0));
+		eq("reminder only once a day", false, r.limitReached(t0 + 1000));
+		r.add(t0 + day, "Notes", 16 * 60_000L);
+		eq("reminder again the next day", true, r.limitReached(t0 + day));
+		for (int i = 0; i < Usage.LIMITS.length - 1; i++) r.nextLimit();
+		eq("choices come round to off", 0, r.limitMinutes);
+
+		// Only two weeks are kept.
+		Usage old = new Usage();
+		for (int i = 0; i < 30; i++) old.add(t0 + i * day, "Notes", 1000);
+		eq("old days are dropped", "0 1000", old.day(old.dayKey(t0)).total() + " " + old.day(old.dayKey(t0 + 29 * day)).total());
+
+		// In the phone: time counts while it is out, for the app on screen.
+		Path dir = tmp.resolve("usage");
+		Sim sim = new Sim(dir, 1);
+		long now = t0 + 5 * day + 3_600_000L;
+		sim.host.manualNow = now;
+		Phone p = sim.phone;
+		Usage pu = p.store.usage;
+		eq("new phone has the moving wallpaper", true, Wallpaper.live(p.store.wallpaper));
+		sim.openPhone();
+		p.unlock();
+		for (int i = 0; i < 100; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+		}
+		eq("home screen time", 5000L, pu.today(sim.host.manualNow).apps.get("Home screen"));
+		p.launch(new ScreenTimeApp());
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 50;
+			sim.renderPixels(-100, -100);
+			sim.tick();
+		}
+		eq("app time", 3000L, pu.today(sim.host.manualNow).apps.get("Screen Time"));
+		p.launch(new com.dynacrown.pocketphone.phone.apps.ChatApp(FakeHost.ALEX));
+		for (int i = 0; i < 20; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+		}
+		eq("a chat counts as Messages", 1000L, pu.today(sim.host.manualNow).apps.get("Messages"));
+		sim.host.manualNow += 600_000;
+		sim.tick();
+		eq("a long standstill counts as one second at most", 2000L, pu.today(sim.host.manualNow).apps.get("Messages"));
+		eq("one pickup so far", 1, pu.today(sim.host.manualNow).pickups);
+		long before = pu.today(sim.host.manualNow).total();
+		sim.closePhone();
+		for (int i = 0; i < 100; i++) {
+			sim.host.manualNow += 50;
+			sim.tick();
+		}
+		eq("no time counts while the phone is put away", before, pu.today(sim.host.manualNow).total());
+		sim.openPhone();
+		eq("taking it out again is a second pickup", 2, pu.today(sim.host.manualNow).pickups);
+		int alerts = pu.today(sim.host.manualNow).alerts;
+		sim.host.incoming(FakeHost.STEVE, "hello");
+		for (int i = 0; i < 5; i++) sim.tick();
+		eq("a message counts as an alert", alerts + 1, pu.today(sim.host.manualNow).alerts);
+
+		// The daily limit shows a notice.
+		p.unlock();
+		p.goHome();
+		pu.limitMinutes = 15;
+		pu.add(sim.host.manualNow, "Munch", 15 * 60_000L);
+		int notices = p.notices.size();
+		sim.host.manualNow += 50;
+		sim.tick();
+		eq("limit notice", "Screen Time", p.notices.size() > notices ? p.notices.get(0).title() : "none");
+		sim.host.manualNow += 50;
+		sim.tick();
+		eq("limit notice only once", "Screen Time", p.notices.size() > 1 && p.notices.get(1).title().equals("Screen Time") ? "twice" : p.notices.get(0).title());
+
+		// Saved and read back.
+		p.close();
+		Usage back = Store.load(dir).usage;
+		eq("usage survives a restart", pu.today(sim.host.manualNow).total() + " " + pu.today(sim.host.manualNow).pickups + " 15",
+				back.today(sim.host.manualNow).total() + " " + back.today(sim.host.manualNow).pickups + " " + back.limitMinutes);
+		eq("reminder is not repeated after a restart", false, back.limitReached(sim.host.manualNow));
+		Files.writeString(dir.resolve("phone.json"), "{\"usage\":{\"limit\":17,\"days\":{\"nonsense\":{},\"2026-01-05\":{\"apps\":{\"Notes\":\"x\",\"GPS\":-4,\"Clock\":5000}}}}}");
+		Usage odd = Store.load(dir).usage;
+		eq("odd saved usage is cleaned up", "0 5000", odd.limitMinutes + " " + odd.day("2026-01-05").total());
+
+		// Home pages: the games are on the second page.
+		sim.openPhone();
+		p.unlock();
+		p.goHome();
+		eq("home has two pages", 2, com.dynacrown.pocketphone.phone.apps.HomeScreen.pages());
+		p.key(Key.RIGHT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		p.mouseDown(25, 64);
+		p.mouseUp(25, 64);
+		eq("first icon on the second page is Brick Breaker", "Brick Breaker", p.current().title());
+		p.goHome();
+		p.mouseDown(100, 100);
+		p.mouseMove(80, 100);
+		p.mouseMove(60, 100);
+		p.mouseUp(60, 100);
+		p.key(Key.LEFT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		p.mouseDown(25, 64);
+		p.mouseUp(25, 64);
+		eq("first icon on the first page is DynaBook", "DynaBook", p.current().title());
+		p.goHome();
+		p.mouseDown(100, 100);
+		p.mouseMove(80, 100);
+		p.mouseMove(60, 100);
+		p.mouseUp(60, 100);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		p.mouseDown(63, 64);
+		p.mouseUp(63, 64);
+		eq("a swipe to the left shows the games page", "Munch", p.current().title());
+	}
+
+	/** Every wallpaper draws at any size and time; the moving ones move and repeat after a minute. */
+	private static void wallpapers() {
+		int most = 0;
+		for (int i = 0; i < Wallpaper.NAMES.length; i++) {
+			ImageGfx a = new ImageGfx(Phone.W, Phone.H, 1);
+			ImageGfx b = new ImageGfx(Phone.W, Phone.H, 1);
+			ImageGfx c = new ImageGfx(Phone.W, Phone.H, 1);
+			Wallpaper.draw(a, i, 0, 0, Phone.W, Phone.H, 0);
+			Wallpaper.draw(b, i, 0, 0, Phone.W, Phone.H, 0.4);
+			Wallpaper.draw(c, i, 0, 0, Phone.W, Phone.H, 60);
+			boolean moves = !java.util.Arrays.equals(a.px, b.px);
+			eq("wallpaper " + Wallpaper.NAMES[i] + " moves", Wallpaper.live(i), moves);
+			eq("wallpaper " + Wallpaper.NAMES[i] + " repeats after a minute", true, java.util.Arrays.equals(a.px, c.px));
+			for (double t = 0; t < 60; t += 0.37) {
+				ImageGfx g = new ImageGfx(Phone.W, Phone.H, 1);
+				Wallpaper.draw(g, i, 0, 0, Phone.W, Phone.H, t);
+				most = Math.max(most, g.rects);
+				Wallpaper.draw(g, i, 3, 5, 32, 44, t);
+				Wallpaper.draw(g, i, 0, 0, 1, 1, t);
+			}
+		}
+		eq("wallpapers stay cheap to draw", true, most < 900);
+		System.out.println("most rectangles in a wallpaper: " + most);
 	}
 
 	/** The picture sent to the browser must decode to exactly what was drawn. */
@@ -562,6 +748,8 @@ public final class SelfTest {
 		passed++;
 		games(tmp);
 		frames(tmp);
+		screenTime(tmp);
+		wallpapers();
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());
 
 		System.out.println(passed + " passed, " + failed + " failed");

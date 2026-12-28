@@ -40,7 +40,11 @@ public final class SettingsApp extends App {
 		for (int i = 0; i < Wallpaper.NAMES.length; i++) {
 			int x = gap + (i % 3) * (tw + gap);
 			int ty = y + (i / 3) * (th + 15);
-			Wallpaper.draw(g, i, x, ty, tw, th);
+			Wallpaper.draw(g, i, x, ty, tw, th, phone.animSeconds());
+			if (Wallpaper.live(i)) {
+				g.fill(x + tw - 12, ty + 1, 11, 9, 0xC0101319);
+				g.text("3D", x + tw - 11, ty + 2, Theme.WHITE);
+			}
 			boolean sel = Math.floorMod(s.wallpaper, Wallpaper.NAMES.length) == i;
 			Draw.roundOutline(g, x - 1, ty - 1, tw + 2, th + 2, 0, sel ? accent() : Theme.LINE);
 			if (sel) Draw.roundOutline(g, x - 2, ty - 2, tw + 4, th + 4, 0, accent());
@@ -51,7 +55,7 @@ public final class SettingsApp extends App {
 				s.wallpaper = idx;
 			});
 		}
-		y += 2 * (th + 15) + 4;
+		y += (Wallpaper.NAMES.length + 2) / 3 * (th + 15) + 4;
 
 		g.text("ACCENT COLOUR", 8, y, Theme.DIM);
 		y += 12;

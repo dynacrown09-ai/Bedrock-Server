@@ -93,11 +93,25 @@ check('first picture arrives', image !== null, mode);
 check('size is the phone view', image && image.width === 154 && image.height === 252);
 
 await tap(77, 130);                       // unlock
-check('decoded picture equals the drawn one (home)', await matches());
-const idle = await rate(1500);
-check('a still screen sends next to nothing', idle.fps <= 4, idle.fps + ' frames/s');
+// The home screen has a moving wallpaper, so compare on a screen that stands still.
+key('ArrowRight', 'ArrowRight');
+keyUp('ArrowRight', 'ArrowRight');
+await sleep(700);
+await tap(39, 78);
+await sleep(200);
+check('decoded picture equals the drawn one (a game waiting to start)', await matches());
+key('Escape', 'Escape');
+await sleep(300);
+key('ArrowLeft', 'ArrowLeft');
+keyUp('ArrowLeft', 'ArrowLeft');
+await sleep(700);
+const home = await rate(1500);
+check('the moving wallpaper runs smoothly', home.fps >= (mode === 'ws' ? 50 : 20), home.fps + ' frames/s, ' + home.avg + ' bytes each');
 
-await tap(77, 162);                       // Bricks: middle column, third row of the grid
+key('ArrowRight', 'ArrowRight');           // the games are on the second home page
+keyUp('ArrowRight', 'ArrowRight');
+await sleep(700);
+await tap(39, 78);                        // Bricks: first icon
 await sleep(200);
 key(' ', 'Space');
 keyUp(' ', 'Space');
@@ -108,7 +122,7 @@ check('Brick Breaker runs smoothly', bricks.fps >= (mode === 'ws' ? 50 : 20), br
 
 key('Escape', 'Escape');
 await sleep(200);
-await tap(115, 162);                      // Munch: right column, third row
+await tap(77, 78);                        // Munch: second icon
 await sleep(200);
 key('d', 'KeyD');
 keyUp('d', 'KeyD');
@@ -121,7 +135,6 @@ await sleep(400);
 check('decoded picture equals the drawn one (paused game)', await matches());
 key('Escape', 'Escape');
 await sleep(300);
-check('back on the home screen, still in step', await matches());
 
 console.log(failed ? failed + ' failed' : 'all passed');
 process.exit(failed ? 1 : 0);

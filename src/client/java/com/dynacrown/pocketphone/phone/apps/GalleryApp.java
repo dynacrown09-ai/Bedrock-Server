@@ -39,6 +39,11 @@ public final class GalleryApp extends App {
 	}
 
 	@Override
+	public String usageName() {
+		return "Photos";
+	}
+
+	@Override
 	public String action() {
 		return viewing == null ? null : confirm ? "check" : "trash";
 	}

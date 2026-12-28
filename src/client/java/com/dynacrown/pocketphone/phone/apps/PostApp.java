@@ -42,6 +42,11 @@ public final class PostApp extends SocialScreen {
 	}
 
 	@Override
+	public String usageName() {
+		return "DynaBook";
+	}
+
+	@Override
 	public String action() {
 		return !mine() ? null : confirm ? "check" : "trash";
 	}

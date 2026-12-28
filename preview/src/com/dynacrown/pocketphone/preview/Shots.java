@@ -15,8 +15,10 @@ import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
+import com.dynacrown.pocketphone.phone.Wallpaper;
 import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.MunchApp;
+import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 import com.dynacrown.pocketphone.phone.apps.CalcApp;
 import com.dynacrown.pocketphone.phone.apps.CameraApp;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
@@ -50,6 +52,9 @@ public final class Shots {
 
 		Sim sim = new Sim(data, SCALE);
 		sim.host.moving = false;
+		// The moving wallpapers depend on the second of the minute: fix it, so the pictures come out the same each time.
+		long real = System.currentTimeMillis();
+		sim.host.manualNow = real - real % 60_000 + 60_000 + 21_300;
 		Phone p = sim.phone;
 		Store s = p.store;
 
@@ -118,11 +123,31 @@ public final class Shots {
 		sim.host.incoming(FakeHost.STEVE, "found a stronghold!!");
 		for (int i = 0; i < 3; i++) sim.tick();
 		shot(sim, "17-home-sunset", "Other wallpaper, new message");
-		s.wallpaper = 0;
 		s.accent = 0;
-
-		// The games, a few seconds into play (after the message banner has gone).
 		for (int i = 0; i < 90; i++) sim.tick();
+		s.wallpaper = 6;
+		shot(sim, "18-home-warp", "3D wallpaper: Warp");
+		s.wallpaper = 8;
+		shot(sim, "19-home-tunnel", "3D wallpaper: Tunnel");
+		s.wallpaper = Wallpaper.DEFAULT;
+		p.key(Key.RIGHT);
+		for (int i = 0; i < 40; i++) {
+			sim.host.manualNow += 16;
+			sim.render(-100, -100);
+		}
+		sim.host.manualNow -= 40 * 16;
+		shot(sim, "29-home-games", "Second page: games");
+		p.key(Key.LEFT);
+		open(sim, new ScreenTimeApp());
+		shot(sim, "30-screen-time", "Screen Time");
+		s.usage.nextLimit();
+		s.usage.nextLimit();
+		s.usage.nextLimit();
+		p.scroll(60, 100, -5);
+		shot(sim, "31-screen-time-limit", "Screen Time: apps and daily limit");
+		s.usage.limitMinutes = 0;
+
+		// The games, a few seconds into play.
 		BrickApp bricks = new BrickApp();
 		open(sim, bricks);
 		shot(sim, "25-bricks-ready", "Brick Breaker: ready");

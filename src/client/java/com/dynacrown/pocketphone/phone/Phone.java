@@ -12,6 +12,7 @@ import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
 import com.dynacrown.pocketphone.phone.apps.PostApp;
+import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 
 /**
  * The phone itself: owns the screen stack, routes input, draws the frame, status bar and
@@ -57,6 +58,7 @@ public final class Phone {
 	private int lastX;
 	private int lastY;
 
+	private long usageAt;
 	private Notice banner;
 	private int bannerTicks;
 
@@ -84,12 +86,24 @@ public final class Phone {
 		return visible;
 	}
 
+	/**
+	 * A running time in seconds for animations; smoother than counting ticks. It starts again
+	 * every minute, so animations are built to repeat after 60 seconds and nobody sees the seam.
+	 */
+	public double animSeconds() {
+		return host.nowMillis() % 60_000L / 1000.0;
+	}
+
 	public int accent() {
 		return Theme.ACCENTS[Math.floorMod(store.accent, Theme.ACCENTS.length)];
 	}
 
 	/** Called when the phone screen is shown. */
 	public void open() {
+		if (!visible) {
+			usageAt = host.nowMillis();
+			store.usage.pickup(usageAt);
+		}
 		visible = true;
 		locked = store.lockScreen;
 		pressed = false;
@@ -100,6 +114,7 @@ public final class Phone {
 
 	/** Called when the phone screen goes away. */
 	public void close() {
+		if (visible) recordUsage();
 		visible = false;
 		pressed = false;
 		for (App a : stack) a.closed();
@@ -189,6 +204,7 @@ public final class Phone {
 
 	public void notify(String title, String body, Runnable open) {
 		Notice n = new Notice(title, body, open);
+		store.usage.alert(host.nowMillis());
 		notices.add(0, n);
 		while (notices.size() > 8) notices.remove(notices.size() - 1);
 		sound(Host.Sound.NOTIFY);
@@ -301,7 +317,25 @@ public final class Phone {
 		ticks++;
 		if (bannerTicks > 0 && --bannerTicks == 0) banner = null;
 		clock.tick(this);
-		if (visible) current().tick();
+		if (visible) {
+			recordUsage();
+			current().tick();
+		}
+	}
+
+	/** Screen time: credits the time since the last call to the app on screen. */
+	private void recordUsage() {
+		long now = host.nowMillis();
+		// A long gap means the game stood still (paused, lagging); that is not time spent looking.
+		long spent = Math.max(0, Math.min(1000, now - usageAt));
+		usageAt = now;
+		store.usage.add(now, current().usageName(), spent);
+		if (store.usage.limitReached(now)) {
+			notify("Screen Time", "Daily limit reached", () -> {
+				goHome();
+				launch(new ScreenTimeApp());
+			});
+		}
 	}
 
 	public void render(Gfx g, int mx, int my) {

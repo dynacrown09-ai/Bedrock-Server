@@ -12,7 +12,7 @@ import java.util.Map;
 
 import com.dynacrown.pocketphone.core.Json;
 
-/** The phone's own saved data: settings, notes and waypoints. Stored as one JSON file on the client. */
+/** The phone's own saved data: settings, notes, waypoints, scores and screen time. Stored as one JSON file on the client. */
 public final class Store {
 	public static final int MAX_NOTES = 50;
 	public static final int MAX_WAYPOINTS = 100;
@@ -33,13 +33,15 @@ public final class Store {
 
 	private final Path file;
 
-	public int wallpaper;
+	public int wallpaper = Wallpaper.DEFAULT;
 	public int accent;
 	public boolean lockScreen = true;
 	public boolean sounds = true;
 	public boolean clock24 = true;
 	public boolean notifications = true;
 	public final List<Note> notes = new ArrayList<>();
+	/** Screen time records. */
+	public final Usage usage = new Usage();
 	/** Best score per game. */
 	public final Map<String, Integer> scores = new LinkedHashMap<>();
 	private final Map<String, List<Waypoint>> waypoints = new LinkedHashMap<>();
@@ -71,7 +73,7 @@ public final class Store {
 		try {
 			Map<String, Object> root = Json.obj(Json.read(Files.readString(s.file, StandardCharsets.UTF_8)));
 			Map<String, Object> set = Json.obj(root.get("settings"));
-			s.wallpaper = (int) Json.num(set.get("wallpaper"), 0);
+			s.wallpaper = (int) Json.num(set.get("wallpaper"), Wallpaper.DEFAULT);
 			s.accent = (int) Json.num(set.get("accent"), 0);
 			s.lockScreen = Json.bool(set.get("lockScreen"), true);
 			s.sounds = Json.bool(set.get("sounds"), true);
@@ -85,6 +87,7 @@ public final class Store {
 				n.time = Json.num(m.get("time"), 0);
 				s.notes.add(n);
 			}
+			s.usage.fromJson(Json.obj(root.get("usage")));
 			for (Map.Entry<String, Object> e : Json.obj(root.get("scores")).entrySet()) {
 				s.scores.put(e.getKey(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, Json.num(e.getValue(), 0))));
 			}
@@ -135,6 +138,7 @@ public final class Store {
 		}
 		root.put("waypoints", wp);
 		root.put("scores", new LinkedHashMap<String, Object>(scores));
+		root.put("usage", usage.toJson());
 		try {
 			Files.createDirectories(file.getParent());
 			Path tmp = file.resolveSibling("phone.json.tmp");

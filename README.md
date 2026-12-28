@@ -13,7 +13,8 @@ usable phone so far.
 
 ## What the phone has
 
-- Lock screen and home screen, six wallpapers, six accent colours
+- Lock screen and home screen (two pages: swipe, scroll or use the arrow keys), six accent colours
+- Nine wallpapers; three of them are moving 3D scenes (Warp, Neon, Tunnel), drawn by code like the rest
 - DynaBook: a feed where players post text and photos taken with the phone camera, like and comment,
   add each other as friends and chat; posts are kept by the server
 - Messages and Contacts: write to other players; history is kept by the server
@@ -23,6 +24,8 @@ usable phone so far.
 - Two games, best scores kept on the phone:
   - Brick Breaker: hold Left/Right to move the paddle (or drag it), Space launches the ball
   - Munch, a maze chase: steer with W/A/S/D (arrow keys and swipes work too), P pauses
+- Screen Time: time on the phone today and over the last seven days, time per app, how often the
+  phone was taken out, alerts received, and an optional daily limit that reminds you once
 - Settings
 
 ## Trying the phone without Minecraft
@@ -34,8 +37,8 @@ You need Java 25.
     preview/run.sh serve      # interactive preview at http://localhost:8080
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
 
-Checks of the logic (messages, DynaBook, calculator, text editing, saving, both games, the picture
-sent to the browser):
+Checks of the logic (messages, DynaBook, calculator, text editing, saving, both games, screen time,
+wallpapers, the picture sent to the browser):
 
     java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
 

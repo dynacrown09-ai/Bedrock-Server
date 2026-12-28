@@ -34,6 +34,11 @@ public final class ContactsApp extends App {
 		return heading;
 	}
 
+	@Override
+	public String usageName() {
+		return "Contacts";
+	}
+
 	private List<Messages.Contact> people() {
 		if (phone.messages.synced()) return phone.messages.contacts();
 		// Without the server mod we can still show who is online.

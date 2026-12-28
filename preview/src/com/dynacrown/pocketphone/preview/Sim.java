@@ -46,7 +46,19 @@ final class Sim {
 			w.color = i;
 			s.waypoints("preview").add(w);
 		}
-		long now = System.currentTimeMillis();
+		long now = host.nowMillis();
+		// A week of screen time, so the Screen Time app has something to show.
+		String[] apps = {"DynaBook", "Messages", "Brick Breaker", "Munch", "GPS", "Camera", "Notes", "Home screen"};
+		int[][] minutes = {
+			{14, 9, 6, 0, 4, 2, 1, 3}, {22, 12, 0, 11, 2, 0, 3, 4}, {8, 5, 15, 9, 6, 3, 0, 2}, {30, 16, 8, 12, 3, 4, 2, 5},
+			{11, 7, 0, 5, 9, 1, 2, 3}, {19, 10, 12, 16, 2, 5, 1, 4}, {9, 6, 7, 4, 2, 1, 1, 2},
+		};
+		for (int d = 0; d < minutes.length; d++) {
+			long when = now - (minutes.length - 1 - d) * 86_400_000L;
+			for (int a = 0; a < apps.length; a++) s.usage.add(when, apps[a], minutes[d][a] * 60_000L + (a * 7 + d * 13) % 50 * 1000L);
+			for (int k = 0; k < 4 + (d * 3) % 5; k++) s.usage.pickup(when);
+			for (int k = 0; k < 2 + (d * 5) % 4; k++) s.usage.alert(when);
+		}
 		String[] texts = {
 			"Shopping list\n16 iron, 8 redstone, 3 glass panes\nfood for the trip",
 			"Base coordinates\nMain base 128 71 -342\nFarm is across the river",
