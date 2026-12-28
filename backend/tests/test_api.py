@@ -239,7 +239,9 @@ def test_messages_per_minute(make):
 def test_messages_per_day_and_for_everybody(make):
     c = make(per_day=1)
     assert send(c, "one").status_code == 200
-    assert "tomorrow" in send(c, "two").json()["error"]["message"]
+    r = send(c, "two")
+    assert r.status_code == 429 and r.json()["error"]["message"] == "That was today's 1 question. Try again in 24 h."
+    assert send(c, "Steve has his own day", who=STEVE).status_code == 200
     c = make(global_per_minute=1)
     assert send(c, "one").status_code == 200
     assert "busy on this server" in send(c, "two", who=STEVE).json()["error"]["message"]
@@ -583,3 +585,45 @@ def test_a_later_line_in_the_env_file_replaces_an_earlier_one(tmp_path, monkeypa
     assert (s.openai_api_key, s.openai_model, s.provider, s.api_style) == ("gsk_abc", "openai/gpt-oss-120b", "Groq", "chat")
     for name in ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL", "OPENAI_API_STYLE", "PHONE_ACCESS_TOKEN", "DATA_DIR"):
         monkeypatch.delenv(name, raising=False)                    # load() put them into the environment
+
+
+def test_ten_questions_a_day_unless_the_owner_says_otherwise(tmp_path, monkeypatch):
+    for name in ("RATE_LIMIT_PER_DAY", "PHONE_ACCESS_TOKEN", "DATA_DIR", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "BACKEND_DIR", tmp_path)
+    assert config.load().per_day == 10
+    for name in ("PHONE_ACCESS_TOKEN", "DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_the_eleventh_question_of_the_day_is_turned_away(make):
+    c = make(per_day=10)
+    for n in range(10):
+        assert send(c, f"question {n + 1}").status_code == 200
+    r = send(c, "question 11")
+    assert r.status_code == 429 and error(r) == "rate_limited"
+    assert r.json()["error"]["message"] == "That was today's 10 questions. Try again in 24 h."
+    assert len(fake_openai.seen) == 10                               # the eleventh never reached the model
+
+
+def test_a_question_without_an_answer_does_not_use_up_the_day(make):
+    c = make(per_day=2)
+    assert send(c, "!500").status_code == 502
+    assert send(c, "!429").status_code == 503
+    assert send(c, "one").status_code == 200
+    assert send(c, "two").status_code == 200
+    assert send(c, "three").status_code == 429
+
+
+def test_restarting_the_server_does_not_reset_the_day(tmp_path, openai_stand_in):
+    s = settings(tmp_path, openai_stand_in.url, per_day=2)
+    with TestClient(create_app(s)) as c:
+        assert send(c, "one").status_code == 200
+        chat = send(c, "two").json()["chat"]["id"]
+        # Deleting the chat does not give the questions back either.
+        assert c.delete(f"/v1/chats/{chat}", headers=ALEX).status_code == 200
+    with TestClient(create_app(s)) as c:
+        r = send(c, "three")
+        assert r.status_code == 429 and "today's 2 questions" in r.json()["error"]["message"]
+        assert 86_000 < r.json()["error"]["retry_after"] <= 86_400
+        assert send(c, "Steve was not here before", who=STEVE).status_code == 200

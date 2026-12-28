@@ -69,12 +69,30 @@ class Store:
                 time INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS messages_chat ON messages (chat_id, id);
+            -- One row per answered question, for the daily limit. It outlives the chat it was in.
+            CREATE TABLE IF NOT EXISTS answered (
+                owner TEXT NOT NULL,
+                time INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS answered_time ON answered (time);
             """
         )
 
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    # ------------------------------------------------------------------ the daily count
+
+    def note_answered(self, owner: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO answered (owner, time) VALUES (?, ?)", (owner, now_ms()))
+
+    def answered_since(self, since_ms: int) -> list[tuple[str, int]]:
+        """(owner, time in ms) of every answered question since then, oldest first. Forgets older ones."""
+        with self._lock:
+            self._db.execute("DELETE FROM answered WHERE time < ?", (since_ms,))
+            return [(o, t) for o, t in self._db.execute("SELECT owner, time FROM answered ORDER BY time")]
 
     # ------------------------------------------------------------------ chats
 

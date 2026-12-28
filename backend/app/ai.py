@@ -14,6 +14,7 @@ import openai
 
 from .config import Settings
 from .errors import ApiError
+from .limits import span
 from .store import Message
 
 log = logging.getLogger("pocketphone.ai")
@@ -169,7 +170,7 @@ class Assistant:
             log.warning("%s: rate limit reached (retry after %s s)", who, wait)
             if wait is None:
                 raise ApiError(503, "openai_busy", f"{_cap(who)} is busy right now. Try again in a moment.", retry_after=20) from None
-            raise ApiError(503, "openai_busy", f"{_cap(who)} is at its limit. Try again in {_span(wait)}.", retry_after=wait) from None
+            raise ApiError(503, "openai_busy", f"{_cap(who)} is at its limit. Try again in {span(wait)}.", retry_after=wait) from None
         except openai.BadRequestError as e:
             log.warning("%s refused the request: %s", who, e)
             raise ApiError(502, "openai_refused", f"{_cap(who)} could not take this message. Try other words or a new chat.") from None
@@ -196,14 +197,6 @@ def _retry_after(error: openai.APIStatusError) -> int | None:
     except (AttributeError, TypeError, ValueError):
         return None
     return max(1, min(86_400, int(value + 0.999))) if value == value else None
-
-
-def _span(seconds: int) -> str:
-    if seconds < 90:
-        return f"{seconds} s"
-    if seconds < 5400:
-        return f"{round(seconds / 60)} min"
-    return f"{round(seconds / 3600)} h"
 
 
 _THINKING = re.compile(r"^\s*<think(?:ing)?>.*?</think(?:ing)?>\s*", re.DOTALL | re.IGNORECASE)

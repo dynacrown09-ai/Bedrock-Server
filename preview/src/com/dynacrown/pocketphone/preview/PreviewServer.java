@@ -185,7 +185,8 @@ public final class PreviewServer {
 		});
 		try (ServerSocket server = new ServerSocket()) {
 			server.setReuseAddress(true);
-			server.bind(new InetSocketAddress("0.0.0.0", port), 64);
+			// Every network card unless told otherwise; preview/start.py asks for this computer only.
+			server.bind(new InetSocketAddress(System.getProperty("pocketphone.preview.host", "0.0.0.0"), port), 64);
 			System.out.println("Pocket Phone preview listening on port " + port);
 			while (true) {
 				Socket s = server.accept();

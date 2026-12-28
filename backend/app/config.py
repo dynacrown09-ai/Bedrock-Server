@@ -167,7 +167,7 @@ def load() -> Settings:
         token_generated=generated,
         data_dir=data_dir,
         per_minute=_int("RATE_LIMIT_PER_MINUTE", 6, 1, 10_000),
-        per_day=_int("RATE_LIMIT_PER_DAY", 200, 1, 1_000_000),
+        per_day=_int("RATE_LIMIT_PER_DAY", 10, 1, 1_000_000),
         global_per_minute=_int("RATE_LIMIT_GLOBAL_PER_MINUTE", 60, 1, 1_000_000),
         max_message_chars=_int("MAX_MESSAGE_CHARS", 1000, 1, 20_000),
         history_max_messages=_int("HISTORY_MAX_MESSAGES", 40, 0, 1000),

@@ -27,8 +27,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import config, personas
 from .ai import Assistant
 from .errors import ApiError
-from .limits import Limits
-from .store import Store
+from .limits import Limits, span
+from .store import Store, now_ms
 
 log = logging.getLogger("pocketphone")
 
@@ -61,6 +61,10 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     settings = settings or config.load()
     store = Store(settings.data_dir / "chats.db")
     limits = Limits(settings.per_minute, settings.per_day, settings.global_per_minute)
+    # The daily count is kept in the database too, so that restarting the server does not reset it.
+    started = now_ms()
+    for owner, at in store.answered_since(started - 86_400_000):
+        limits.message_answered(owner, ago=max(0, started - at) / 1000)
     assistant = Assistant(settings)
     people = personas.load(settings.personas_file, None if settings.is_openai else (settings.openai_model, settings.provider))
     answering: set[str] = set()
@@ -203,7 +207,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         wait, which = limits.message_wait(who.id)
         if wait:
             if which == "day":
-                message = "You reached today's limit. Try again tomorrow."
+                message = f"That was today's {settings.per_day} question{'' if settings.per_day == 1 else 's'}. Try again in {span(wait)}."
             elif which == "everyone":
                 message = f"ChatGPT is very busy on this server. Try again in {wait} s."
             else:
@@ -215,6 +219,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             # Counted before asking, so that a failing request cannot be repeated without end.
             limits.message_sent(who.id)
             answer = await assistant.answer(personas.instructions(persona, who.name, body.context), history, text, who.id)
+            # The day's share is only used up by questions that got an answer.
+            limits.message_answered(who.id)
+            store.note_answered(who.id)
             # Only now is anything stored: a question that got no answer leaves no trace.
             c = existing or store.create(who.id, title_of(text), persona.id, settings.max_chats)
             title = title_of(text) if existing and not history else None

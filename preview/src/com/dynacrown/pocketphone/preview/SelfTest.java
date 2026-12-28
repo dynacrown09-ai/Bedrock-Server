@@ -802,6 +802,27 @@ public final class SelfTest {
 		ai.dismissFailure();
 		eq("nothing was added by any failure", before, ai.current().msgs.size());
 
+		// --- a failure below a long conversation is brought into view whole, buttons included
+		server.answer = q -> "A long answer that fills the screen. ".repeat(12);
+		ai.send("fill the screen");
+		answer(sim);
+		server.answer = q -> "TEST REPLY to: " + q;
+		server.failCode = "rate_limited";
+		server.failStatus = 429;
+		server.failMessage = "That was today's 10 questions. Try again in 24 h.";
+		p.typed("eleven");
+		p.key(Key.ENTER);
+		sim.renderPixels(-100, -100);                      // the waiting dots are on screen first
+		answer(sim);
+		for (int i = 0; i < 40; i++) {
+			sim.tick();
+			sim.renderPixels(-100, -100);
+		}
+		eq("failure below a long chat: said", "That was today's 10 questions. Try again in 24 h.", ai.failure(ai.current()));
+		eq("failure below a long chat: whole notice in view", true, sim.textDrawn("Retry") && sim.textDrawn("Dismiss"));
+		ai.dismissFailure();
+		before += 2;
+
 		// --- several chats
 		Assistant.Chat first = ai.current();
 		app.onAction();

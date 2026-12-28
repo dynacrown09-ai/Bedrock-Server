@@ -8,6 +8,15 @@ from collections import defaultdict, deque
 from typing import Callable
 
 
+def span(seconds: int) -> str:
+    """A waiting time in words a player can read: "42 s", "12 min", "5 h"."""
+    if seconds < 90:
+        return f"{seconds} s"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min"
+    return f"{round(seconds / 3600)} h"
+
+
 class Window:
     """At most `limit` events per `seconds` for each key."""
 
@@ -35,10 +44,11 @@ class Window:
                 return 0
             return max(1, math.ceil(self.seconds - (now - q[0])))
 
-    def add(self, key: str) -> None:
+    def add(self, key: str, ago: float = 0) -> None:
+        """Counts one event for this key: now, or `ago` seconds in the past (oldest first)."""
         with self._lock:
             now = self._clock()
-            self._trim(key, now).append(now)
+            self._trim(key, now).append(now - ago)
 
     def sweep(self) -> None:
         """Forgets keys that have nothing left in their window."""
@@ -73,6 +83,10 @@ class Limits:
         return 0, ""
 
     def message_sent(self, player: str) -> None:
+        """A question is on its way to the model, whatever comes of it."""
         self.minute.add(player)
-        self.day.add(player)
         self.everyone.add("*")
+
+    def message_answered(self, player: str, ago: float = 0) -> None:
+        """A question got its answer; only these use up the player's day."""
+        self.day.add(player, ago)

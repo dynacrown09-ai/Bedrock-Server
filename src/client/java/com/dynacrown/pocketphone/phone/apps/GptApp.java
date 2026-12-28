@@ -195,7 +195,9 @@ public final class GptApp extends App {
 		List<String> warn = ai.serverReady() ? null : Draw.wrap(g, ai.serverProblem(), Phone.W - 22);
 
 		// Follow the conversation: a new message brings the newest into view.
-		int items = chat.msgs.size() * 4 + (asked != null ? 1 : 0) + (waiting ? 1 : 0) + (failure != null ? 1 : 0);
+		// The notice of a failure counts for more than the waiting dots it replaces: it is taller, and
+		// in a long chat it would otherwise appear half below the edge.
+		int items = chat.msgs.size() * 4 + (asked != null ? 1 : 0) + (waiting ? 1 : 0) + (failure != null ? 2 : 0);
 		if (chat != seenChat || items != seenItems) {
 			if (chat != seenChat || items > seenItems) scroll.toEnd();
 			seenChat = chat;

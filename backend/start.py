@@ -73,17 +73,23 @@ def set_up() -> None:
     print("Set up.")
 
 
-def main() -> None:
+def prepare() -> list[str]:
+    """Makes sure everything is there and returns the command that runs the server (in this folder)."""
     if sys.version_info < (3, 10):
         stop(f"This needs Python 3.10 or newer; you have {sys.version.split()[0]}. Get a newer one from https://www.python.org/downloads/")
     check_env_file()
     set_up()
-    host, port = setting("HOST", "127.0.0.1"), setting("PORT", "8000")
     if not setting("OPENAI_API_KEY", ""):
         print("\nNote: OPENAI_API_KEY is empty in .env. The server will start, but it cannot answer.\n")
+    return [str(PYTHON), "-m", "uvicorn", "app.server:app", "--host", setting("HOST", "127.0.0.1"), "--port", setting("PORT", "8000")]
+
+
+def main() -> None:
+    command = prepare()
+    host, port = setting("HOST", "127.0.0.1"), setting("PORT", "8000")
     print(f"Starting the ChatGPT server on http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}  (Ctrl+C stops it)")
     try:
-        code = subprocess.call([str(PYTHON), "-m", "uvicorn", "app.server:app", "--host", host, "--port", port], cwd=HERE)
+        code = subprocess.call(command, cwd=HERE)
     except KeyboardInterrupt:
         code = 0
     sys.exit(code)

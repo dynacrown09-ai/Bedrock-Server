@@ -45,7 +45,15 @@ usable phone so far.
 ## Trying the phone without Minecraft
 
 The phone's screens do not depend on Minecraft, so they can run on their own with a pretend world.
-You need Java 25.
+You need a Java 25 JDK (https://adoptium.net) and Python 3.10 or newer.
+
+    python preview/start.py   # compiles when needed and opens the phone in your browser
+
+That works the same on Windows, macOS and Linux (`python3` there). When `backend/.env` exists it
+also starts the ChatGPT server and points the phone's ChatGPT app at it, so the app answers as soon
+as it is installed from the store. Ctrl+C stops both.
+
+The shell scripts do the same in pieces, on macOS and Linux:
 
     preview/build.sh          # compile
     preview/run.sh serve      # interactive preview at http://localhost:8080
@@ -121,7 +129,8 @@ are billed to that account).
 
 (`python3` instead of `python` on macOS and Linux.) To check it, leave it running and in a second
 window run `python ask.py How do I find diamonds?`: it asks the server the way the phone does and
-prints the answer, or what is wrong.
+prints the answer, or what is wrong. To try it on the phone itself, `python preview/start.py` (see
+"Trying the phone without Minecraft") starts this server and the phone together.
 
 On its first start the server prints an **access code** (also saved in `backend/data/access-code.txt`).
 In the app, enter the server's address (`http://localhost:8000` when it runs on your own computer)
@@ -141,7 +150,8 @@ Everything else is in `backend/.env`, explained line by line in `backend/.env.ex
 | `OPENAI_BASE_URL` | another service than OpenAI, see "Without paying" | OpenAI |
 | `PHONE_ACCESS_TOKEN` | the access code(s) players type in; empty = made up on first start | empty |
 | `HOST`, `PORT` | where the server listens | `127.0.0.1`, `8000` |
-| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | messages per player | 6, 200 |
+| `RATE_LIMIT_PER_MINUTE` | messages per player in a minute | 6 |
+| `RATE_LIMIT_PER_DAY` | answered questions per player in 24 hours; kept across restarts | 10 |
 | `OPENAI_TIMEOUT_SECONDS` | how long to wait for an answer | 60 |
 | `PERSONAS_FILE` | a file with extra personalities | none |
 
