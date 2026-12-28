@@ -1,0 +1,164 @@
+package com.dynacrown.pocketphone.preview;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.imageio.ImageIO;
+
+import com.dynacrown.pocketphone.phone.App;
+import com.dynacrown.pocketphone.phone.Key;
+import com.dynacrown.pocketphone.phone.Phone;
+import com.dynacrown.pocketphone.phone.Store;
+import com.dynacrown.pocketphone.phone.apps.CalcApp;
+import com.dynacrown.pocketphone.phone.apps.CameraApp;
+import com.dynacrown.pocketphone.phone.apps.ChatApp;
+import com.dynacrown.pocketphone.phone.apps.ClockApp;
+import com.dynacrown.pocketphone.phone.apps.ContactsApp;
+import com.dynacrown.pocketphone.phone.apps.GalleryApp;
+import com.dynacrown.pocketphone.phone.apps.GpsApp;
+import com.dynacrown.pocketphone.phone.apps.MessagesApp;
+import com.dynacrown.pocketphone.phone.apps.NoteApp;
+import com.dynacrown.pocketphone.phone.apps.NotesApp;
+import com.dynacrown.pocketphone.phone.apps.SettingsApp;
+import com.dynacrown.pocketphone.phone.apps.WeatherApp;
+
+/** Renders every screen of the phone to PNG files and one overview sheet. */
+public final class Shots {
+	private static final int SCALE = 3;
+	private static final List<BufferedImage> IMAGES = new ArrayList<>();
+	private static final List<String> LABELS = new ArrayList<>();
+	private static Path out;
+	private static int maxRects;
+	private static String maxRectsAt = "";
+
+	public static void main(String[] args) throws IOException {
+		out = Path.of(args.length > 0 ? args[0] : "preview/out");
+		Path data = out.resolve("data-shots");
+		deleteTree(data);
+		Files.createDirectories(out);
+
+		Sim sim = new Sim(data, SCALE);
+		sim.host.moving = false;
+		Phone p = sim.phone;
+		Store s = p.store;
+
+		sim.demoData();
+
+		sim.openPhone();
+		sim.tick();
+		shot(sim, "01-lock", "Lock screen");
+		p.unlock();
+		shot(sim, "02-home", "Home screen");
+
+		open(sim, new MessagesApp());
+		shot(sim, "03-messages", "Messages");
+		open(sim, new ChatApp(FakeHost.ALEX));
+		p.typed("on my way");
+		shot(sim, "04-chat", "Chat with a player");
+		open(sim, new ContactsApp());
+		shot(sim, "05-contacts", "Contacts");
+		open(sim, new GpsApp());
+		shot(sim, "06-gps", "GPS and waypoints");
+		open(sim, new com.dynacrown.pocketphone.phone.apps.WaypointApp(s.waypoints("preview").get(1), false));
+		shot(sim, "07-waypoint", "Waypoint");
+		open(sim, new NotesApp());
+		shot(sim, "08-notes", "Notes");
+		open(sim, new NoteApp(s.notes.get(0)));
+		shot(sim, "09-note", "Writing a note");
+		p.goHome();
+		CalcApp calc = new CalcApp();
+		p.launch(calc);
+		p.typed("128*64");
+		p.key(Key.ENTER);
+		shot(sim, "10-calculator", "Calculator");
+		open(sim, new ClockApp());
+		shot(sim, "11-clock", "Clock");
+		open(sim, new WeatherApp());
+		shot(sim, "12-weather", "Weather");
+		sim.host.thunder = true;
+		sim.host.clock += 13000;
+		shot(sim, "13-weather-storm", "Weather: storm at night");
+		sim.host.thunder = false;
+		sim.host.clock -= 13000;
+		open(sim, new CameraApp());
+		shot(sim, "14-camera", "Camera");
+		open(sim, new GalleryApp());
+		shot(sim, "15-photos", "Photos");
+		open(sim, new SettingsApp());
+		shot(sim, "16-settings", "Settings");
+		p.goHome();
+		s.wallpaper = 1;
+		s.accent = 4;
+		sim.host.incoming(FakeHost.STEVE, "found a stronghold!!");
+		for (int i = 0; i < 3; i++) sim.tick();
+		shot(sim, "17-home-sunset", "Other wallpaper, new message");
+		s.wallpaper = 0;
+		s.accent = 0;
+
+		sheet();
+		deleteTree(data);
+		System.out.println("screens: " + IMAGES.size() + ", most rectangles in one frame: " + maxRects + " (" + maxRectsAt + ")");
+	}
+
+	private static void open(Sim sim, App app) {
+		sim.phone.goHome();
+		sim.phone.launch(app);
+	}
+
+	private static void shot(Sim sim, String file, String label) throws IOException {
+		sim.phone.ticks = 0;
+		sim.render(-100, -100);
+		BufferedImage img = sim.render(-100, -100);
+		if (sim.lastRects > maxRects) {
+			maxRects = sim.lastRects;
+			maxRectsAt = label;
+		}
+		ImageIO.write(img, "png", out.resolve(file + ".png").toFile());
+		IMAGES.add(img);
+		LABELS.add(label);
+	}
+
+	private static void sheet() throws IOException {
+		int cols = 6;
+		int rows = (IMAGES.size() + cols - 1) / cols;
+		int cw = IMAGES.get(0).getWidth(), ch = IMAGES.get(0).getHeight();
+		int pad = 18, labelH = 40, head = 96;
+		BufferedImage sheet = new BufferedImage(pad + cols * (cw + pad), head + rows * (ch + labelH + pad), BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = sheet.createGraphics();
+		g.setColor(new Color(0x15171C));
+		g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
+		label(sheet, "Pocket Phone 0.1.0 - preview of every screen", pad, 22, 4, 0xFFFFFFFF);
+		label(sheet, "Drawn by the same code that runs in the game. Lettering here is a stand-in for Minecraft's own font.", pad, 66, 2, 0xFF9BA4B5);
+		for (int i = 0; i < IMAGES.size(); i++) {
+			int x = pad + (i % cols) * (cw + pad);
+			int y = head + (i / cols) * (ch + labelH + pad);
+			g.drawImage(IMAGES.get(i), x, y, null);
+			label(sheet, LABELS.get(i), x + 2, y + ch + 10, 2, 0xFFE6E9EF);
+		}
+		g.dispose();
+		ImageIO.write(sheet, "png", out.resolve("overview.png").toFile());
+	}
+
+	private static void label(BufferedImage img, String text, int x, int y, int scale, int argb) {
+		PixelFont.draw(text, x, y, scale, (gx, gy, gw, gh) -> {
+			for (int yy = gy; yy < gy + gh; yy++) {
+				for (int xx = gx; xx < gx + gw; xx++) {
+					if (xx >= 0 && yy >= 0 && xx < img.getWidth() && yy < img.getHeight()) img.setRGB(xx, yy, argb);
+				}
+			}
+		});
+	}
+
+	static void deleteTree(Path dir) throws IOException {
+		if (!Files.exists(dir)) return;
+		try (var walk = Files.walk(dir)) {
+			for (Path f : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f);
+		}
+	}
+}

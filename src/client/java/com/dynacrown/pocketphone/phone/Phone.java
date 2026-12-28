@@ -1,0 +1,461 @@
+package com.dynacrown.pocketphone.phone;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import com.dynacrown.pocketphone.core.Json;
+import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.apps.ChatApp;
+import com.dynacrown.pocketphone.phone.apps.ClockApp;
+import com.dynacrown.pocketphone.phone.apps.HomeScreen;
+import com.dynacrown.pocketphone.phone.apps.LockScreen;
+
+/**
+ * The phone itself: owns the screen stack, routes input, draws the frame, status bar and
+ * notifications. It has no Minecraft dependencies; the game (or the browser preview) drives it
+ * through {@link Host}, {@link Gfx} and the input methods below.
+ */
+public final class Phone {
+	/** Display size in pixels. */
+	public static final int W = 126;
+	public static final int H = 224;
+	/** Thickness of the body around the display. */
+	public static final int BEZEL = 5;
+	public static final int STATUS_H = 11;
+	public static final int HEADER_H = 17;
+	public static final int NAV_H = 9;
+	/** First and last (exclusive) row available to an app's content. */
+	public static final int TOP = STATUS_H + HEADER_H;
+	public static final int BOTTOM = H - NAV_H;
+
+	public record Notice(String title, String body, Runnable open) {
+	}
+
+	public final Host host;
+	public final Store store;
+	public final Messages messages;
+	public final ClockApp.State clock = new ClockApp.State();
+	public final List<Notice> notices = new ArrayList<>();
+	public long ticks;
+
+	private final List<App> stack = new ArrayList<>();
+	private final App home = new HomeScreen();
+	private final App lock = new LockScreen();
+	private boolean locked = true;
+	private boolean visible;
+	private TextField focus;
+	private Gfx metrics;
+
+	private boolean pressed;
+	private boolean dragging;
+	private int pressX;
+	private int pressY;
+	private int lastX;
+	private int lastY;
+
+	private Notice banner;
+	private int bannerTicks;
+
+	public Phone(Host host) {
+		this.host = host;
+		this.store = Store.load(host.dataDir());
+		this.messages = new Messages(host);
+		home.attach(this);
+		lock.attach(this);
+	}
+
+	// ---------------------------------------------------------------- state
+
+	public App current() {
+		if (locked) return lock;
+		return stack.isEmpty() ? home : stack.get(stack.size() - 1);
+	}
+
+	public boolean locked() {
+		return locked;
+	}
+
+	public boolean visible() {
+		return visible;
+	}
+
+	public int accent() {
+		return Theme.ACCENTS[Math.floorMod(store.accent, Theme.ACCENTS.length)];
+	}
+
+	/** Called when the phone screen is shown. */
+	public void open() {
+		visible = true;
+		locked = store.lockScreen;
+		pressed = false;
+		if (store.lastError != null) {
+			banner(new Notice("Phone storage", store.lastError, null));
+		}
+	}
+
+	/** Called when the phone screen goes away. */
+	public void close() {
+		visible = false;
+		pressed = false;
+		for (App a : stack) a.closed();
+		save();
+	}
+
+	public void save() {
+		if (!store.save()) {
+			banner(new Notice("Phone storage", store.lastError, null));
+		}
+	}
+
+	/** Called after joining a world or server. */
+	public void connected() {
+		messages.reset();
+		notices.clear();
+		if (host.serverHasMod()) messages.hello();
+	}
+
+	public void unlock() {
+		if (!locked) return;
+		locked = false;
+		click();
+	}
+
+	public void launch(App app) {
+		app.attach(this);
+		stack.add(app);
+		focus = null;
+		app.opened();
+	}
+
+	/** Closes the top screen. */
+	public void pop() {
+		if (stack.isEmpty()) return;
+		stack.remove(stack.size() - 1).closed();
+		focus = null;
+	}
+
+	public void goHome() {
+		while (!stack.isEmpty()) pop();
+	}
+
+	public void back() {
+		if (locked) {
+			host.closePhone();
+			return;
+		}
+		if (stack.isEmpty()) {
+			host.closePhone();
+			return;
+		}
+		if (!current().back()) pop();
+	}
+
+	public void focus(TextField f) {
+		focus = f;
+	}
+
+	public boolean focused(TextField f) {
+		return focus == f;
+	}
+
+	/** True while typing should go to the phone (so hotkeys must not fire). */
+	public boolean wantsText() {
+		return !locked && focus != null;
+	}
+
+	/** The most recent drawing surface, usable for text measurement outside a frame. May be null. */
+	public Gfx metrics() {
+		return metrics;
+	}
+
+	public void click() {
+		if (store.sounds) host.playSound(Host.Sound.CLICK);
+	}
+
+	public void sound(Host.Sound s) {
+		if (store.sounds) host.playSound(s);
+	}
+
+	// ---------------------------------------------------------------- notifications
+
+	public void notify(String title, String body, Runnable open) {
+		Notice n = new Notice(title, body, open);
+		notices.add(0, n);
+		while (notices.size() > 8) notices.remove(notices.size() - 1);
+		sound(Host.Sound.NOTIFY);
+		if (visible) {
+			if (!locked) banner(n);
+		} else if (store.notifications) {
+			host.alert(title, body);
+		}
+	}
+
+	public void banner(Notice n) {
+		banner = n;
+		bannerTicks = 70;
+	}
+
+	/** Short confirmation at the top of the screen. */
+	public void toast(String text) {
+		banner(new Notice(text, null, null));
+		bannerTicks = 40;
+	}
+
+	/** Handles a packet from the server. */
+	public void onPacket(String json) {
+		Map<String, Object> p = Json.readObject(json);
+		if (Protocol.ERROR.equals(Json.str(p.get("t"), ""))) {
+			sound(Host.Sound.ERROR);
+			banner(new Notice("Messages", Json.str(p.get("text"), "Something went wrong"), null));
+			return;
+		}
+		String[] from = new String[1];
+		Messages.Msg m = messages.apply(p, from);
+		if (m == null) return;
+		String peer = from[0];
+		if (visible && !locked && current() instanceof ChatApp c && c.peer().equals(peer)) {
+			messages.markRead(peer);
+			sound(Host.Sound.NOTIFY);
+			return;
+		}
+		notify(messages.name(peer), ChatApp.preview(m.text), () -> launch(new ChatApp(peer)));
+	}
+
+	// ---------------------------------------------------------------- time helpers
+
+	/** In-game time of day as HH:MM (or h:MM AM/PM). */
+	public String timeText() {
+		long t = host.clockTicks();
+		if (t < 0) return "--:--";
+		int tod = (int) Math.floorMod(t, 24000L);
+		int hour = (tod / 1000 + 6) % 24;
+		int min = (tod % 1000) * 60 / 1000;
+		if (store.clock24) return String.format("%02d:%02d", hour, min);
+		int h12 = hour % 12 == 0 ? 12 : hour % 12;
+		return String.format("%d:%02d", h12, min);
+	}
+
+	public String amPm() {
+		if (store.clock24) return "";
+		long t = host.clockTicks();
+		if (t < 0) return "";
+		int hour = ((int) Math.floorMod(t, 24000L) / 1000 + 6) % 24;
+		return hour < 12 ? "AM" : "PM";
+	}
+
+	public long day() {
+		long t = host.clockTicks();
+		return t < 0 ? 0 : t / 24000L + 1;
+	}
+
+	/** True between dusk and dawn (when beds work). */
+	public boolean night() {
+		long t = host.clockTicks();
+		if (t < 0) return false;
+		int tod = (int) Math.floorMod(t, 24000L);
+		return tod >= 12542 && tod < 23460;
+	}
+
+	public String weatherText() {
+		if (host.thundering()) return "Thunder";
+		if (host.raining()) return "Rain";
+		return "Clear";
+	}
+
+	// ---------------------------------------------------------------- frame
+
+	public void tick() {
+		ticks++;
+		if (bannerTicks > 0 && --bannerTicks == 0) banner = null;
+		clock.tick(this);
+		if (visible) current().tick();
+	}
+
+	public void render(Gfx g, int mx, int my) {
+		metrics = g;
+		// Body.
+		Draw.round(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, Theme.BEZEL);
+		Draw.roundOutline(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, 0xFF30343D);
+		g.fill(W + BEZEL, 44, 1, 24, 0xFF30343D);
+		g.fill(-BEZEL - 1, 36, 1, 12, 0xFF30343D);
+		g.fill(-BEZEL - 1, 52, 1, 12, 0xFF30343D);
+
+		g.pushClip(0, 0, W, H);
+		App a = current();
+		a.beginFrame();
+		if (a.fullScreen()) {
+			a.render(g, mx, my);
+		} else {
+			g.fill(0, 0, W, H, Theme.BG);
+			g.pushClip(0, TOP, W, H - TOP);
+			a.render(g, mx, my);
+			g.popClip();
+			header(g, a, mx, my);
+		}
+		statusBar(g);
+		if (!locked) {
+			Draw.round(g, W / 2 - 17, H - 5, 34, 2, 1, 0xB0FFFFFF);
+		}
+		if (banner != null) drawBanner(g);
+		cornerMask(g);
+		g.popClip();
+	}
+
+	private void header(Gfx g, App a, int mx, int my) {
+		g.fill(0, 0, W, TOP, Theme.BG);
+		g.fill(0, TOP - 1, W, 1, Theme.LINE);
+		boolean hot = mx >= 0 && mx < 20 && my >= STATUS_H && my < TOP;
+		Icons.draw(g, "back", 6, STATUS_H + 4, hot ? Theme.WHITE : accent());
+		String act = a.action();
+		int room = W - 44;
+		Draw.textC(g, Draw.fit(g, a.title(), room), W / 2, STATUS_H + 4, Theme.TEXT);
+		if (act != null) {
+			boolean hot2 = mx >= W - 20 && mx < W && my >= STATUS_H && my < TOP;
+			Icons.draw(g, act, W - 6 - Icons.width(act), STATUS_H + 4, hot2 ? Theme.WHITE : accent());
+		}
+	}
+
+	private void statusBar(Gfx g) {
+		int c = Theme.WHITE;
+		g.text(timeText(), 6, 2, c);
+		// Battery: mirrors the hunger bar.
+		int bx = W - 6 - 13;
+		Draw.roundOutline(g, bx, 2, 12, 7, 1, c);
+		g.fill(bx + 12, 4, 1, 3, c);
+		int level = Math.max(0, Math.min(8, Math.round(host.food() * 8 / 20f)));
+		if (level > 0) g.fill(bx + 2, 4, level, 3, level <= 2 ? Theme.RED : c);
+		// Signal: full bars when the server has the mod.
+		boolean on = host.serverHasMod();
+		int sx = bx - 13;
+		for (int i = 0; i < 4; i++) {
+			int h = 2 + i * 2 - (i == 3 ? 1 : 0);
+			g.fill(sx + i * 3, 9 - h, 2, h, on ? c : (i == 0 ? c : 0x55FFFFFF));
+		}
+		// Front camera.
+		Draw.circle(g, W / 2, 5, 2, 0xFF000000);
+	}
+
+	private void drawBanner(Gfx g) {
+		int slide = Math.min(1, Math.max(0, 70 - bannerTicks)) * 0;
+		int y = STATUS_H + 2 + slide;
+		boolean one = banner.body() == null;
+		int h = one ? 16 : 26;
+		Draw.round(g, 4, y, W - 8, h, 5, 0xF02A2F3A);
+		Draw.roundOutline(g, 4, y, W - 8, h, 5, 0xFF3A4150);
+		if (one) {
+			Draw.textC(g, Draw.fit(g, banner.title(), W - 20), W / 2, y + 4, Theme.TEXT);
+		} else {
+			g.text(Draw.fit(g, banner.title(), W - 20), 9, y + 4, Theme.TEXT);
+			g.text(Draw.fit(g, banner.body(), W - 20), 9, y + 14, Theme.SUB);
+		}
+	}
+
+	private void cornerMask(Gfx g) {
+		int[] in = {5, 3, 2, 1, 1};
+		for (int i = 0; i < in.length; i++) {
+			g.fill(0, i, in[i], 1, Theme.BEZEL);
+			g.fill(W - in[i], i, in[i], 1, Theme.BEZEL);
+			g.fill(0, H - 1 - i, in[i], 1, Theme.BEZEL);
+			g.fill(W - in[i], H - 1 - i, in[i], 1, Theme.BEZEL);
+		}
+	}
+
+	// ---------------------------------------------------------------- input
+
+	private static boolean inside(int x, int y) {
+		return x >= 0 && y >= 0 && x < W && y < H;
+	}
+
+	public void mouseDown(int x, int y) {
+		if (!inside(x, y)) return;
+		pressed = true;
+		dragging = false;
+		pressX = lastX = x;
+		pressY = lastY = y;
+	}
+
+	public void mouseMove(int x, int y) {
+		if (!pressed) return;
+		if (!dragging && (Math.abs(x - pressX) > 3 || Math.abs(y - pressY) > 3)) dragging = true;
+		if (dragging && !locked) current().drag(x, y, x - lastX, y - lastY);
+		lastX = x;
+		lastY = y;
+	}
+
+	public void mouseUp(int x, int y) {
+		if (!pressed) return;
+		pressed = false;
+		boolean wasDrag = dragging;
+		dragging = false;
+		if (locked) {
+			unlock();
+			return;
+		}
+		if (!wasDrag) tap(pressX, pressY);
+	}
+
+	public void scroll(int x, int y, double amount) {
+		if (locked || !inside(x, y)) return;
+		current().scroll(x, y, amount);
+	}
+
+	private void tap(int x, int y) {
+		if (banner != null && y >= STATUS_H && y < STATUS_H + 30) {
+			Notice n = banner;
+			banner = null;
+			bannerTicks = 0;
+			if (n.open() != null) {
+				click();
+				notices.remove(n);
+				n.open().run();
+			}
+			return;
+		}
+		if (y >= H - NAV_H) {
+			if (!stack.isEmpty()) click();
+			goHome();
+			return;
+		}
+		App a = current();
+		if (!a.fullScreen() && y < TOP) {
+			if (y < STATUS_H) return;
+			if (x < 22) {
+				click();
+				back();
+			} else if (x >= W - 22 && a.action() != null) {
+				click();
+				a.onAction();
+			}
+			return;
+		}
+		a.tap(x, y);
+	}
+
+	public boolean key(Key k) {
+		if (locked) {
+			if (k == Key.ESCAPE) host.closePhone();
+			else unlock();
+			return true;
+		}
+		if (k == Key.ESCAPE) {
+			back();
+			return true;
+		}
+		if (focus != null && focus.key(k, k == Key.PASTE ? host.clipboard() : null)) return true;
+		return current().key(k);
+	}
+
+	public boolean typed(String s) {
+		if (s == null || s.isEmpty()) return false;
+		if (locked) {
+			unlock();
+			return true;
+		}
+		if (focus != null) {
+			focus.typed(s);
+			return true;
+		}
+		return current().typed(s);
+	}
+}

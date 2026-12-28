@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Phone preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111318; color: #e6e9ef; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: flex-start; padding: 16px; }
+  #stage { position: relative; flex: 0 1 auto; }
+  canvas { display: block; width: min(462px, calc(100vw - 32px), calc((100vh - 32px) * 462 / 756)); height: auto; aspect-ratio: 462 / 756;
+           image-rendering: pixelated; border-radius: 10px; touch-action: none; cursor: pointer; outline: none; background: #000; }
+  aside { flex: 1 1 260px; max-width: 360px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9ba4b5; margin: 18px 0 8px; }
+  p { margin: 0 0 10px; color: #b9c0cd; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; color: #e6e9ef; background: #232833; border: 1px solid #343b49; border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+  button:hover { background: #2d3442; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #3d8bff; outline-offset: 1px; }
+  input[type=text] { font: inherit; width: 100%; color: #e6e9ef; background: #1a1e26; border: 1px solid #343b49; border-radius: 8px; padding: 8px 10px; }
+  label { display: block; color: #9ba4b5; font-size: 13px; margin-bottom: 4px; }
+  #status { color: #9ba4b5; font-size: 13px; margin-top: 14px; min-height: 1.4em; }
+  kbd { background: #232833; border: 1px solid #343b49; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage"><canvas id="c" width="462" height="756" tabindex="0" aria-label="Phone screen"></canvas></div>
+  <aside>
+    <h1>Pocket Phone preview</h1>
+    <p>This is the phone exactly as the mod draws it, running with a pretend world. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
+    <p>The other players are scripted: write to Alex or Steve and they answer.</p>
+
+    <label for="kb">Typing on a touch screen? Tap here and type:</label>
+    <input id="kb" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="text goes to the phone">
+
+    <h2>Phone</h2>
+    <div class="row">
+      <button data-cmd="close">Put away / take out</button>
+      <button data-cmd="message">Receive a message</button>
+      <button data-cmd="signal">Server mod on/off</button>
+    </div>
+    <h2>Time of day</h2>
+    <div class="row">
+      <button data-cmd="time 1000">Morning</button>
+      <button data-cmd="time 6000">Noon</button>
+      <button data-cmd="time 12500">Dusk</button>
+      <button data-cmd="time 18000">Midnight</button>
+    </div>
+    <h2>Weather</h2>
+    <div class="row">
+      <button data-cmd="weather clear">Clear</button>
+      <button data-cmd="weather rain">Rain</button>
+      <button data-cmd="weather thunder">Thunder</button>
+    </div>
+    <h2>Place</h2>
+    <div class="row">
+      <button data-cmd="dim minecraft:overworld">Overworld</button>
+      <button data-cmd="dim minecraft:the_nether">Nether</button>
+      <button data-cmd="dim minecraft:the_end">The End</button>
+      <button data-cmd="walk">Walk / stand still</button>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="snd">Sound: off</button>
+    </div>
+    <div id="status" role="status"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const status = document.getElementById('status');
+  const kb = document.getElementById('kb');
+  let queue = [];
+  let sending = false;
+  let hash = '';
+  let failures = 0;
+  let soundOn = false;
+  let audio = null;
+
+  function send(line) { queue.push(line); flush(); }
+  async function flush() {
+    if (sending || !queue.length) return;
+    sending = true;
+    const body = queue.join('\n');
+    queue = [];
+    try { await fetch('ev', { method: 'POST', body }); } catch (e) { /* shown by the frame loop */ }
+    sending = false;
+    if (queue.length) flush();
+  }
+
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * canvas.width / r.width;
+    const y = (e.clientY - r.top) * canvas.height / r.height;
+    return x.toFixed(1) + ' ' + y.toFixed(1);
+  }
+
+  let down = false;
+  let lastMove = 0;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    down = true;
+    canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse') canvas.focus();
+    send('down ' + pos(e));
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', e => {
+    const now = performance.now();
+    if (now - lastMove < (down ? 25 : 60)) return;
+    lastMove = now;
+    send('move ' + pos(e));
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!down) return;
+    down = false;
+    send('move ' + pos(e));
+    send('up ' + pos(e));
+    if (e.pointerType !== 'mouse') send('leave');
+  });
+  canvas.addEventListener('pointercancel', () => { if (down) { down = false; send('up 0 0'); } });
+  canvas.addEventListener('pointerleave', () => { if (!down) send('leave'); });
+  canvas.addEventListener('wheel', e => {
+    send('wheel ' + pos(e) + ' ' + (e.deltaY > 0 ? -1.5 : 1.5));
+    e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  const KEYS = { Enter: 'ENTER', Backspace: 'BACKSPACE', Delete: 'DELETE', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
+                 ArrowUp: 'UP', ArrowDown: 'DOWN', Home: 'HOME', End: 'END', Escape: 'ESCAPE', Tab: 'TAB' };
+  document.addEventListener('keydown', e => {
+    if (e.target === kb || e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.key]) {
+      if (e.key === 'Tab') return;
+      send('key ' + KEYS[e.key]);
+      e.preventDefault();
+    } else if (e.key.length === 1) {
+      send('text ' + e.key);
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('paste', e => {
+    if (e.target === kb) return;
+    const t = (e.clipboardData || window.clipboardData).getData('text');
+    if (t) send('paste ' + t.replace(/[\r\n]+/g, ' ').slice(0, 300));
+    e.preventDefault();
+  });
+  kb.addEventListener('input', () => {
+    if (kb.value) send('text ' + kb.value.replace(/\n/g, ' '));
+    kb.value = '';
+  });
+  kb.addEventListener('keydown', e => {
+    if (KEYS[e.key] && e.key !== 'Tab' && e.key !== 'Escape') { send('key ' + KEYS[e.key]); e.preventDefault(); }
+  });
+
+  document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', () => send(b.dataset.cmd)));
+
+  const sndBtn = document.getElementById('snd');
+  sndBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    sndBtn.textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+    if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  });
+  const TONES = { click: [880, .04], notify: [1320, .18], shutter: [300, .08], error: [180, .2], alarm: [990, .5] };
+  function beep(name) {
+    if (!soundOn || !audio || !TONES[name]) return;
+    const [f, d] = TONES[name];
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(.05, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + d);
+    o.connect(g).connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + d);
+  }
+
+  async function loop() {
+    try {
+      const res = await fetch('frame?h=' + hash, { cache: 'no-store' });
+      const snd = res.headers.get('X-Sounds');
+      if (snd) snd.split(',').forEach(s => beep(s.replace('sound:', '')));
+      if (res.status === 200) {
+        hash = res.headers.get('X-Frame') || '';
+        const bmp = await createImageBitmap(await res.blob());
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      }
+      if (failures) status.textContent = '';
+      failures = 0;
+    } catch (e) {
+      if (++failures > 3) status.textContent = 'Lost contact with the preview. It may have stopped; reload once it is running again.';
+    }
+    setTimeout(loop, failures ? 1000 : 50);
+  }
+  loop();
+})();
+</script>
+</body>
+</html>

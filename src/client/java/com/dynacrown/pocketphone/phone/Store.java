@@ -1,0 +1,133 @@
+package com.dynacrown.pocketphone.phone;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.dynacrown.pocketphone.core.Json;
+
+/** The phone's own saved data: settings, notes and waypoints. Stored as one JSON file on the client. */
+public final class Store {
+	public static final int MAX_NOTES = 50;
+	public static final int MAX_WAYPOINTS = 100;
+
+	public static final class Note {
+		public String text = "";
+		public long time;
+	}
+
+	public static final class Waypoint {
+		public String name = "";
+		public int x;
+		public int y;
+		public int z;
+		public String dim = "minecraft:overworld";
+		public int color;
+	}
+
+	private final Path file;
+
+	public int wallpaper;
+	public int accent;
+	public boolean lockScreen = true;
+	public boolean sounds = true;
+	public boolean clock24 = true;
+	public boolean notifications = true;
+	public final List<Note> notes = new ArrayList<>();
+	private final Map<String, List<Waypoint>> waypoints = new LinkedHashMap<>();
+	/** Id of the waypoint being tracked per world, or absent. */
+	public String lastError;
+
+	private Store(Path file) {
+		this.file = file;
+	}
+
+	public List<Waypoint> waypoints(String world) {
+		return waypoints.computeIfAbsent(world, k -> new ArrayList<>());
+	}
+
+	public static Store load(Path dir) {
+		Store s = new Store(dir == null ? null : dir.resolve("phone.json"));
+		if (s.file == null || !Files.isRegularFile(s.file)) return s;
+		try {
+			Map<String, Object> root = Json.obj(Json.read(Files.readString(s.file, StandardCharsets.UTF_8)));
+			Map<String, Object> set = Json.obj(root.get("settings"));
+			s.wallpaper = (int) Json.num(set.get("wallpaper"), 0);
+			s.accent = (int) Json.num(set.get("accent"), 0);
+			s.lockScreen = Json.bool(set.get("lockScreen"), true);
+			s.sounds = Json.bool(set.get("sounds"), true);
+			s.clock24 = Json.bool(set.get("clock24"), true);
+			s.notifications = Json.bool(set.get("notifications"), true);
+			for (Object o : Json.list(root.get("notes"))) {
+				if (s.notes.size() >= MAX_NOTES) break;
+				Map<String, Object> m = Json.obj(o);
+				Note n = new Note();
+				n.text = Json.str(m.get("text"), "");
+				n.time = Json.num(m.get("time"), 0);
+				s.notes.add(n);
+			}
+			for (Map.Entry<String, Object> e : Json.obj(root.get("waypoints")).entrySet()) {
+				List<Waypoint> list = s.waypoints(e.getKey());
+				for (Object o : Json.list(e.getValue())) {
+					if (list.size() >= MAX_WAYPOINTS) break;
+					Map<String, Object> m = Json.obj(o);
+					Waypoint w = new Waypoint();
+					w.name = Json.str(m.get("name"), "Waypoint");
+					w.x = (int) Json.num(m.get("x"), 0);
+					w.y = (int) Json.num(m.get("y"), 0);
+					w.z = (int) Json.num(m.get("z"), 0);
+					w.dim = Json.str(m.get("dim"), "minecraft:overworld");
+					w.color = (int) Json.num(m.get("color"), 0);
+					list.add(w);
+				}
+			}
+		} catch (IOException | RuntimeException e) {
+			// A damaged file must never stop the phone from opening: keep it aside and start fresh.
+			s.lastError = "Could not read saved phone data";
+			try {
+				Files.move(s.file, s.file.resolveSibling("phone.json.broken"), StandardCopyOption.REPLACE_EXISTING);
+			} catch (IOException ignored) {
+				// nothing else we can do
+			}
+		}
+		return s;
+	}
+
+	/** Writes the file atomically. Returns false (and sets {@link #lastError}) when it fails. */
+	public boolean save() {
+		if (file == null) return true;
+		Map<String, Object> root = new LinkedHashMap<>();
+		root.put("settings", Json.map("wallpaper", wallpaper, "accent", accent, "lockScreen", lockScreen,
+				"sounds", sounds, "clock24", clock24, "notifications", notifications));
+		List<Object> ns = new ArrayList<>();
+		for (Note n : notes) ns.add(Json.map("text", n.text, "time", n.time));
+		root.put("notes", ns);
+		Map<String, Object> wp = new LinkedHashMap<>();
+		for (Map.Entry<String, List<Waypoint>> e : waypoints.entrySet()) {
+			if (e.getValue().isEmpty()) continue;
+			List<Object> l = new ArrayList<>();
+			for (Waypoint w : e.getValue()) {
+				l.add(Json.map("name", w.name, "x", w.x, "y", w.y, "z", w.z, "dim", w.dim, "color", w.color));
+			}
+			wp.put(e.getKey(), l);
+		}
+		root.put("waypoints", wp);
+		try {
+			Files.createDirectories(file.getParent());
+			Path tmp = file.resolveSibling("phone.json.tmp");
+			Files.writeString(tmp, Json.write(root), StandardCharsets.UTF_8);
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+			lastError = null;
+			return true;
+		} catch (IOException e) {
+			lastError = "Could not save phone data";
+			return false;
+		}
+	}
+}

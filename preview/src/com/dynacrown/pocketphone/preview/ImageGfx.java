@@ -1,0 +1,120 @@
+package com.dynacrown.pocketphone.preview;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+import com.dynacrown.pocketphone.phone.Gfx;
+
+/** {@link Gfx} that draws into a pixel buffer, enlarged by a whole factor. Preview only. */
+final class ImageGfx implements Gfx {
+	final int width;
+	final int height;
+	final int[] px;
+	private final int scale;
+	private int ox;
+	private int oy;
+	private final Deque<int[]> clips = new ArrayDeque<>();
+	/** Number of rectangles drawn; a rough measure of how much the game will have to draw. */
+	int rects;
+
+	ImageGfx(int width, int height, int scale) {
+		this.width = width;
+		this.height = height;
+		this.scale = scale;
+		this.px = new int[width * height];
+	}
+
+	void origin(int x, int y) {
+		ox = x;
+		oy = y;
+	}
+
+	private void raw(int x0, int y0, int x1, int y1, int argb) {
+		int a = argb >>> 24;
+		if (a == 0) return;
+		int[] c = clips.peek();
+		if (c != null) {
+			x0 = Math.max(x0, c[0]);
+			y0 = Math.max(y0, c[1]);
+			x1 = Math.min(x1, c[2]);
+			y1 = Math.min(y1, c[3]);
+		}
+		x0 = Math.max(x0, 0);
+		y0 = Math.max(y0, 0);
+		x1 = Math.min(x1, width);
+		y1 = Math.min(y1, height);
+		if (x1 <= x0 || y1 <= y0) return;
+		int sr = argb >> 16 & 255, sg = argb >> 8 & 255, sb = argb & 255;
+		for (int y = y0; y < y1; y++) {
+			int i = y * width + x0;
+			for (int x = x0; x < x1; x++, i++) {
+				if (a == 255) {
+					px[i] = argb;
+				} else {
+					int d = px[i];
+					int r = ((d >> 16 & 255) * (255 - a) + sr * a) / 255;
+					int g = ((d >> 8 & 255) * (255 - a) + sg * a) / 255;
+					int b = ((d & 255) * (255 - a) + sb * a) / 255;
+					px[i] = 0xFF000000 | r << 16 | g << 8 | b;
+				}
+			}
+		}
+	}
+
+	@Override
+	public void fill(int x, int y, int w, int h, int argb) {
+		if (w <= 0 || h <= 0) return;
+		rects++;
+		raw((x + ox) * scale, (y + oy) * scale, (x + ox + w) * scale, (y + oy + h) * scale, argb);
+	}
+
+	@Override
+	public void gradient(int x, int y, int w, int h, int top, int bottom) {
+		if (w <= 0 || h <= 0) return;
+		rects++;
+		int y0 = (y + oy) * scale, n = h * scale;
+		for (int i = 0; i < n; i++) {
+			float t = n <= 1 ? 0 : i / (float) (n - 1);
+			int a = Math.round((top >>> 24) + ((bottom >>> 24) - (top >>> 24)) * t);
+			int r = Math.round((top >> 16 & 255) + ((bottom >> 16 & 255) - (top >> 16 & 255)) * t);
+			int g = Math.round((top >> 8 & 255) + ((bottom >> 8 & 255) - (top >> 8 & 255)) * t);
+			int b = Math.round((top & 255) + ((bottom & 255) - (top & 255)) * t);
+			raw((x + ox) * scale, y0 + i, (x + ox + w) * scale, y0 + i + 1, a << 24 | r << 16 | g << 8 | b);
+		}
+	}
+
+	@Override
+	public void text(String s, int x, int y, int argb) {
+		textScaled(s, x, y, 1, argb);
+	}
+
+	@Override
+	public void textScaled(String s, int x, int y, int k, int argb) {
+		rects++;
+		PixelFont.draw(s, 0, 0, k, (gx, gy, gw, gh) ->
+				raw((x + ox + gx) * scale, (y + oy + gy) * scale, (x + ox + gx + gw) * scale, (y + oy + gy + gh) * scale, argb));
+	}
+
+	@Override
+	public int textWidth(String s) {
+		return PixelFont.width(s);
+	}
+
+	@Override
+	public void pushClip(int x, int y, int w, int h) {
+		int x0 = (x + ox) * scale, y0 = (y + oy) * scale, x1 = (x + ox + w) * scale, y1 = (y + oy + h) * scale;
+		int[] c = clips.peek();
+		if (c != null) {
+			x0 = Math.max(x0, c[0]);
+			y0 = Math.max(y0, c[1]);
+			x1 = Math.min(x1, c[2]);
+			y1 = Math.min(y1, c[3]);
+		}
+		clips.push(new int[] {x0, y0, x1, y1});
+	}
+
+	@Override
+	public void popClip() {
+		clips.pop();
+	}
+}

@@ -1,0 +1,48 @@
+# Pocket Phone
+
+A phone you can carry in Minecraft: Java Edition (Fabric). Original code and artwork, MIT licence.
+
+![Every screen of the phone](docs/preview.png)
+
+## Status
+
+Work in progress. The phone itself (all screens and apps, the message server logic, saving) is written
+and can be tried in the preview below. The part that puts it into the game (the item, the key to open
+it, networking, photos) is not written yet, so the jars built from this branch do not contain a
+usable phone so far.
+
+## What the phone has
+
+- Lock screen and home screen, six wallpapers, six accent colours
+- Messages and Contacts: write to other players; history is kept by the server
+- GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
+- Notes, Calculator, Clock (world time, timer, stopwatch), Weather
+- Camera and Photos
+- Settings
+
+## Trying the phone without Minecraft
+
+The phone's screens do not depend on Minecraft, so they can run on their own with a pretend world.
+You need Java 25.
+
+    preview/build.sh          # compile
+    preview/run.sh serve      # interactive preview at http://localhost:8080
+    preview/run.sh shots      # write a picture of every screen, update docs/preview.png
+
+Checks of the logic (messages, calculator, text editing, saving):
+
+    java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
+
+The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
+is drawn with the game's font.
+
+## Building the mod
+
+GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every push.
+Open the latest run under the Actions tab and download the artifact `pocketphone-mc<version>`.
+
+## Layout
+
+- `src/main/java/.../core`: code shared by client and server (JSON, message protocol, message store)
+- `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
+- `preview/`: the stand-alone preview and checks
