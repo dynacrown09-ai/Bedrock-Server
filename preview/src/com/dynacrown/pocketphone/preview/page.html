@@ -25,6 +25,7 @@
   input[type=text] { font: inherit; width: 100%; color: #e6e9ef; background: #1a1e26; border: 1px solid #343b49; border-radius: 8px; padding: 8px 10px; }
   label { display: block; color: #9ba4b5; font-size: 13px; margin-bottom: 4px; }
   #status { color: #9ba4b5; font-size: 13px; margin-top: 14px; min-height: 1.4em; }
+  #stats { color: #7d8698; font-size: 12px; margin-top: 4px; min-height: 2.8em; }
   kbd { background: #232833; border: 1px solid #343b49; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
 </style>
 </head>
@@ -73,10 +74,13 @@
       <button data-cmd="dim minecraft:the_end">The End</button>
       <button data-cmd="walk">Walk / stand still</button>
     </div>
-    <div class="row" style="margin-top:14px">
+    <h2>Sound and speed</h2>
+    <div class="row">
       <button id="snd">Sound: off</button>
+      <button id="wq" title="How the world behind the phone is drawn. Auto fits it to your device; Low draws it coarse and slower; Off hides it.">World: auto</button>
     </div>
     <div id="status" role="status"></div>
+    <div id="stats"></div>
   </aside>
 </main>
 <script>
@@ -129,6 +133,7 @@
       }
     }
     ctx.putImageData(img, 0, 0);
+    pictures++;
   }
 
 
@@ -416,53 +421,62 @@
     return { render, eye };
   }
 
-  // Where the pretend player is. The preview says so five times a second; in between the page
+  // Where the pretend player is. The preview says so five times a second; in between the engine
   // walks on by itself at the same speed, and steers gently back when the two drift apart.
-  const place = { have: false, x: 0, z: 0, yaw: 0, moving: 0, clock: 0, clockAt: 0, rain: 0, dim: 0, pace: 0, turn: 0, ex: 0, ez: 0, eyaw: 0, fresh: true };
-  function worldState(text) {
-    const p = text.split(' ').map(Number);
-    if (p.length < 9 || p.some(isNaN)) return;
-    if (!place.have || p[6] !== place.dim || Math.hypot(p[0] - place.x, p[1] - place.z) > 6) {
-      place.x = p[0]; place.z = p[1]; place.yaw = p[2];
-      place.ex = place.ez = place.eyaw = 0;
-    } else {
-      place.ex = p[0] - place.x;
-      place.ez = p[1] - place.z;
-      place.eyaw = ((p[2] - place.yaw) % 360 + 540) % 360 - 180;
-    }
-    place.moving = p[3]; place.clock = p[4]; place.clockAt = performance.now();
-    place.rain = p[5]; place.dim = p[6]; place.pace = p[7]; place.turn = p[8];
-    place.have = true;
-    place.fresh = true;
-  }
+  //
+  // worldEngine() draws the world into a canvas. It uses nothing from outside itself, because it
+  // normally runs in a worker, on a second processor core, so that drawing the world can never
+  // hold up the phone. It keeps to a budget: at most 30 pictures a second, and when one picture
+  // takes too long on this device it draws coarser ones (and finer ones again when there is time).
+  function worldEngine(land, canvas, report) {
+    const ctx = canvas.getContext('2d');
+    const place = { have: false, x: 0, z: 0, yaw: 0, moving: 0, clock: 0, clockAt: 0, rain: 0, dim: 0, pace: 0, turn: 0, ex: 0, ez: 0, eyaw: 0, fresh: true };
+    const BUDGET = 6;         // milliseconds one picture of the world may take
+    let img = null, px = null;
+    let baseW = 154;          // width of the stage, in phone pixels
+    let mode = 'auto';        // auto, low or off
+    let detail = 2;           // a world pixel is this many phone pixels wide and high; 1 is the finest
+    let cost = 0, warm = 0, last = 0, drawn = 0, calmUntil = 0, cheapSince = 0, finerAfter = 0;
+    let count = 0, countAt = 0, ready = false;
+    const now = () => performance.now();
+    const next = typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(f) : f => setTimeout(() => f(now()), 16);
 
-  const worldCanvas = document.getElementById('world');
-  if (worldCanvas && worldCanvas.getContext && typeof requestAnimationFrame === 'function') {
-    const land = makeWorld();
-    const wctx = worldCanvas.getContext('2d');
-    const stage = document.getElementById('stage');
-    let wimg = null, wpx = null;
-    let coarse = 1;          // 1 = a world pixel is as big as a phone pixel; 2 and 3 = bigger, for slow devices
-    let cost = 0, last = 0, drawn = 0;
-    function fit() {
-      const k = canvas.getBoundingClientRect().width / 154;
-      const sw = stage.getBoundingClientRect().width;
-      if (!(k > 0) || !(sw > 0)) return false;
-      const w = Math.max(40, Math.min(640, Math.ceil(sw / k / coarse))), h = Math.round(252 / coarse);
-      if (!wimg || worldCanvas.width !== w || worldCanvas.height !== h) {
-        worldCanvas.width = w;
-        worldCanvas.height = h;
-        wimg = wctx.createImageData(w, h);
-        wpx = new Uint32Array(wimg.data.buffer);
+    function state(text) {
+      const p = text.split(' ').map(Number);
+      if (p.length < 9 || p.some(isNaN)) return;
+      const t = now();
+      const expected = place.clock + (t - place.clockAt) / 50;
+      if (!place.have || p[6] !== place.dim || Math.hypot(p[0] - place.x, p[1] - place.z) > 6) {
+        place.x = p[0]; place.z = p[1]; place.yaw = p[2];
+        place.ex = place.ez = place.eyaw = 0;
         place.fresh = true;
+      } else {
+        place.ex = p[0] - place.x;
+        place.ez = p[1] - place.z;
+        place.eyaw = ((p[2] - place.yaw) % 360 + 540) % 360 - 180;
       }
-      return true;
+      // Weather, or the time of day set by hand: show it at once.
+      if (p[5] !== place.rain || Math.abs(p[4] - expected) > 60) place.fresh = true;
+      place.moving = p[3]; place.clock = p[4]; place.clockAt = t;
+      place.rain = p[5]; place.dim = p[6]; place.pace = p[7]; place.turn = p[8];
+      place.have = true;
     }
-    function frame(now) {
-      requestAnimationFrame(frame);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      if (!place.have) return;
+    function fit() {
+      const d = mode === 'low' ? 4 : detail;
+      const w = Math.max(40, Math.min(640, Math.ceil(baseW / d))), h = Math.round(252 / d);
+      if (!img || canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        img = ctx.createImageData(w, h);
+        px = new Uint32Array(img.data.buffer);
+        warm = 0;
+      }
+    }
+    function frame(t) {
+      next(frame);
+      const dt = Math.max(0, Math.min(0.1, (t - last) / 1000));
+      last = t;
+      if (!place.have || mode === 'off') return;
       if (place.moving) {
         place.yaw = (place.yaw + place.turn * dt) % 360;
         const a = place.yaw * Math.PI / 180;
@@ -474,21 +488,145 @@
       place.x += place.ex * k; place.ex -= place.ex * k;
       place.z += place.ez * k; place.ez -= place.ez * k;
       place.yaw += place.eyaw * k; place.eyaw -= place.eyaw * k;
-      // Standing still, only the clouds move, and slowly: five pictures a second are plenty.
-      if (!place.moving && !place.rain && !settling && !place.fresh && now - drawn < 200) return;
-      if (!fit()) return;
+      // 30 pictures a second while walking (15 on "low"); standing still only the clouds move: 4 are plenty.
+      const busy = place.moving || place.rain || settling;
+      const gap = !busy ? 250 : mode === 'low' ? 62 : 29;
+      if (!place.fresh && t - drawn < gap) return;
       place.fresh = false;
-      drawn = now;
-      const t0 = performance.now();
+      drawn = t;
+      fit();
+      const t0 = now();
       const clock = place.clock + (t0 - place.clockAt) / 50;
-      land.render(wpx, worldCanvas.width, worldCanvas.height, place.x, place.z, place.yaw, place.dim, clock, !!place.rain);
-      wctx.putImageData(wimg, 0, 0);
-      // Too slow for this device? Draw the world coarser rather than let anything stutter.
-      cost = cost * 0.9 + (performance.now() - t0) * 0.1;
-      if (cost > 9 && coarse < 3) { coarse++; cost = 0; }
+      land.render(px, canvas.width, canvas.height, place.x, place.z, place.yaw, place.dim, clock, !!place.rain);
+      ctx.putImageData(img, 0, 0);
+      const spent = now() - t0;
+      count++;
+      if (!ready) { ready = true; report({ ready: true }); }
+      // The first pictures after a change of size are slow for reasons that pass; leave them out.
+      if (++warm > 6) {
+        cost = cost ? cost * 0.85 + spent * 0.15 : spent;
+        if (mode === 'auto') {
+          const finer = detail > 1 ? cost * (detail / (detail - 1)) * (detail / (detail - 1)) : Infinity;
+          if (cost > BUDGET && detail < 4 && t > calmUntil) {
+            detail++; cost = 0; cheapSince = 0;
+            calmUntil = t + 1000;
+            finerAfter = t + 15000;
+          } else if (finer < BUDGET * 0.7 && t > finerAfter) {
+            if (!cheapSince) cheapSince = t;
+            else if (t - cheapSince > 2500) { detail--; cost = 0; cheapSince = 0; finerAfter = t + 4000; }
+          } else {
+            cheapSince = 0;
+          }
+        }
+      }
+      if (t - countAt >= 1000) {
+        report({ fps: Math.round(count * 1000 / (t - countAt)), detail: mode === 'low' ? 4 : detail, cost: cost });
+        count = 0;
+        countAt = t;
+      }
     }
-    requestAnimationFrame(frame);
+    next(frame);
+    return {
+      state,
+      size(w) { if (w > 0) { baseW = w; place.fresh = true; } },
+      mode(m) { mode = m; cost = 0; place.fresh = true; },
+    };
   }
+
+  // What runs inside the worker: an engine, fed by messages.
+  function worldWorker() {
+    let engine = null;
+    self.onmessage = e => {
+      const m = e.data;
+      if (m.canvas) {
+        engine = worldEngine(makeWorld(), m.canvas, s => self.postMessage(s));
+        self.postMessage({ alive: true });
+      }
+      if (!engine) return;
+      if (m.mode) engine.mode(m.mode);
+      if (m.size) engine.size(m.size);
+      if (m.state) engine.state(m.state);
+    };
+  }
+
+  const world = { sink: null, state: null, size: 0, mode: 'auto', stats: null, where: '' };
+  try { world.mode = { auto: 'auto', low: 'low', off: 'off' }[localStorage.getItem('pocketphone-world')] || 'auto'; } catch (e) { /* no storage: start on auto */ }
+  function worldState(text) {
+    world.state = text;
+    if (world.sink) world.sink({ state: text });
+  }
+  function worldMode(m) {
+    world.mode = m;
+    try { localStorage.setItem('pocketphone-world', m); } catch (e) { /* not remembered, that is all */ }
+    const el = document.getElementById('world');
+    if (el && el.style) el.style.visibility = m === 'off' ? 'hidden' : 'visible';
+    if (world.sink) world.sink({ mode: m });
+  }
+  (function startWorld() {
+    let el = document.getElementById('world');
+    const stage = document.getElementById('stage');
+    if (!el || !el.getContext || !stage) return;
+    const onReport = s => { if (s.fps !== undefined) world.stats = s; };
+    function feed() {
+      world.sink({ mode: world.mode });
+      if (world.size) world.sink({ size: world.size });
+      if (world.state) world.sink({ state: world.state });
+    }
+    // Without a worker the same engine runs here, with the same budget.
+    function local() {
+      const fresh = el.cloneNode(false);
+      el.replaceWith(fresh);
+      el = fresh;
+      const engine = worldEngine(makeWorld(), fresh, onReport);
+      world.where = 'on the main thread';
+      world.sink = m => {
+        if (m.mode) engine.mode(m.mode);
+        if (m.size) engine.size(m.size);
+        if (m.state) engine.state(m.state);
+      };
+      worldMode(world.mode);
+      feed();
+    }
+    function measure() {
+      const k = canvas.getBoundingClientRect().width / 154;
+      const sw = stage.getBoundingClientRect().width;
+      if (!(k > 0) || !(sw > 0)) return;
+      const w = Math.ceil(sw / k);
+      if (w !== world.size) {
+        world.size = w;
+        if (world.sink) world.sink({ size: w });
+      }
+    }
+    let started = false;
+    try {
+      if (el.transferControlToOffscreen && window.Worker && window.Blob && window.URL && URL.createObjectURL) {
+        const source = makeWorld.toString() + '\n' + worldEngine.toString() + '\n(' + worldWorker.toString() + ')();';
+        const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+        const off = el.transferControlToOffscreen();
+        let alive = false, failed = false;
+        const fail = () => {
+          if (failed) return;
+          failed = true;
+          try { worker.terminate(); } catch (e) { /* it is gone already */ }
+          local();
+        };
+        worker.onmessage = e => { if (e.data.alive) alive = true; else onReport(e.data); };
+        worker.onerror = fail;
+        worker.postMessage({ canvas: off }, [off]);
+        world.where = 'in the background';
+        world.sink = m => { if (!failed) worker.postMessage(m); };
+        worldMode(world.mode);
+        setTimeout(() => { if (!alive) fail(); }, 3000);
+        started = true;
+      }
+    } catch (e) {
+      started = false;
+    }
+    if (!started) local();
+    measure();
+    window.addEventListener('resize', measure);
+    setInterval(measure, 1000);
+  })();
 
   // ---- connection: one WebSocket for pictures and input; plain requests if that is not possible
   let ws = null;
@@ -547,6 +685,7 @@
       if (typeof e.data === 'string') return;
       const b = new Uint8Array(e.data);
       if (b[0] === 2) { worldState(String.fromCharCode.apply(null, b.subarray(1))); return; }
+      if (b[0] === 3) { pong(String.fromCharCode.apply(null, b.subarray(1))); return; }
       applyFrame(b);
       sock.send('a');
     };
@@ -564,6 +703,40 @@
     };
   }
   setInterval(() => { if (ws && ws.readyState === 1) ws.send('k'); }, 5000);
+
+  // ---- how well it runs: shown under the buttons, so that "it lags" can be told apart into
+  // "the line is slow" (delay), "few pictures arrive" and "this device draws the world slowly".
+  const statsLine = document.getElementById('stats');
+  let delay = -1, pictures = 0, pingId = 0, pingAt = 0;
+  function pong(id) {
+    if (Number(id) !== pingId) return;
+    const d = performance.now() - pingAt;
+    delay = delay < 0 ? d : Math.min(d, delay * 0.7 + d * 0.3);
+  }
+  setInterval(async () => {
+    pingId++;
+    pingAt = performance.now();
+    if (ws && ws.readyState === 1) {
+      ws.send('ping ' + pingId);
+    } else if (polling) {
+      const id = pingId;
+      try { await fetch(base + 'ev', { method: 'POST', body: 'ping' }); pong(id); } catch (e) { /* the status line reports lost contact */ }
+    }
+  }, 2000);
+  setInterval(() => {
+    const n = pictures;
+    pictures = 0;
+    if (!statsLine) return;
+    const parts = [];
+    if (delay >= 0) parts.push('Delay to the preview: ' + Math.round(delay) + ' ms');
+    parts.push('phone: ' + n + ' pictures/s');
+    const w = world.stats;
+    if (world.mode === 'off') parts.push('world: off');
+    else if (w) parts.push('world: ' + w.fps + ' pictures/s, ' + (w.cost || 0).toFixed(1) + ' ms each, ' + ['', 'fine', 'medium', 'coarse', 'very coarse'][w.detail] + ', drawn ' + world.where);
+    let text = parts.join(' \u00b7 ');
+    if (delay > 150) text += '. The delay is the distance between you and the computer that runs this preview; in the game the phone runs on your own computer and answers at once.';
+    statsLine.textContent = text;
+  }, 1000);
 
   async function startPolling() {
     if (polling) return;
@@ -670,6 +843,18 @@
   });
 
   document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', () => { send(b.dataset.cmd); canvas.focus(); }));
+
+  // ---- how the world is drawn
+  const worldBtn = document.getElementById('wq');
+  if (worldBtn) {
+    const show = () => { worldBtn.textContent = 'World: ' + world.mode; };
+    show();
+    worldBtn.addEventListener('click', () => {
+      worldMode({ auto: 'low', low: 'off', off: 'auto' }[world.mode]);
+      show();
+      canvas.focus();
+    });
+  }
 
   // ---- sound
   const sndBtn = document.getElementById('snd');

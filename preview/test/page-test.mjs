@@ -52,8 +52,9 @@ class CountingSocket extends WebSocket {
     this.addEventListener('message', e => {
       if (typeof e.data === 'string') return;
       // A message that starts with 2 says where the pretend player is; the others are pictures.
-      if (new Uint8Array(e.data)[0] === 2) worldMessages.push(String.fromCharCode(...new Uint8Array(e.data).subarray(1)));
-      else bytesPerFrame.push(e.data.byteLength);
+      const kind = new Uint8Array(e.data)[0];
+      if (kind === 2) worldMessages.push(String.fromCharCode(...new Uint8Array(e.data).subarray(1)));
+      else if (kind !== 3) bytesPerFrame.push(e.data.byteLength);
     });
   }
 }
@@ -191,6 +192,61 @@ await sleep(400);
 check('decoded picture equals the drawn one (paused game)', await matches());
 key('Escape', 'Escape');
 await sleep(300);
+
+// ---- lines of different quality. Settings shows three moving wallpapers: a steady 60 pictures a second.
+if (mode === 'ws') {
+  key('ArrowLeft', 'ArrowLeft');
+  keyUp('ArrowLeft', 'ArrowLeft');
+  await sleep(700);
+  await tap(77, 160);
+  await sleep(300);
+  const steady = await rate(1500);
+  check('Settings with moving wallpapers gives a steady stream', steady.fps >= 50, steady.fps + ' frames/s');
+
+  // answer(frame, ack) decides when a picture counts as shown.
+  async function reader(answer, ms) {
+    const sock = new WebSocket(origin.replace(/^http/, 'ws') + '/ws');
+    sock.binaryType = 'arraybuffer';
+    const seen = { got: 0, waiting: 0, most: 0, late: false };
+    sock.addEventListener('message', e => {
+      if (typeof e.data === 'string' || new Uint8Array(e.data)[0] > 1) return;
+      seen.waiting++;
+      if (seen.late) { seen.got++; seen.most = Math.max(seen.most, seen.waiting); }
+      answer(() => { seen.waiting--; if (sock.readyState === 1) sock.send('a'); });
+    });
+    await sleep(ms - 3000);
+    seen.late = true;                      // judge the last three seconds, when it has settled
+    await sleep(3000);
+    sock.close();
+    return { fps: Math.round(seen.got / 3), most: seen.most };
+  }
+
+  // A browser that can show only ten pictures a second: one after the other, 100 ms each.
+  let busyUntil = 0;
+  const slow = await reader(ack => {
+    busyUntil = Math.max(busyUntil, performance.now()) + 100;
+    setTimeout(ack, busyUntil - performance.now());
+  }, 7000);
+  check('a slow browser gets fewer pictures instead of a queue of old ones', slow.fps >= 6 && slow.fps <= 16 && slow.most <= 6,
+    slow.fps + ' frames/s, at most ' + slow.most + ' waiting');
+
+  // A browser far away: every answer takes 300 ms, but the line carries everything.
+  const far = await reader(ack => setTimeout(ack, 300), 6000);
+  check('a far-away browser still gets every picture', far.fps >= 45, far.fps + ' frames/s, ' + far.most + ' on the way');
+
+  // The line's delay can be measured.
+  const sock = new WebSocket(origin.replace(/^http/, 'ws') + '/ws');
+  sock.binaryType = 'arraybuffer';
+  const answer = await new Promise(resolve => {
+    sock.addEventListener('open', () => sock.send('ping 42'));
+    sock.addEventListener('message', e => { const b = new Uint8Array(e.data); if (b[0] === 3) resolve(String.fromCharCode(...b.subarray(1))); });
+    setTimeout(() => resolve('nothing'), 2000);
+  });
+  sock.close();
+  check('a ping is answered', answer === '42', answer);
+  key('Escape', 'Escape');
+  await sleep(300);
+}
 
 console.log(failed ? failed + ' failed' : 'all passed');
 process.exit(failed ? 1 : 0);

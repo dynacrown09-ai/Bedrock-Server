@@ -40,6 +40,9 @@ import com.dynacrown.pocketphone.phone.Key;
  */
 public final class PreviewServer {
 	private static final int FPS = 60;
+	private static final long FRAME_NS = 1_000_000_000L / FPS;
+	/** However bad the line, a browser gets a picture this often. */
+	private static final long SLOWEST_NS = 250_000_000L;
 	/** Frames sent but not yet confirmed by a browser; more than this and we wait, so a slow line cannot pile up a backlog. */
 	private static final int WINDOW = 40;
 	private static final Object LOCK = new Object();
@@ -82,6 +85,57 @@ public final class PreviewServer {
 		int inFlight;
 		long lastSeen = System.nanoTime();
 		boolean gone;
+
+		// Pacing. A browser or a line that cannot take 60 pictures a second must get fewer, newer
+		// ones, not a growing queue of old ones. The time between sending a picture and hearing that
+		// it was shown tells: when it climbs above what this line usually needs, pictures are piling
+		// up somewhere. Then we send no faster than the answers come back, and a little slower still
+		// until the pile is gone; when all is well again we speed up, halving the gap in about a second.
+		final java.util.ArrayDeque<Long> sentAt = new java.util.ArrayDeque<>();
+		long interval = FRAME_NS;
+		long lastSent;
+		long quickest = Long.MAX_VALUE;
+		long quickestBefore = Long.MAX_VALUE;
+		long quickestSince = System.nanoTime();
+		long lastShown;
+		/** How far apart the answers come while pictures are waiting: what this browser can take. */
+		long answerGap;
+		/** No second slow-down before the first one can have had an effect. */
+		long slowedUntil;
+
+		void sent(long now) {
+			sentAt.add(now);
+			lastSent = now;
+			inFlight++;
+		}
+
+		void shown(long now) {
+			if (inFlight > 0) inFlight--;
+			Long at = sentAt.poll();
+			if (at == null) return;
+			long took = now - at;
+			long gap = lastShown == 0 ? 0 : now - lastShown;
+			lastShown = now;
+			if (gap > 0 && gap < 1_000_000_000L && inFlight > 0) answerGap = answerGap == 0 ? gap : (answerGap * 3 + gap) / 4;
+			// "Usual" is the quickest answer of the last five to ten seconds.
+			if (now - quickestSince > 5_000_000_000L) {
+				quickestBefore = quickest;
+				quickest = Long.MAX_VALUE;
+				quickestSince = now;
+			}
+			quickest = Math.min(quickest, took);
+			long usual = Math.min(quickest, quickestBefore);
+			long slack = Math.max(60_000_000L, usual / 2);
+			if (took > usual + slack) {
+				if (now >= slowedUntil) {
+					interval = Math.min(SLOWEST_NS, Math.max(interval * 9 / 8, answerGap * 9 / 8));
+					slowedUntil = now + took;
+				}
+			} else {
+				long step = interval * Math.min(gap, 250_000_000L) / 1_500_000_000L;
+				interval = Math.max(FRAME_NS, interval - step);
+			}
+		}
 
 		Client(String id, boolean socket) {
 			this.id = id;
@@ -457,15 +511,26 @@ public final class PreviewServer {
 					byte[] frame = null;
 					byte[] place = null;
 					synchronized (LOCK) {
-						while (!c.gone && !(c.news() && c.inFlight < WINDOW) && c.hasWorld == worldVersion) LOCK.wait(1000);
+						while (!c.gone) {
+							if (c.hasWorld != worldVersion) break;
+							if (c.news() && c.inFlight < WINDOW) {
+								// Not before this browser's turn comes; a millisecond early is close enough.
+								long wait = (c.lastSent + c.interval - System.nanoTime()) / 1_000_000L;
+								if (wait <= 1) break;
+								LOCK.wait(Math.min(wait, 1000));
+							} else {
+								LOCK.wait(1000);
+							}
+						}
 						if (c.gone) return;
 						if (c.hasWorld != worldVersion) {
 							place = worldBytes;
 							c.hasWorld = worldVersion;
 						}
-						if (c.news() && c.inFlight < WINDOW) {
+						long now = System.nanoTime();
+						if (c.news() && c.inFlight < WINDOW && (c.lastSent + c.interval - now) / 1_000_000L <= 1) {
 							frame = c.take();
-							c.inFlight++;
+							c.sent(now);
 						}
 					}
 					if (place != null) write(out, 2, place);
@@ -509,9 +574,16 @@ public final class PreviewServer {
 					String text = new String(data, StandardCharsets.UTF_8);
 					if (text.equals("a")) {
 						synchronized (LOCK) {
-							if (c.inFlight > 0) c.inFlight--;
+							c.shown(System.nanoTime());
 							LOCK.notifyAll();
 						}
+					} else if (text.startsWith("ping ")) {
+						// Answered at once, so the page can show how long the line takes.
+						byte[] id = text.substring(5).getBytes(StandardCharsets.ISO_8859_1);
+						byte[] pong = new byte[Math.min(id.length, 16) + 1];
+						pong[0] = 3;
+						System.arraycopy(id, 0, pong, 1, pong.length - 1);
+						write(out, 2, pong);
 					} else if (!text.equals("k")) {
 						events(text);
 					}

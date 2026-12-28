@@ -58,6 +58,7 @@ With the preview running, this runs the page's own script outside a browser and 
 shows what was drawn, that keys reach the games and how many frames arrive (needs Node 22):
 
     node preview/test/page-test.mjs http://localhost:8080 ws      # or "poll" for the fallback
+    node preview/test/world-test.mjs                              # the world behind the phone; needs no server
 
 The phone is shown held up in a pretend world that the pretend player walks through: blocky hills,
 water, trees, clouds, day and night, rain, the Nether and the End. The page draws that world itself,
@@ -65,6 +66,17 @@ in the browser, from a few numbers it is sent five times a second (place, direct
 so the moving world puts no pictures on the line. The phone's camera films the same world:
 `World.java` and the script in `page.html` are two copies of the same code, and the page test checks
 that they produce the same picture.
+
+The world never gets in the phone's way. It is drawn on its own thread (a worker), at most 30 times a
+second, and it measures itself: a picture that takes longer than 6 ms makes the next ones coarser,
+spare time makes them finer again. Where a browser has no such worker the page draws it itself under
+the same budget. The **World** button under “Sound and speed” switches between auto, low and off, and the
+line below it shows what is going on: the delay to the preview, the phone pictures per second, and
+what the world costs. A long delay there means the network, not the phone.
+
+A browser or a line that cannot take 60 pictures a second gets fewer, newer ones: the preview
+watches how long each picture takes to be shown and slows down for that browser as soon as they
+start to pile up.
 
 The preview draws the phone 60 times a second on the computer that runs it and sends only the pixels
 that changed, over a WebSocket (plain requests if that is not available). Opened from another
