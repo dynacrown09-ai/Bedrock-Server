@@ -35,3 +35,6 @@ backend/data/
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# the server's private Python folder, made by backend/start.py
+backend/.venv/

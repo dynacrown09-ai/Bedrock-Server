@@ -115,10 +115,13 @@ You need Python 3.10 or newer and an OpenAI API key (https://platform.openai.com
 are billed to that account).
 
     cd backend
-    python3 -m venv .venv
-    .venv/bin/pip install -r requirements.txt      # Windows: .venv\Scripts\pip
-    cp .env.example .env                            # then put your key after OPENAI_API_KEY=
-    PYTHON=.venv/bin/python ./run.sh                # Windows: .venv\Scripts\python -m uvicorn app.server:app
+    python start.py        # the first run makes the settings file ".env" and stops
+                           # put your key after OPENAI_API_KEY= in backend/.env, then:
+    python start.py        # sets itself up (about a minute, once) and starts the server
+
+(`python3` instead of `python` on macOS and Linux.) To check it, leave it running and in a second
+window run `python ask.py How do I find diamonds?`: it asks the server the way the phone does and
+prints the answer, or what is wrong.
 
 On its first start the server prints an **access code** (also saved in `backend/data/access-code.txt`).
 In the app, enter the server's address (`http://localhost:8000` when it runs on your own computer)

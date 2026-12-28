@@ -567,3 +567,19 @@ def test_the_way_of_asking_follows_the_address(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_STYLE", "telepathy")
     with pytest.raises(SystemExit):
         config.load()
+
+
+def test_a_later_line_in_the_env_file_replaces_an_earlier_one(tmp_path, monkeypatch):
+    for name in ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL", "OPENAI_API_STYLE", "AI_PROVIDER_NAME", "PHONE_ACCESS_TOKEN", "DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    # As the example file looks after someone uncommented the Groq block without removing the
+    # lines above it, saved by Notepad with its invisible mark in front.
+    (tmp_path / ".env").write_text(
+        "\ufeffOPENAI_API_KEY=\nOPENAI_MODEL=gpt-5.4-mini\n"
+        "OPENAI_API_KEY=gsk_abc\nOPENAI_BASE_URL=https://api.groq.com/openai/v1\nOPENAI_MODEL=openai/gpt-oss-120b\n"
+        "OPENAI_API_STYLE=\n", encoding="utf-8")
+    monkeypatch.setattr(config, "BACKEND_DIR", tmp_path)
+    s = config.load()
+    assert (s.openai_api_key, s.openai_model, s.provider, s.api_style) == ("gsk_abc", "openai/gpt-oss-120b", "Groq", "chat")
+    for name in ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL", "OPENAI_API_STYLE", "PHONE_ACCESS_TOKEN", "DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)                    # load() put them into the environment

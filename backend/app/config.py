@@ -10,10 +10,16 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 def load_env_file(path: Path) -> None:
-    """Reads KEY=VALUE lines into the environment. Variables that are already set win."""
+    """Reads KEY=VALUE lines into the environment.
+
+    Variables that are already set (and not empty) win over the file. Inside the file a later line
+    wins over an earlier one, so a block added further down replaces the defaults above it.
+    """
     if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    found: dict[str, str] = {}
+    # utf-8-sig: Notepad on Windows may put an invisible mark at the start of the file.
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -21,7 +27,10 @@ def load_env_file(path: Path) -> None:
         key, value = key.strip(), value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        os.environ.setdefault(key, value)
+        found[key] = value
+    for key, value in found.items():
+        if not os.environ.get(key):
+            os.environ[key] = value
 
 
 def _int(name: str, default: int, lowest: int, highest: int) -> int:
