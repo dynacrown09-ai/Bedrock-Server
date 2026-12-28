@@ -106,7 +106,8 @@ coordinates are not sent.
 
 The phone does not talk to OpenAI itself and never sees an OpenAI key. It talks to a small server,
 `backend/`, which holds the key, keeps the conversations, and passes each question to the OpenAI
-Responses API together with the conversation so far.
+Responses API together with the conversation so far. It can use a free service instead of
+OpenAI: see [Without paying](#without-paying).
 
 ### Running the server
 
@@ -134,11 +135,39 @@ Everything else is in `backend/.env`, explained line by line in `backend/.env.ex
 |---|---|---|
 | `OPENAI_API_KEY` | the key; only the server ever reads it | none |
 | `OPENAI_MODEL` | which model answers | `gpt-5.4-mini` |
+| `OPENAI_BASE_URL` | another service than OpenAI, see "Without paying" | OpenAI |
 | `PHONE_ACCESS_TOKEN` | the access code(s) players type in; empty = made up on first start | empty |
 | `HOST`, `PORT` | where the server listens | `127.0.0.1`, `8000` |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | messages per player | 6, 200 |
 | `OPENAI_TIMEOUT_SECONDS` | how long to wait for an answer | 60 |
 | `PERSONAS_FILE` | a file with extra personalities | none |
+
+### Without paying
+
+OpenAI's API is billed per answer. The server can instead ask a service that is free and speaks
+the same language; the app on the phone does not change. In `backend/.env`, put that service's
+key, address and model in place of the OpenAI ones (`.env.example` has each block ready to
+uncomment):
+
+| Service | Key from | `OPENAI_BASE_URL` | `OPENAI_MODEL`, for example |
+|---|---|---|---|
+| Groq (fast, no card) | https://console.groq.com | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` |
+| Google Gemini (no card) | https://aistudio.google.com | `https://generativelanguage.googleapis.com/v1beta/openai/` | a Flash model, such as `gemini-3.8-flash` |
+| Ollama (your own computer) | none: any word | `http://localhost:11434/v1` | what you fetched, such as `llama3.2` |
+
+Things to know:
+
+- These are real models giving real answers, but they are not ChatGPT, and the server tells the
+  model so. Groq's `gpt-oss` models are OpenAI's open models, which is the closest.
+- Free plans have limits, and they change. Groq's is counted for your whole account, so all players
+  on your server share it; its console shows the current numbers under Limits. When the limit is
+  reached the phone says so, with the time to wait. Set `RATE_LIMIT_PER_DAY` so that one player
+  cannot use up everybody's share.
+- On Gemini's free plan Google may use what is sent to improve its products.
+- Ollama has no limits and nothing leaves your computer, but the speed is your computer's. A small
+  model answers in a few seconds on a recent machine; allow more time with `OPENAI_TIMEOUT_SECONDS`.
+- Model names come and go. If the phone says the model is not known, look up the current name on
+  the service's site and change `OPENAI_MODEL`.
 
 For friends on other computers, set `HOST=0.0.0.0` and give them your address. Over the internet,
 put the server behind HTTPS (a reverse proxy such as Caddy does this): with plain `http://` the

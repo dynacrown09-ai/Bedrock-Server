@@ -56,10 +56,61 @@ class Settings:
     max_chats: int
     personas_file: Path | None
     max_messages_per_chat: int = field(default=400)
+    api_style: str = field(default="responses")
+    """How the model is asked: "responses" (OpenAI's Responses API) or "chat" (chat completions,
+    which every OpenAI-compatible service speaks: Groq, Gemini, Ollama, OpenRouter and others)."""
+    provider: str = field(default="OpenAI")
+    """Who answers, for messages to the player: "OpenAI", "Groq", "Ollama", ..."""
 
     @property
     def ready(self) -> bool:
         return bool(self.openai_api_key)
+
+    @property
+    def is_openai(self) -> bool:
+        return self.provider == "OpenAI"
+
+    @property
+    def key_problem(self) -> str:
+        """Why the server cannot answer when it has no key, in words for the phone."""
+        return f"The server has no {'OpenAI' if self.is_openai else 'API'} key yet."
+
+    @property
+    def key_advice(self) -> str:
+        """The same for the player who just asked something, with what the owner has to do."""
+        return f"The ChatGPT server has no {'OpenAI' if self.is_openai else 'API'} key yet. Its owner must set OPENAI_API_KEY."
+
+
+_KNOWN_PROVIDERS = (
+    ("api.openai.com", "OpenAI"),
+    ("api.groq.com", "Groq"),
+    ("generativelanguage.googleapis.com", "Gemini"),
+    ("openrouter.ai", "OpenRouter"),
+    ("api.cerebras.ai", "Cerebras"),
+    ("api.mistral.ai", "Mistral"),
+    (":11434", "Ollama"),
+)
+
+
+def provider_of(base_url: str | None) -> str:
+    """A name for whoever answers at this address, for messages to the player."""
+    if not base_url:
+        return "OpenAI"
+    lower = base_url.lower()
+    for part, name in _KNOWN_PROVIDERS:
+        if part in lower:
+            return name
+    return "the AI service"
+
+
+def _api_style(base_url: str | None) -> str:
+    raw = os.environ.get("OPENAI_API_STYLE", "").strip().lower()
+    if raw in ("responses", "chat"):
+        return raw
+    if raw:
+        raise SystemExit(f"OPENAI_API_STYLE must be \"responses\" or \"chat\", not {raw!r}")
+    # OpenAI itself: the Responses API. Anyone else: chat completions, which they all speak.
+    return "responses" if provider_of(base_url) == "OpenAI" else "chat"
 
 
 def _access_tokens(data_dir: Path) -> tuple[tuple[str, ...], bool]:
@@ -93,10 +144,13 @@ def load() -> Settings:
     tokens, generated = _access_tokens(data_dir)
     personas = os.environ.get("PERSONAS_FILE", "").strip()
     effort = os.environ.get("OPENAI_REASONING_EFFORT", "").strip().lower() or None
+    base_url = os.environ.get("OPENAI_BASE_URL", "").strip() or None
     return Settings(
+        api_style=_api_style(base_url),
+        provider=os.environ.get("AI_PROVIDER_NAME", "").strip()[:24] or provider_of(base_url),
         openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
         openai_model=os.environ.get("OPENAI_MODEL", "").strip() or "gpt-5.4-mini",
-        openai_base_url=os.environ.get("OPENAI_BASE_URL", "").strip() or None,
+        openai_base_url=base_url,
         openai_timeout=_int("OPENAI_TIMEOUT_SECONDS", 60, 5, 600),
         max_output_tokens=_int("OPENAI_MAX_OUTPUT_TOKENS", 2000, 64, 100_000),
         reasoning_effort=effort,

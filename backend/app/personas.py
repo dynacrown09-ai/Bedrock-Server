@@ -1,4 +1,4 @@
-"""Who the assistant is. The instructions here go to OpenAI with every request."""
+"""Who the assistant is. The instructions here go to the model with every request."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 DEFAULT = "default"
 
 _DEFAULT_INSTRUCTIONS = """\
-You are ChatGPT, running as an app on a player's in-game phone in Minecraft: Java Edition. \
+{identity} You run as an app on a player's in-game phone in Minecraft: Java Edition. \
 You are a friendly, sharp and capable assistant.
 
 What you help with:
@@ -43,9 +43,20 @@ class Persona:
     instructions: str
 
 
-def load(file: Path | None) -> dict[str, Persona]:
-    """The built-in personality, plus any from a JSON file: {"id": {"name": ..., "instructions": ...}}."""
-    out = {DEFAULT: Persona(DEFAULT, "ChatGPT", _DEFAULT_INSTRUCTIONS)}
+def load(file: Path | None, other_model: tuple[str, str] | None = None) -> dict[str, Persona]:
+    """The built-in personality, plus any from a JSON file: {"id": {"name": ..., "instructions": ...}}.
+
+    `other_model` is (model, provider) when the answers do not come from OpenAI. The assistant is
+    then not told that it is ChatGPT, because it is not.
+    """
+    if other_model is None:
+        identity, name = "You are ChatGPT.", "ChatGPT"
+    else:
+        model, provider = (_word(part, 60) for part in other_model)
+        identity = (f"You are an AI assistant. You run on the model \"{model}\", served by {provider}. "
+                    "If asked what you are, say that; do not claim to be ChatGPT.")
+        name = "Assistant"
+    out = {DEFAULT: Persona(DEFAULT, name, _DEFAULT_INSTRUCTIONS.replace("{identity}", identity, 1))}
     if file is None:
         return out
     try:

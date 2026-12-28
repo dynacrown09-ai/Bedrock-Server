@@ -1,9 +1,14 @@
-"""The one place that talks to OpenAI: sends a conversation to the Responses API, returns the answer."""
+"""The one place that talks to the model: sends a conversation, returns the answer.
+
+Two ways of asking, chosen by OPENAI_API_STYLE: OpenAI's Responses API, or chat completions for
+the services that offer an OpenAI-compatible address (Groq, Gemini, Ollama, OpenRouter, ...).
+"""
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import logging
+import re
 
 import openai
 
@@ -49,7 +54,9 @@ class Assistant:
                 api_key=settings.openai_api_key,
                 base_url=settings.openai_base_url,
                 timeout=settings.openai_timeout,
-                max_retries=1,
+                # Retrying is done in _call: the client's own retries would sit out a "come back in
+                # a minute" from a free plan in silence, and the player would only see a timeout.
+                max_retries=0,
             )
 
     async def close(self) -> None:
@@ -60,11 +67,19 @@ class Assistant:
         """Asks the model. Returns its answer, or raises ApiError saying what went wrong."""
         s = self.settings
         if self._client is None:
-            raise ApiError(503, "not_configured", "The ChatGPT server has no OpenAI key yet. Its owner must set OPENAI_API_KEY.")
+            raise ApiError(503, "not_configured", s.key_advice)
+        items = to_input(trim(history, s.history_max_messages, s.history_max_chars), question)
+        if s.api_style == "chat":
+            return await self._chat(instructions, items)
+        return await self._responses(instructions, items, player_id)
+
+    async def _responses(self, instructions: str, items: list[dict], player_id: str) -> str:
+        """OpenAI's Responses API."""
+        s = self.settings
         request: dict = {
             "model": s.openai_model,
             "instructions": instructions,
-            "input": to_input(trim(history, s.history_max_messages, s.history_max_chars), question),
+            "input": items,
             "max_output_tokens": s.max_output_tokens,
             # The conversation lives in our own database; OpenAI need not keep a copy.
             "store": False,
@@ -73,48 +88,130 @@ class Assistant:
         }
         if s.reasoning_effort:
             request["reasoning"] = {"effort": s.reasoning_effort}
-        try:
-            response = await asyncio.wait_for(self._client.responses.create(**request), timeout=s.openai_timeout)
-        except (asyncio.TimeoutError, openai.APITimeoutError):
-            raise ApiError(504, "openai_timeout", "ChatGPT took too long to answer. Try again.") from None
-        except openai.AuthenticationError:
-            log.error("OpenAI rejected the API key")
-            raise ApiError(502, "openai_auth", "OpenAI rejected the server's API key. Its owner must check OPENAI_API_KEY.") from None
-        except openai.PermissionDeniedError as e:
-            log.error("OpenAI denied the request: %s", e)
-            raise ApiError(502, "openai_denied", "OpenAI does not allow this key to use the model.") from None
-        except openai.NotFoundError as e:
-            log.error("OpenAI: not found: %s", e)
-            raise ApiError(502, "openai_model", f"OpenAI does not know the model \"{s.openai_model}\". The owner must check OPENAI_MODEL.") from None
-        except openai.RateLimitError as e:
-            if getattr(e, "code", None) == "insufficient_quota":
-                log.error("The OpenAI account has no credit left")
-                raise ApiError(502, "openai_quota", "The server's OpenAI account has no credit left.") from None
-            raise ApiError(503, "openai_busy", "OpenAI is busy right now. Try again in a moment.", retry_after=20) from None
-        except openai.BadRequestError as e:
-            log.warning("OpenAI refused the request: %s", e)
-            raise ApiError(502, "openai_refused", "OpenAI could not take this message. Try wording it differently or start a new chat.") from None
-        except openai.APIConnectionError as e:
-            log.error("Cannot reach OpenAI: %s", e)
-            raise ApiError(502, "openai_unreachable", "The server cannot reach OpenAI. Try again later.") from None
-        except openai.APIStatusError as e:
-            log.error("OpenAI answered %s: %s", e.status_code, e)
-            raise ApiError(502, "openai_error", f"OpenAI had a problem (error {e.status_code}). Try again.") from None
-        except openai.OpenAIError as e:
-            log.error("OpenAI client error: %s", e)
-            raise ApiError(502, "openai_error", "Something went wrong while asking OpenAI. Try again.") from None
-
+        response = await self._call(lambda: self._client.responses.create(**request))
         text = (response.output_text or "").strip()
         if not text:
             text = _refusal(response)
         if not text:
             reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
-            if reason == "max_output_tokens":
-                raise ApiError(502, "openai_cut_off", "The answer did not fit. The owner can raise OPENAI_MAX_OUTPUT_TOKENS.")
-            if reason == "content_filter":
-                raise ApiError(502, "openai_filtered", "OpenAI's filter stopped this answer. Try asking differently.")
-            raise ApiError(502, "openai_empty", "ChatGPT sent back an empty answer. Try again.")
+            raise self._no_text("length" if reason == "max_output_tokens" else reason)
         return text
+
+    async def _chat(self, instructions: str, items: list[dict]) -> str:
+        """Chat completions: the older interface, and the one every OpenAI-compatible service has."""
+        s = self.settings
+        request: dict = {
+            "model": s.openai_model,
+            "messages": [{"role": "system", "content": instructions}, *items],
+            # OpenAI's newer models only take the new name; many other services only the old one.
+            ("max_completion_tokens" if s.is_openai else "max_tokens"): s.max_output_tokens,
+        }
+        if s.reasoning_effort:
+            request["reasoning_effort"] = s.reasoning_effort
+        response = await self._call(lambda: self._client.chat.completions.create(**request))
+        choices = getattr(response, "choices", None) or []
+        if not choices:
+            raise self._no_text(None)
+        message = choices[0].message
+        text = _without_thinking(getattr(message, "content", None) or "")
+        if not text:
+            text = (getattr(message, "refusal", None) or "").strip()
+        if not text:
+            raise self._no_text(getattr(choices[0], "finish_reason", None))
+        return text
+
+    def _no_text(self, reason: str | None) -> ApiError:
+        who = self.settings.provider
+        if reason == "length":
+            return ApiError(502, "openai_cut_off", "The answer did not fit. The owner can raise OPENAI_MAX_OUTPUT_TOKENS.")
+        if reason == "content_filter":
+            return ApiError(502, "openai_filtered", f"{_cap(who)}'s filter stopped this answer. Try asking differently.")
+        return ApiError(502, "openai_empty", "The answer came back empty. Try again.")
+
+    async def _call(self, send):
+        """Waits for the model's answer; turns everything that can go wrong into an ApiError.
+
+        `send` starts the request. A hiccup on the other side (an error 500, a dropped connection)
+        is tried once more; a refusal is not, and neither is "you are asking too fast".
+        """
+        s = self.settings
+        who = s.provider
+
+        async def attempts():
+            try:
+                return await send()
+            except openai.APITimeoutError:
+                raise
+            except (openai.InternalServerError, openai.APIConnectionError) as e:
+                log.warning("%s: %s; trying once more", who, e)
+                await asyncio.sleep(0.4)
+                return await send()
+
+        try:
+            return await asyncio.wait_for(attempts(), timeout=s.openai_timeout)
+        except (asyncio.TimeoutError, openai.APITimeoutError):
+            raise ApiError(504, "openai_timeout", "The answer took too long. Try again.") from None
+        except openai.AuthenticationError:
+            log.error("%s rejected the API key", who)
+            raise ApiError(502, "openai_auth", f"{_cap(who)} rejected the server's API key. Its owner must check OPENAI_API_KEY.") from None
+        except openai.PermissionDeniedError as e:
+            log.error("%s denied the request: %s", who, e)
+            raise ApiError(502, "openai_denied", f"{_cap(who)} does not allow this key to use the model.") from None
+        except openai.NotFoundError as e:
+            log.error("%s: not found: %s", who, e)
+            raise ApiError(502, "openai_model", f"{_cap(who)} does not know the model \"{s.openai_model[:40]}\". The owner must check OPENAI_MODEL.") from None
+        except openai.RateLimitError as e:
+            if getattr(e, "code", None) == "insufficient_quota":
+                log.error("The %s account has no credit left", who)
+                raise ApiError(502, "openai_quota", f"The server's {who} account has no credit left.") from None
+            # Free plans allow only so many questions a minute and a day; say when to come back.
+            wait = _retry_after(e)
+            log.warning("%s: rate limit reached (retry after %s s)", who, wait)
+            if wait is None:
+                raise ApiError(503, "openai_busy", f"{_cap(who)} is busy right now. Try again in a moment.", retry_after=20) from None
+            raise ApiError(503, "openai_busy", f"{_cap(who)} is at its limit. Try again in {_span(wait)}.", retry_after=wait) from None
+        except openai.BadRequestError as e:
+            log.warning("%s refused the request: %s", who, e)
+            raise ApiError(502, "openai_refused", f"{_cap(who)} could not take this message. Try other words or a new chat.") from None
+        except openai.APIConnectionError as e:
+            log.error("Cannot reach %s: %s", who, e)
+            raise ApiError(502, "openai_unreachable", f"The server cannot reach {who}. Try again later.") from None
+        except openai.APIStatusError as e:
+            log.error("%s answered %s: %s", who, e.status_code, e)
+            raise ApiError(502, "openai_error", f"{_cap(who)} had a problem (error {e.status_code}). Try again.") from None
+        except openai.OpenAIError as e:
+            log.error("Client error while asking %s: %s", who, e)
+            raise ApiError(502, "openai_error", f"Something went wrong while asking {who}. Try again.") from None
+
+
+def _cap(name: str) -> str:
+    """A provider's name at the start of a sentence."""
+    return name[:1].upper() + name[1:]
+
+
+def _retry_after(error: openai.APIStatusError) -> int | None:
+    """Seconds the service asks us to wait, when it says so."""
+    try:
+        value = float(error.response.headers.get("retry-after", ""))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return max(1, min(86_400, int(value + 0.999))) if value == value else None
+
+
+def _span(seconds: int) -> str:
+    if seconds < 90:
+        return f"{seconds} s"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min"
+    return f"{round(seconds / 3600)} h"
+
+
+_THINKING = re.compile(r"^\s*<think(?:ing)?>.*?</think(?:ing)?>\s*", re.DOTALL | re.IGNORECASE)
+
+
+def _without_thinking(text: str) -> str:
+    """Some open models write their reasoning in front of the answer, in <think> tags. Players get the answer."""
+    return _THINKING.sub("", text).strip()
 
 
 def _refusal(response) -> str:

@@ -62,7 +62,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     store = Store(settings.data_dir / "chats.db")
     limits = Limits(settings.per_minute, settings.per_day, settings.global_per_minute)
     assistant = Assistant(settings)
-    people = personas.load(settings.personas_file)
+    people = personas.load(settings.personas_file, None if settings.is_openai else (settings.openai_model, settings.provider))
     answering: set[str] = set()
 
     @asynccontextmanager
@@ -72,7 +72,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         if not settings.ready:
             log.warning("OPENAI_API_KEY is not set: the server runs, but cannot answer yet.")
         else:
-            log.info("Answering with the model %s", settings.openai_model)
+            log.info("Answering with the model %s from %s (%s)", settings.openai_model, settings.provider,
+                     "Responses API" if settings.api_style == "responses" else "chat completions")
         yield
         await assistant.close()
         store.close()
@@ -152,8 +153,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         return {
             "ok": True,
             "ready": settings.ready,
-            "problem": None if settings.ready else "The server has no OpenAI key yet.",
+            "problem": None if settings.ready else settings.key_problem,
             "model": settings.openai_model,
+            "provider": settings.provider,
             "timeout": settings.openai_timeout,
             "limits": {"per_minute": settings.per_minute, "per_day": settings.per_day, "max_chars": settings.max_message_chars},
             "personas": [{"id": p.id, "name": p.name} for p in people.values()],
@@ -195,7 +197,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         persona = people.get(persona_id) or people[personas.DEFAULT]
 
         if not settings.ready:
-            raise ApiError(503, "not_configured", "The ChatGPT server has no OpenAI key yet. Its owner must set OPENAI_API_KEY.")
+            raise ApiError(503, "not_configured", settings.key_advice)
         if who.id in answering:
             raise ApiError(409, "busy", "ChatGPT is still answering your last message.")
         wait, which = limits.message_wait(who.id)

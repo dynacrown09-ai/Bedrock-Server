@@ -465,3 +465,105 @@ def test_the_store_keeps_question_and_answer_together(tmp_path):
     assert store.chat("alex", chat.id).count == 2 and store.chat("steve", chat.id) is None
     assert store.clear("steve", chat.id) is False and store.delete("steve", chat.id) is False
     store.close()
+
+
+# ---------------------------------------------------------------------- other services than OpenAI
+
+def other(make, **changes):
+    """A server set up for an OpenAI-compatible service: chat completions, and not called OpenAI."""
+    return make(api_style="chat", provider="Groq", openai_model="some/open-model", **changes)
+
+
+def test_chat_completions_carry_the_conversation(make):
+    c = other(make)
+    first = send(c, "How do I make a piston?", context={"dimension": "Nether"})
+    assert first.status_code == 200, first.text
+    assert first.json()["reply"]["text"] == "stand-in answer to [How do I make a piston?] after 0 earlier messages"
+    sent = fake_openai.seen[-1]
+    assert "input" not in sent and "instructions" not in sent and "store" not in sent
+    assert sent["model"] == "some/open-model" and sent["max_tokens"] == 500
+    assert [m["role"] for m in sent["messages"]] == ["system", "user"]
+    assert "Dimension: Nether." in sent["messages"][0]["content"] and "Alex" in sent["messages"][0]["content"]
+    second = send(c, "and a sticky one?", chat_id=first.json()["chat"]["id"])
+    assert "after 2 earlier messages" in second.json()["reply"]["text"]
+    assert [m["role"] for m in fake_openai.seen[-1]["messages"]] == ["system", "user", "assistant", "user"]
+
+
+def test_another_model_is_not_told_it_is_chatgpt(make):
+    c = other(make)
+    send(c, "who are you?")
+    told = fake_openai.seen[-1]["messages"][0]["content"]
+    assert "You are ChatGPT" not in told and "do not claim to be ChatGPT" in told
+    assert "some/open-model" in told and "Groq" in told
+    assert "redstone" in told                                   # the rest of the personality is the same
+    status = c.get("/v1/status", headers=ALEX).json()
+    assert status["provider"] == "Groq" and status["personas"][0]["name"] == "Assistant"
+
+
+@pytest.mark.parametrize("word, status, code", [
+    ("!401", 502, "openai_auth"),
+    ("!403", 502, "openai_denied"),
+    ("!404", 502, "openai_model"),
+    ("!429", 503, "openai_busy"),
+    ("!quota", 502, "openai_quota"),
+    ("!500", 502, "openai_error"),
+    ("!400", 502, "openai_refused"),
+    ("!empty", 502, "openai_empty"),
+    ("!cutoff", 502, "openai_cut_off"),
+])
+def test_chat_completions_failures_are_explained(make, word, status, code):
+    c = other(make)
+    r = send(c, f"please {word}")
+    assert (r.status_code, error(r)) == (status, code), r.text
+    message = r.json()["error"]["message"]
+    assert message and len(message) <= 120 and "OpenAI" not in message and "sk-test" not in message
+    assert c.get("/v1/chats", headers=ALEX).json()["chats"] == []
+
+
+def test_chat_completions_refusal_thinking_and_timeout(make):
+    c = other(make, openai_timeout=1)
+    assert send(c, "!refuse").json()["reply"]["text"] == "I can't help with that."
+    assert send(c, "!think").json()["reply"]["text"] == "the answer itself"
+    r = send(c, "!slow")
+    assert (r.status_code, error(r)) == (504, "openai_timeout")
+
+
+@pytest.mark.parametrize("style", ["responses", "chat"])
+def test_a_free_plan_limit_says_when_to_come_back(make, style):
+    c = make(api_style=style, provider="Groq")
+    r = send(c, "!429wait")
+    assert (r.status_code, error(r)) == (503, "openai_busy")
+    assert r.json()["error"]["message"] == "Groq is at its limit. Try again in 42 s."
+    assert r.json()["error"]["retry_after"] == 42 and r.headers["retry-after"] == "42"
+
+
+def test_without_a_key_another_service_is_not_called_openai(make):
+    c = other(make, openai_api_key="")
+    assert c.get("/v1/status", headers=ALEX).json()["problem"] == "The server has no API key yet."
+    assert "OpenAI" not in send(c, "hello").json()["error"]["message"]
+
+
+def test_the_way_of_asking_follows_the_address(tmp_path, monkeypatch):
+    for name in ("OPENAI_BASE_URL", "OPENAI_API_STYLE", "AI_PROVIDER_NAME", "PHONE_ACCESS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "BACKEND_DIR", tmp_path)
+    s = config.load()
+    assert (s.api_style, s.provider) == ("responses", "OpenAI")                 # OpenAI itself
+    for url, name in (
+        ("https://api.groq.com/openai/v1", "Groq"),
+        ("https://generativelanguage.googleapis.com/v1beta/openai/", "Gemini"),
+        ("http://localhost:11434/v1", "Ollama"),
+        ("https://openrouter.ai/api/v1", "OpenRouter"),
+        ("https://llm.example.org/v1", "the AI service"),
+    ):
+        monkeypatch.setenv("OPENAI_BASE_URL", url)
+        s = config.load()
+        assert (s.api_style, s.provider, s.is_openai) == ("chat", name, False), url
+    monkeypatch.setenv("OPENAI_API_STYLE", "responses")                         # asked for by name
+    monkeypatch.setenv("AI_PROVIDER_NAME", "OpenAI")                            # a gateway in front of OpenAI
+    s = config.load()
+    assert (s.api_style, s.provider, s.is_openai) == ("responses", "OpenAI", True)
+    monkeypatch.setenv("OPENAI_API_STYLE", "telepathy")
+    with pytest.raises(SystemExit):
+        config.load()
