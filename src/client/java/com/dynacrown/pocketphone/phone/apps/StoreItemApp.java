@@ -41,8 +41,7 @@ public final class StoreItemApp extends App {
 		double p = phone.installer.progress(item.id(), now);
 
 		// Large icon, with the name and the facts beside it.
-		Draw.roundGradient(g, 8, y, 48, 48, 9, item.top(), item.bottom());
-		BigIcon.draw(g, item.icon(), 32, y + 24, 3, Theme.WHITE);
+		AppIcon.drawBig(g, item.icon(), 8, y, item.top(), item.bottom());
 		int ty = y + 3;
 		for (String l : Draw.wrap(g, item.name(), Phone.W - 62 - 6)) {
 			g.text(l, 62, ty, Theme.TEXT);
@@ -73,7 +72,7 @@ public final class StoreItemApp extends App {
 			Draw.textC(g, kb + " of " + item.sizeKb() + " KB", Phone.W / 2, y + 5, Theme.WHITE);
 			y += 21;
 			long left = Math.max(1, Math.round(total * (1 - p) / 1000.0));
-			Draw.textC(g, "Downloading, about " + left + " s left", Phone.W / 2, y, Theme.DIM);
+			Draw.textC(g, "About " + left + " s left", Phone.W / 2, y, Theme.DIM);
 			y += 12;
 		} else {
 			button(g, mx, my, 6, y, Phone.W - 12, 18, installed ? "Open" : "Get", accent(), Theme.WHITE, () -> {
@@ -85,7 +84,7 @@ public final class StoreItemApp extends App {
 
 		y += 4;
 		y = section(g, "ABOUT", item.about(), y);
-		if (item.controls() != null) y = section(g, "HOW TO PLAY", item.controls(), y);
+		if (item.controls() != null) y = section(g, item.category().equals(Catalog.GAMES) ? "HOW TO PLAY" : "GOOD TO KNOW", item.controls(), y);
 
 		if (installed) {
 			button(g, mx, my, 6, y, Phone.W - 12, 16, confirmRemove ? "Tap again to remove" : "Remove from phone", confirmRemove ? Theme.RED : Theme.CARD_HI, Theme.TEXT, () -> {
@@ -97,7 +96,8 @@ public final class StoreItemApp extends App {
 				confirmRemove = !confirmRemove;
 			});
 			y += 20;
-			for (String l : Draw.wrap(g, "Your best scores are kept.", Phone.W - 20)) {
+			String kept = item.id().equals(Catalog.CHATGPT) ? "Your chats stay on the server." : item.category().equals(Catalog.GAMES) ? "Your best scores are kept." : "";
+			for (String l : kept.isEmpty() ? java.util.List.<String>of() : Draw.wrap(g, kept, Phone.W - 20)) {
 				Draw.textC(g, l, Phone.W / 2, y, Theme.DIM);
 				y += 10;
 			}

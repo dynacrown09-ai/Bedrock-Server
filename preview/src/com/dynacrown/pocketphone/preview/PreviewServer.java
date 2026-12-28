@@ -57,6 +57,8 @@ public final class PreviewServer {
 	/** Where the pretend player is and what the world is like, as the page needs it. Guarded by LOCK. */
 	private static String world = "";
 	private static byte[] worldBytes = new byte[0];
+	/** Message to a page: the phone copied something, fetch /clip. */
+	private static final byte[] COPIED = {4};
 	private static long worldVersion;
 	private static long ticks;
 
@@ -81,6 +83,8 @@ public final class PreviewServer {
 		int[] has;
 		long hasVersion = -1;
 		long hasWorld = -1;
+		/** How many of the phone's copies this browser has been told about. */
+		long hasClip = sim.host.copies;
 		final StringBuilder sounds = new StringBuilder();
 		int inFlight;
 		long lastSeen = System.nanoTime();
@@ -357,6 +361,14 @@ public final class PreviewServer {
 				send(out, 204, null, NONE, close);
 			}
 			case "/poll" -> poll(rq, out, close);
+			case "/clip" -> {
+				// What the phone copied last; the page puts it on the real clipboard.
+				byte[] text;
+				synchronized (LOCK) {
+					text = sim.host.copied.getBytes(StandardCharsets.UTF_8);
+				}
+				send(out, 200, "text/plain; charset=utf-8", text, close);
+			}
 			case "/frame.png" -> {
 				int[] px;
 				String info;
@@ -450,6 +462,7 @@ public final class PreviewServer {
 		boolean fresh = "0".equals(rq.param("v"));
 		byte[] frame = null;
 		String place;
+		String clip;
 		synchronized (LOCK) {
 			Client c = null;
 			for (Client x : CLIENTS) {
@@ -478,9 +491,10 @@ public final class PreviewServer {
 			if (c.news()) frame = c.take();
 			world();
 			place = world;
+			clip = String.valueOf(sim.host.copies);
 		}
-		if (frame == null) send(out, 204, null, NONE, close, "X-World", place);
-		else send(out, 200, "application/octet-stream", frame, close, "X-World", place);
+		if (frame == null) send(out, 204, null, NONE, close, "X-World", place, "X-Clip", clip);
+		else send(out, 200, "application/octet-stream", frame, close, "X-World", place, "X-Clip", clip);
 	}
 
 	// ---------------------------------------------------------------- WebSocket
@@ -510,9 +524,10 @@ public final class PreviewServer {
 				while (true) {
 					byte[] frame = null;
 					byte[] place = null;
+					boolean copied = false;
 					synchronized (LOCK) {
 						while (!c.gone) {
-							if (c.hasWorld != worldVersion) break;
+							if (c.hasWorld != worldVersion || c.hasClip != sim.host.copies) break;
 							if (c.news() && c.inFlight < WINDOW) {
 								// Not before this browser's turn comes; a millisecond early is close enough.
 								long wait = (c.lastSent + c.interval - System.nanoTime()) / 1_000_000L;
@@ -527,6 +542,10 @@ public final class PreviewServer {
 							place = worldBytes;
 							c.hasWorld = worldVersion;
 						}
+						if (c.hasClip != sim.host.copies) {
+							copied = true;
+							c.hasClip = sim.host.copies;
+						}
 						long now = System.nanoTime();
 						if (c.news() && c.inFlight < WINDOW && (c.lastSent + c.interval - now) / 1_000_000L <= 1) {
 							frame = c.take();
@@ -534,6 +553,7 @@ public final class PreviewServer {
 						}
 					}
 					if (place != null) write(out, 2, place);
+					if (copied) write(out, 2, COPIED);
 					if (frame != null) write(out, 2, frame);
 				}
 			} catch (IOException | InterruptedException | RuntimeException e) {
@@ -618,6 +638,15 @@ public final class PreviewServer {
 		}
 	}
 
+	/** The key with this name, or null: a page must not be able to upset the server with a name it made up. */
+	private static Key keyNamed(String name) {
+		try {
+			return Key.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
 	private static void handle(String line) {
 		int sp = line.indexOf(' ');
 		String cmd = sp < 0 ? line : line.substring(0, sp);
@@ -649,10 +678,12 @@ public final class PreviewServer {
 				mouseY = -100;
 			}
 			case "key" -> {
-				if (sim.open) sim.phone.key(Key.valueOf(arg));
+				Key k = keyNamed(arg);
+				if (sim.open && k != null) sim.phone.key(k);
 			}
 			case "keyup" -> {
-				if (sim.open) sim.phone.keyUp(Key.valueOf(arg));
+				Key k = keyNamed(arg);
+				if (sim.open && k != null) sim.phone.keyUp(k);
 			}
 			case "text" -> {
 				if (sim.open) sim.phone.typed(arg);

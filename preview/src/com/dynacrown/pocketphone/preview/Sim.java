@@ -155,6 +155,22 @@ final class Sim {
 	 * Draws one frame and returns its pixels (0xFFRRGGBB, {@code VW*scale} wide). The array is
 	 * reused for the next frame, so callers that keep it must copy it.
 	 */
+	/** For tests: draws a frame and tells whether some text on the screen contains {@code part}. */
+	boolean textDrawn(String part) {
+		if (surface == null) renderPixels(-100, -100);
+		java.util.List<String> heard = new java.util.ArrayList<>();
+		surface.heard = heard;
+		try {
+			renderPixels(-100, -100);
+		} finally {
+			surface.heard = null;
+		}
+		for (String s : heard) {
+			if (s.contains(part)) return true;
+		}
+		return false;
+	}
+
 	int[] renderPixels(int mx, int my) {
 		if (surface == null) surface = new ImageGfx(VW * scale, VH * scale, scale);
 		ImageGfx g = surface;

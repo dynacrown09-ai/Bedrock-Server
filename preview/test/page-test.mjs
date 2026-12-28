@@ -38,7 +38,8 @@ const canvas = Object.assign(target('canvas'), {
     };
   },
 });
-const elements = { c: canvas, status: target('status'), kb: target('kb'), snd: target('snd') };
+const elements = { c: canvas, status: target('status'), kb: target('kb'), snd: target('snd'),
+  clip: target('clip'), cliptext: target('cliptext'), clipcopy: target('clipcopy'), clipclose: target('clipclose') };
 const document = Object.assign(target('document'), {
   getElementById: id => elements[id],
   querySelectorAll: () => [],
@@ -51,10 +52,11 @@ class CountingSocket extends WebSocket {
     super(url);
     this.addEventListener('message', e => {
       if (typeof e.data === 'string') return;
-      // A message that starts with 2 says where the pretend player is; the others are pictures.
+      // A message that starts with 2 says where the pretend player is, 3 answers a ping, 4 says the
+      // phone copied something; the others are pictures.
       const kind = new Uint8Array(e.data)[0];
       if (kind === 2) worldMessages.push(String.fromCharCode(...new Uint8Array(e.data).subarray(1)));
-      else if (kind !== 3) bytesPerFrame.push(e.data.byteLength);
+      else if (kind !== 3 && kind !== 4) bytesPerFrame.push(e.data.byteLength);
     });
   }
 }

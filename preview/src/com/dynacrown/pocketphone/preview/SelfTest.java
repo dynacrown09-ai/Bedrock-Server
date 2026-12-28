@@ -9,6 +9,7 @@ import java.util.Map;
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.MessageBook;
 import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.Assistant;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.Host;
@@ -25,10 +26,14 @@ import com.dynacrown.pocketphone.phone.apps.CameraApp;
 import com.dynacrown.pocketphone.phone.apps.Catalog;
 import com.dynacrown.pocketphone.phone.apps.DashApp;
 import com.dynacrown.pocketphone.phone.apps.GalleryApp;
+import com.dynacrown.pocketphone.phone.apps.GptApp;
+import com.dynacrown.pocketphone.phone.apps.GptChatsApp;
+import com.dynacrown.pocketphone.phone.apps.GptSetupApp;
 import com.dynacrown.pocketphone.phone.apps.LightApp;
 import com.dynacrown.pocketphone.phone.apps.MergeApp;
 import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.SnakeApp;
+import com.dynacrown.pocketphone.phone.apps.StoreApp;
 import com.dynacrown.pocketphone.phone.apps.TrackerApp;
 import com.dynacrown.pocketphone.phone.apps.VideoApp;
 import com.dynacrown.pocketphone.phone.apps.MunchApp;
@@ -377,7 +382,7 @@ public final class SelfTest {
 	/** Every wallpaper draws at any size and time; the moving ones move and repeat after a minute. */
 	/** The DynaAPP Store and the apps that come from it. */
 	private static void store(Path tmp) throws Exception {
-		eq("store has seven apps", 7, Catalog.ITEMS.size());
+		eq("store has eight apps", 8, Catalog.ITEMS.size());
 		java.util.Set<String> ids = new java.util.HashSet<>(), names = new java.util.HashSet<>();
 		for (Catalog.Item i : Catalog.ITEMS) {
 			ids.add(i.id());
@@ -385,7 +390,7 @@ public final class SelfTest {
 			eq(i.name() + " can be opened", true, i.make().get() != null);
 			eq(i.name() + " label fits under an icon", true, i.label().length() <= 7);
 		}
-		eq("store ids and names are all different", "7 7", ids.size() + " " + names.size());
+		eq("store ids and names are all different", "8 8", ids.size() + " " + names.size());
 		eq("unknown app is not in the store", null, Catalog.find("nope"));
 		eq("size text", "860 KB|1.2 MB", Catalog.sizeText(860) + "|" + Catalog.sizeText(1200));
 
@@ -418,8 +423,8 @@ public final class SelfTest {
 		eq("installed when the download ends", true, p.store.installed(Catalog.RADAR));
 		eq("installed apps are saved", "[radar]", Store.load(dir).apps().toString());
 		for (Catalog.Item i : Catalog.ITEMS) p.store.install(i.id());
-		eq("an app cannot be installed twice", 7, p.store.apps().size());
-		eq("nine apps still fit the second page", 2, p.home().pages());
+		eq("an app cannot be installed twice", Catalog.ITEMS.size(), p.store.apps().size());
+		eq("a tenth app on the second page opens a third", 3, p.home().pages());
 		p.goHome();
 		p.key(Key.RIGHT);
 		for (int i = 0; i < 60; i++) {
@@ -572,6 +577,356 @@ public final class SelfTest {
 	}
 
 	/** The world behind the phone, the camera that films it, and the videos. */
+	/** Lets the ChatGPT app's requests come back: waits for the worker threads, then ticks the phone. */
+	private static void answer(Sim sim) throws InterruptedException {
+		long until = System.nanoTime() + 5_000_000_000L;
+		do {
+			while (sim.phone.assistant.busy() && System.nanoTime() < until) {
+				Thread.sleep(1);
+				sim.tick();
+			}
+			sim.tick();
+		} while (sim.phone.assistant.busy() && System.nanoTime() < until);
+		sim.renderPixels(-100, -100);
+	}
+
+	/** Taps down the left edge of the screen until something is copied; true when something was. */
+	private static boolean tapCopy(Sim sim) {
+		long before = sim.host.copies;
+		for (int y = Phone.TOP + 2; y < Phone.BOTTOM - 20 && sim.host.copies == before; y += 3) {
+			sim.renderPixels(-100, -100);
+			sim.phone.mouseDown(20, y);
+			sim.phone.mouseUp(20, y);
+		}
+		return sim.host.copies > before;
+	}
+
+	private static void gpt(Path tmp) throws Exception {
+		// --- text for a small screen
+		eq("markdown: bold and code marks go", "Use a pickaxe and TNT.", Assistant.plain("Use a **pickaxe** and `TNT`."));
+		eq("markdown: headings and bullets", "Steps\n- one\n- two", Assistant.plain("## Steps\n* one\n+ two"));
+		eq("markdown: code keeps its stars", "int a = b ** 2;", Assistant.plain("```java\nint a = b ** 2;\n```"));
+		eq("typographic characters become plain", "\"it's\" - 3 x 4 -> 12...", Assistant.plain("\u201cit\u2019s\u201d \u2014 3 \u00d7 4 \u2192 12\u2026"));
+		eq("emoji and colour codes are dropped", "Done!", Assistant.plain("Done! \ud83c\udf89\u00a7"));
+		eq("blank lines are limited", "a\n\nb", Assistant.plain("a\n\n\n\n\nb\n\n"));
+		eq("address gets a scheme", "http://play.example:8000", Assistant.tidyUrl(" play.example:8000// "));
+		eq("address must be http", "The address must start with http:// or https://", Assistant.urlProblem("ftp://x"));
+		eq("address must name a server", "That is not a server address", Assistant.urlProblem("http://"));
+		eq("good address", null, Assistant.urlProblem("https://chat.example.org"));
+
+		// --- installing from the store and opening from the home screen
+		Catalog.Item item = Catalog.find(Catalog.CHATGPT);
+		eq("ChatGPT is in the store", "ChatGPT", item.name());
+		Path dir = Files.createTempDirectory(tmp, "gpt");
+		Sim sim = new Sim(dir, 1);
+		sim.host.manualNow = 1_800_000_000_000L;
+		sim.host.emptyWorld = true;
+		GptTestServer server = new GptTestServer();
+		sim.openPhone();
+		Phone p = sim.phone;
+		p.unlock();
+		Assistant ai = p.assistant;
+		ai.transport(server);
+		eq("ChatGPT is not on a new phone", false, p.store.installed(Catalog.CHATGPT));
+		p.launch(new StoreApp());
+		sim.renderPixels(-100, -100);
+		eq("the store lists it", true, sim.textDrawn("ChatGPT"));
+		p.installer.start(item.id(), item.sizeKb(), sim.host.manualNow);
+		sim.host.manualNow += Installer.duration(item.sizeKb());
+		sim.tick();
+		eq("downloaded", true, p.store.installed(Catalog.CHATGPT));
+		p.goHome();
+		p.key(Key.RIGHT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		p.mouseDown(101, 64);
+		p.mouseUp(101, 64);
+		eq("tapping its icon opens it", "ChatGPT", p.current().title());
+		eq("it is the chat screen", true, p.current() instanceof GptApp);
+
+		// --- no server yet: the app says so and asks nothing
+		boolean preset = ai.configured();
+		if (preset) {
+			System.out.println("skipping the unconfigured checks: POCKETPHONE_AI_URL is set on this computer");
+		} else {
+			sim.renderPixels(-100, -100);
+			eq("unconfigured: asks to connect", true, sim.textDrawn("Connect to a server"));
+			eq("unconfigured: nothing was requested", 0, server.calls.size());
+			eq("unconfigured: cannot send", false, ai.send("hello"));
+			p.typed("stray");
+			eq("unconfigured: typing goes nowhere", "", p.focusedText());
+			eq("unconfigured: no New Chat button yet", null, p.current().action());
+			// The button "Set up" opens the server settings.
+			boolean opened = false;
+			for (int y = Phone.TOP + 60; y < Phone.BOTTOM && !opened; y += 4) {
+				sim.renderPixels(-100, -100);
+				p.mouseDown(Phone.W / 2, y);
+				p.mouseUp(Phone.W / 2, y);
+				opened = p.current() instanceof GptSetupApp;
+			}
+			eq("unconfigured: Set up opens the server settings", true, opened);
+			p.pop();
+		}
+		GptSetupApp setup = new GptSetupApp();
+		p.launch(setup);
+		p.typed("chat.test:8000");
+		p.key(Key.ENTER);
+		p.typed("wrong");
+		p.key(Key.ENTER);
+		eq("setup: connecting", Assistant.Link.CHECKING, ai.link());
+		answer(sim);
+		eq("setup: wrong code is refused", Assistant.Link.FAILED, ai.link());
+		eq("setup: says why", "Wrong access code.", ai.linkError());
+		eq("setup: stays open", "Server", p.current().title());
+		eq("setup: the reason is on screen", true, sim.textDrawn("Wrong access code."));
+		setup.code().set(GptTestServer.CODE);
+		setup.connect();
+		answer(sim);
+		eq("setup: right code connects", Assistant.Link.OK, ai.link());
+		eq("setup: back in the chat", true, p.current() instanceof GptApp);
+		sim.tick();
+		p.typed("x");
+		eq("connected: typing goes to the question", "x", p.focusedText());
+		p.key(Key.BACKSPACE);
+		eq("connected: New Chat button is there", "edit", p.current().action());
+		eq("setup: address was tidied and saved", GptTestServer.URL, Store.load(dir).aiUrl);
+		eq("setup: code saved", GptTestServer.CODE, Store.load(dir).aiCode);
+		eq("model comes from the server", "test-model", ai.model());
+		eq("player is named to the server", "Dynacrown", server.lastHeaders.get("X-Player-Name"));
+		eq("the OpenAI key is nowhere in the phone's file", false, Files.readString(dir.resolve("phone.json")).toLowerCase().contains("sk-"));
+
+		// --- a question and its answer
+		GptApp app = (GptApp) p.current();
+		eq("empty chat greets", true, sim.textDrawn("How can I help?"));
+		p.key(Key.ENTER);
+		eq("Enter with nothing typed sends nothing", 0, server.asked.size());
+		server.hold = true;
+		p.typed("How do I find diamonds?");
+		p.key(Key.ENTER);
+		eq("Enter sends", true, ai.waiting());
+		sim.renderPixels(-100, -100);
+		eq("the question shows at once", true, sim.textDrawn("How do I find"));
+		eq("input is emptied", "", p.focusedText());
+		p.typed("second");
+		p.key(Key.ENTER);
+		eq("no second question while one is out", "second", p.focusedText());
+		for (int i = 0; i < 8; i++) p.key(Key.BACKSPACE);
+		server.hold = false;
+		answer(sim);
+		eq("answered", false, ai.waiting());
+		eq("question and answer are in the chat", 2, ai.current().msgs.size());
+		eq("the answer is the server's", "TEST REPLY to: How do I find diamonds?", ai.current().msgs.get(1).text);
+		eq("answer on screen", true, sim.textDrawn("TEST REPLY to:"));
+		eq("first question starts a chat", 1, ai.chats().size());
+		eq("chat is titled from the question", "How do I find diamonds?", ai.current().title);
+		eq("no chat id on a first question", null, server.asked.get(0).get("chat_id"));
+		Map<String, Object> ctx = Json.obj(server.asked.get(0).get("context"));
+		eq("game info goes along", "Overworld", ctx.get("dimension"));
+		eq("game info has health", true, ctx.containsKey("health"));
+		eq("game info has no coordinates", false, ctx.containsKey("x") || ctx.containsKey("z"));
+		eq("answer with the app open is not a notification", 0, p.notices.size());
+
+		// --- the conversation goes on in the same chat
+		p.typed("and emeralds?");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("second turn uses the chat", ai.current().id, server.asked.get(1).get("chat_id"));
+		eq("four messages", 4, ai.current().msgs.size());
+		eq("still one chat", 1, server.chatCount());
+
+		// --- copy
+		eq("an answer can be copied", true, tapCopy(sim));
+		eq("the copy is the answer", true, sim.host.copied.startsWith("TEST REPLY to: "));
+		server.answer = q -> "Use **TNT** \u2014 carefully.";
+		p.typed("markdown");
+		p.key(Key.ENTER);
+		answer(sim);
+		Assistant.Msg md = ai.current().msgs.get(5);
+		eq("shown without marks", "Use TNT - carefully.", md.shown);
+		eq("kept as written for copying", "Use **TNT** \u2014 carefully.", md.text);
+		server.answer = q -> "TEST REPLY to: " + q;
+
+		// --- game info can be switched off
+		p.store.aiShare = false;
+		p.typed("private");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("no game info when switched off", false, server.asked.get(server.asked.size() - 1).containsKey("context"));
+		p.store.aiShare = true;
+
+		// --- failures: said plainly, nothing made up, and the question is not lost
+		int before = ai.current().msgs.size();
+		server.failCode = "rate_limited";
+		server.failStatus = 429;
+		server.failMessage = "Slow down: 6 messages a minute. Try again in 20 s.";
+		p.typed("too fast");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("refused: says why", "Slow down: 6 messages a minute. Try again in 20 s.", ai.failure(ai.current()));
+		eq("refused: no answer was invented", before, ai.current().msgs.size());
+		eq("refused: the question is kept", "too fast", ai.asked(ai.current()));
+		eq("refused: shown", true, sim.textDrawn("Retry") && sim.textDrawn("Dismiss"));
+		eq("retry sends it again", true, ai.retry());
+		answer(sim);
+		eq("retry: answered", before + 2, ai.current().msgs.size());
+		eq("retry: failure gone", null, ai.failure(ai.current()));
+
+		before = ai.current().msgs.size();
+		server.trouble = "slow";
+		p.typed("slow one");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("timeout: said", "The ChatGPT server did not answer in time. Try again.", ai.failure(ai.current()));
+		eq("timeout: nothing added", before, ai.current().msgs.size());
+		ai.dismissFailure();
+		eq("dismiss drops the question", null, ai.asked(ai.current()));
+		server.trouble = "down";
+		eq("can ask again", true, ai.send("anyone there"));
+		answer(sim);
+		eq("server down: said", "Cannot reach the ChatGPT server. Is it running, and is the address right?", ai.failure(ai.current()));
+		ai.dismissFailure();
+		server.trouble = "junk";
+		ai.send("what is this");
+		answer(sim);
+		eq("not a ChatGPT server: said", "That address is not a ChatGPT server.", ai.failure(ai.current()));
+		ai.dismissFailure();
+		server.trouble = "";
+		server.failCode = "openai_timeout";
+		server.failStatus = 504;
+		server.failMessage = "ChatGPT took too long to answer. Try again.";
+		ai.send("think hard");
+		answer(sim);
+		eq("OpenAI timeout is passed on", "ChatGPT took too long to answer. Try again.", ai.failure(ai.current()));
+		ai.dismissFailure();
+		eq("nothing was added by any failure", before, ai.current().msgs.size());
+
+		// --- several chats
+		Assistant.Chat first = ai.current();
+		app.onAction();
+		eq("New chat is empty", true, ai.current().isNew() && ai.current().msgs.isEmpty());
+		sim.renderPixels(-100, -100);
+		eq("New chat greets again", true, sim.textDrawn("How can I help?"));
+		p.typed("Explain redstone");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("two chats", 2, ai.chats().size());
+		eq("newest first", "Explain redstone", ai.chats().get(0).title);
+		eq("the second chat has its own id", false, first.id.equals(ai.current().id));
+		eq("second chat starts without history", null, server.asked.get(server.asked.size() - 1).get("chat_id"));
+		p.launch(new GptChatsApp());
+		answer(sim);
+		eq("chat list shows both", true, sim.textDrawn("Explain redstone") && sim.textDrawn("How do I find"));
+		ai.open(first);
+		p.pop();
+		eq("opening the first brings its messages", before, ai.current().msgs.size());
+		eq("the open chat is remembered", first.id, p.store.aiChat);
+
+		// --- an answer that arrives while the phone shows something else
+		server.hold = true;
+		ai.send("while away");
+		p.goHome();
+		server.hold = false;
+		answer(sim);
+		eq("answer elsewhere becomes a notification", 1, p.notices.size());
+		eq("notification is from ChatGPT", "ChatGPT", p.notices.get(0).title());
+		p.notices.get(0).open().run();
+		eq("the notification opens the app", true, p.current() instanceof GptApp);
+		p.notices.clear();
+
+		// --- the phone remembers; the chats live on the server
+		p.save();
+		Sim again = new Sim(dir, 1);
+		again.host.manualNow = sim.host.manualNow;
+		again.phone.assistant.transport(server);
+		again.openPhone();
+		again.phone.unlock();
+		again.phone.launch(new GptApp());
+		answer(again);
+		answer(again);
+		eq("after a restart: connected without typing", Assistant.Link.OK, again.phone.assistant.link());
+		eq("after a restart: both chats", 2, again.phone.assistant.chats().size());
+		eq("after a restart: the last chat is open", first.id, again.phone.assistant.current().id);
+		eq("after a restart: with its messages", before + 2, again.phone.assistant.current().msgs.size());
+		eq("after a restart: on screen", true, again.textDrawn("TEST REPLY to:"));
+
+		// --- clear and delete
+		String[] cleared = {"-"};
+		ai.clear(e -> cleared[0] = e);
+		answer(sim);
+		eq("clear: no error", null, cleared[0]);
+		eq("clear: empty here", 0, ai.current().msgs.size());
+		eq("clear: the chat stays", 2, ai.chats().size());
+		ai.delete(first, e -> cleared[0] = e == null ? "deleted" : e);
+		answer(sim);
+		eq("delete: done", "deleted", cleared[0]);
+		eq("delete: one chat left", 1, ai.chats().size());
+		eq("delete: gone on the server", 1, server.chatCount());
+		eq("delete: a new chat is open", true, ai.current().isNew());
+
+		// --- a server without its OpenAI key says so instead of answering
+		server.ready = false;
+		ai.reset();
+		ai.connect();
+		answer(sim);
+		p.goHome();
+		p.launch(new GptApp());
+		answer(sim);
+		eq("no key on the server: connected but not ready", false, ai.serverReady());
+		eq("no key on the server: warned on screen", true, sim.textDrawn("OpenAI key"));
+		ai.send("hello?");
+		answer(sim);
+		eq("no key on the server: the question fails, with the reason", "The server has no OpenAI key yet.", ai.failure(ai.current()));
+		eq("no key on the server: no answer appears", 0, ai.current().msgs.size());
+		ai.dismissFailure();
+		server.ready = true;
+
+		// --- a shorter limit set by the server is respected
+		server.maxChars = 10;
+		ai.reset();
+		ai.connect();
+		answer(sim);
+		int questions = server.asked.size();
+		p.typed("this is longer than ten");
+		p.key(Key.ENTER);
+		answer(sim);
+		eq("too long for this server: not sent", questions, server.asked.size());
+		server.maxChars = 1000;
+
+		// --- the phone's own HTTP code, against a real socket
+		String address = server.listen();
+		Path dir2 = Files.createTempDirectory(tmp, "gpt-http");
+		Sim net = new Sim(dir2, 1);
+		net.host.emptyWorld = true;
+		net.openPhone();
+		net.phone.unlock();
+		Assistant real = net.phone.assistant;
+		real.configure(address, GptTestServer.CODE);
+		real.connect();
+		answer(net);
+		eq("http: connected", Assistant.Link.OK, real.link());
+		real.send("over the wire \u00e9\u4e2d");
+		answer(net);
+		eq("http: answered, letters intact", "TEST REPLY to: over the wire \u00e9\u4e2d", real.current().msgs.get(1).text);
+		server.failCode = "openai_quota";
+		server.failStatus = 502;
+		server.failMessage = "The server's OpenAI account is out of credit.";
+		real.send("again");
+		answer(net);
+		eq("http: an error's message is read", "The server's OpenAI account is out of credit.", real.failure(real.current()));
+		real.dismissFailure();
+		real.configure(address, "nope");
+		real.connect();
+		answer(net);
+		eq("http: wrong code", "Wrong access code.", real.linkError());
+		server.stop();
+		real.configure(address, GptTestServer.CODE);
+		real.connect();
+		answer(net);
+		eq("http: server stopped", "Cannot reach the ChatGPT server. Is it running, and is the address right?", real.linkError());
+	}
+
 	private static void video(Path tmp) throws Exception {
 		// The world: the same numbers always give the same picture.
 		World a = new World(), b = new World();
@@ -1118,6 +1473,7 @@ public final class SelfTest {
 		wallpapers();
 		store(tmp);
 		video(tmp);
+		gpt(tmp);
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());
 
 		System.out.println(passed + " passed, " + failed + " failed");

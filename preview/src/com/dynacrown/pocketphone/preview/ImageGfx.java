@@ -107,9 +107,17 @@ final class ImageGfx implements Gfx {
 		textScaled(s, x, y, 1, argb);
 	}
 
+	/** For tests: when not null, every text drawn inside the current clip is noted here. */
+	java.util.List<String> heard;
+
 	@Override
 	public void textScaled(String s, int x, int y, int k, int argb) {
 		rects++;
+		if (heard != null) {
+			int[] c = clips.peek();
+			int top = (y + oy) * scale;
+			if (c == null || top + 8 * k * scale > c[1] && top < c[3]) heard.add(s);
+		}
 		PixelFont.draw(s, 0, 0, k, (gx, gy, gw, gh) ->
 				raw((x + ox + gx) * scale, (y + oy + gy) * scale, (x + ox + gx + gw) * scale, (y + oy + gy + gh) * scale, argb));
 	}

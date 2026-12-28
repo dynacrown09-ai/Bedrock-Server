@@ -28,6 +28,8 @@ usable phone so far.
   Photos plays them back
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
+- ChatGPT, from the store: a real conversation with OpenAI's models, on the phone. See
+  [ChatGPT](#chatgpt) below; it needs the small server in `backend/`.
   - Mob Checker: a radar of the creatures around you and a monster alarm that also warns with the phone put away
   - Mob Tracker: pick a kind of creature and follow the arrow to the closest one
   - Light Meter: whether monsters can spawn where you stand
@@ -50,7 +52,8 @@ You need Java 25.
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
 
 Checks of the logic (messages, DynaBook, calculator, text editing, saving, the games, screen time,
-wallpapers, the store and its apps, the world, filming and playing videos, the picture sent to the browser):
+wallpapers, the store and its apps, the world, filming and playing videos, the ChatGPT app against a
+stand-in server, the picture sent to the browser):
 
     java -cp preview/out/classes com.dynacrown.pocketphone.preview.SelfTest
 
@@ -86,6 +89,77 @@ own computer and there is no such delay.
 The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
 is drawn with the game's font.
 
+## ChatGPT
+
+![ChatGPT on the phone](docs/chatgpt.png)
+
+*The pictures are made without a network, so the answer bubble holds sample text and says so. In
+use, every answer comes from OpenAI; the app has no canned replies.*
+
+The ChatGPT app is in the DynaAPP Store: get it, open it from the second home page, type a question
+and press Enter or the send button. It has several chats (the pencil starts a new one, the menu
+lists, clears and deletes them), shows three dots while the answer is on its way, lets you copy an
+answer, and says plainly what went wrong when no answer comes: nothing is ever made up in its
+place. With "Share game info" on (menu), the dimension, biome, time, weather, health, hunger, height
+and nearby monsters go along with each question, so "am I safe here?" gets a useful answer. Your
+coordinates are not sent.
+
+The phone does not talk to OpenAI itself and never sees an OpenAI key. It talks to a small server,
+`backend/`, which holds the key, keeps the conversations, and passes each question to the OpenAI
+Responses API together with the conversation so far.
+
+### Running the server
+
+You need Python 3.10 or newer and an OpenAI API key (https://platform.openai.com/api-keys; answers
+are billed to that account).
+
+    cd backend
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt      # Windows: .venv\Scripts\pip
+    cp .env.example .env                            # then put your key after OPENAI_API_KEY=
+    PYTHON=.venv/bin/python ./run.sh                # Windows: .venv\Scripts\python -m uvicorn app.server:app
+
+On its first start the server prints an **access code** (also saved in `backend/data/access-code.txt`).
+In the app, enter the server's address (`http://localhost:8000` when it runs on your own computer)
+and that code. The phone remembers both.
+
+The preview (below) runs the same app against the same server. Instead of typing, the address and
+code can also be given to the game or the preview from outside: the environment variables
+`POCKETPHONE_AI_URL` and `POCKETPHONE_AI_CODE`, or the Java properties `pocketphone.ai.url` and
+`pocketphone.ai.code`.
+
+Everything else is in `backend/.env`, explained line by line in `backend/.env.example`:
+
+| Setting | What it does | Default |
+|---|---|---|
+| `OPENAI_API_KEY` | the key; only the server ever reads it | none |
+| `OPENAI_MODEL` | which model answers | `gpt-5.4-mini` |
+| `PHONE_ACCESS_TOKEN` | the access code(s) players type in; empty = made up on first start | empty |
+| `HOST`, `PORT` | where the server listens | `127.0.0.1`, `8000` |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | messages per player | 6, 200 |
+| `OPENAI_TIMEOUT_SECONDS` | how long to wait for an answer | 60 |
+| `PERSONAS_FILE` | a file with extra personalities | none |
+
+For friends on other computers, set `HOST=0.0.0.0` and give them your address. Over the internet,
+put the server behind HTTPS (a reverse proxy such as Caddy does this): with plain `http://` the
+access code travels unprotected. Ten wrong codes from one address lock that address for a while.
+
+To test the server: `pip install -r requirements-dev.txt`, then `python -m pytest` in `backend/`.
+The tests use a stand-in for OpenAI (`tests/fake_openai.py`); the server itself never does.
+
+### Prepared, not built yet
+
+The server and the app were laid out so these can be added without rebuilding what is there:
+
+- **Personalities:** the server already takes a `persona` with each question and reads more of them
+  from `PERSONAS_FILE`; the app has no picker yet and always uses the default one.
+- **Memory across chats:** the instructions sent to the model have a slot for remembered facts; nothing
+  fills it yet.
+- **Pictures and voice:** stored messages carry a kind, so a photo from the phone's camera or a
+  spoken message can be added beside text. The phone cannot record sound today.
+- **Inventory:** the server accepts an `inventory` list in the game info; the phone does not read the
+  inventory yet, because nothing in the phone does.
+
 ## Building the mod
 
 GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every push.
@@ -96,5 +170,6 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks
-- `art/dynabook-icon.png`, `art/dynastore-icon.png`: the DynaBook and DynaAPP Store icons; after
+- `backend/`: the ChatGPT server (Python, FastAPI): `app/` the server, `tests/` its tests
+- `art/dynabook-icon.png`, `art/dynastore-icon.png`, `art/chatgpt-icon.png`: the DynaBook, DynaAPP Store and ChatGPT icons; after
   changing one run the preview tool `MakeIcon`

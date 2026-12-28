@@ -21,18 +21,23 @@ public final class Catalog {
 	public static final String MERGE = "merge";
 	public static final String TORCH = "torch";
 	public static final String LIGHT = "light";
+	public static final String CHATGPT = "chatgpt";
 
 	/**
 	 * @param name     full name, as shown in the store and in Screen Time
 	 * @param label    short name under the home screen icon
 	 * @param sizeKb   size shown in the store; larger apps take a little longer to download
-	 * @param controls how to play, for games; null otherwise
+	 * @param controls how to play, for games; for other apps something worth knowing before use; or null
 	 */
 	public record Item(String id, String name, String label, String icon, int top, int bottom, String category, int sizeKb,
 			String tagline, String about, String controls, Supplier<App> make) {
 	}
 
 	public static final List<Item> ITEMS = List.of(
+		new Item(CHATGPT, "ChatGPT", "ChatGPT", "chatgpt", 0xFF21C7A0, 0xFF0B8466, TOOLS, 940,
+			"Ask anything, without leaving the game.",
+			"The real ChatGPT on your phone. Ask about crafting recipes, redstone, commands, mobs and building ideas, or anything else: homework, code, a story. It remembers the conversation, keeps your chats, and can take your surroundings into account.",
+			"Needs a ChatGPT server: its owner gives you the address and an access code. Answers come from OpenAI.", GptApp::new),
 		new Item(DASH, "Danger Dash", "Dash", "dash", 0xFFFF6B9A, 0xFFB81E5A, GAMES, 860,
 			"Run, dodge and jump. How far can you get?",
 			"An endless run down a three-lane road at dusk. Change lanes to get past the creepers, jump the lava and grab the emeralds. The further you get, the faster it goes. Three hearts, then it is over.",

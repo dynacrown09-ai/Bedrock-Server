@@ -40,6 +40,9 @@ import com.dynacrown.pocketphone.phone.apps.ContactsApp;
 import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.GalleryApp;
 import com.dynacrown.pocketphone.phone.apps.GpsApp;
+import com.dynacrown.pocketphone.phone.apps.GptApp;
+import com.dynacrown.pocketphone.phone.apps.GptChatsApp;
+import com.dynacrown.pocketphone.phone.apps.GptSetupApp;
 import com.dynacrown.pocketphone.phone.apps.MessagesApp;
 import com.dynacrown.pocketphone.phone.apps.NoteApp;
 import com.dynacrown.pocketphone.phone.apps.NotesApp;
@@ -254,6 +257,65 @@ public final class Shots {
 		p.key(Key.SPACE);
 		GameBot.run(sim, 2.2);
 		shot(sim, "53-dash", "Danger Dash");
+		// ChatGPT. The pictures are made without a network, against the preview's stand-in server;
+		// what stands in the answer bubble says so. In the game the answers come from OpenAI.
+		GptTestServer gpt = new GptTestServer();
+		gpt.model = "gpt-5.4-mini";
+		p.assistant.transport(gpt);
+		open(sim, new StoreItemApp(Catalog.find(Catalog.CHATGPT)));
+		shot(sim, "60-chatgpt-store", "ChatGPT in the store");
+		open(sim, new GptApp());
+		if (!p.assistant.configured()) shot(sim, "61-chatgpt-setup", "ChatGPT: no server yet");
+		GptSetupApp gptSetup = new GptSetupApp();
+		p.launch(gptSetup);
+		gptSetup.address().set(GptTestServer.URL);
+		gptSetup.code().set(GptTestServer.CODE);
+		shot(sim, "62-chatgpt-server", "ChatGPT: server settings");
+		gptSetup.connect();
+		wait(sim);
+		shot(sim, "63-chatgpt-new", "ChatGPT: new chat");
+		gpt.answer = q -> "This is **sample text** from the preview's test server, not a real answer. It shows how a reply looks:\n\n1. Long lines wrap inside the bubble.\n2. Lists keep their numbers.\n\nIn the game the answer comes from OpenAI.";
+		gpt.hold = true;
+		p.typed("How do I find diamonds?");
+		p.key(Key.ENTER);
+		sim.host.manualNow += 7000;
+		shot(sim, "64-chatgpt-thinking", "ChatGPT: waiting for the answer");
+		gpt.hold = false;
+		wait(sim);
+		p.typed("And how deep?");
+		shot(sim, "65-chatgpt-chat", "ChatGPT: a conversation (sample text)");
+		p.key(Key.ENTER);
+		wait(sim);
+		for (int i = 0; i < 13; i++) p.key(Key.BACKSPACE);
+		gpt.failCode = "rate_limited";
+		gpt.failStatus = 429;
+		gpt.failMessage = "Slow down: 6 messages a minute. Try again in 20 s.";
+		p.typed("Best enchantments for a sword?");
+		p.key(Key.ENTER);
+		wait(sim);
+		shot(sim, "66-chatgpt-error", "ChatGPT: a failed question");
+		p.assistant.dismissFailure();
+		((GptApp) p.current()).onAction2();
+		shot(sim, "67-chatgpt-menu", "ChatGPT: menu");
+		((GptApp) p.current()).onAction2();
+		p.assistant.newChat();
+		gpt.answer = q -> "Sample text from the preview's test server.";
+		p.typed("Explain redstone repeaters");
+		p.key(Key.ENTER);
+		wait(sim);
+		p.launch(new GptChatsApp());
+		wait(sim);
+		shot(sim, "68-chatgpt-chats", "ChatGPT: chats");
+		gpt.ready = false;
+		p.assistant.reset();
+		open(sim, new GptApp());
+		wait(sim);
+		shot(sim, "69-chatgpt-no-key", "ChatGPT: server without a key");
+		gpt.trouble = "down";
+		p.assistant.reset();
+		open(sim, new GptApp());
+		wait(sim);
+		shot(sim, "70-chatgpt-offline", "ChatGPT: server not reachable");
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -275,6 +337,21 @@ public final class Shots {
 			sim.render(-100, -100);
 			sim.tick();
 		}
+	}
+
+	/** Lets the ChatGPT app's requests come back. */
+	private static void wait(Sim sim) {
+		long until = System.nanoTime() + 5_000_000_000L;
+		do {
+			try {
+				Thread.sleep(2);
+			} catch (InterruptedException e) {
+				return;
+			}
+			sim.tick();
+		} while (sim.phone.assistant.busy() && System.nanoTime() < until);
+		sim.tick();
+		sim.render(-100, -100);
 	}
 
 	private static void open(Sim sim, App app) {

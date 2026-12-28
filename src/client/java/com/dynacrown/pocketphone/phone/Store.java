@@ -42,6 +42,14 @@ public final class Store {
 	/** Mob Checker: warn when a monster comes close, and how far the radar looks. */
 	public boolean mobAlarm = true;
 	public int radarRange = 32;
+	/**
+	 * ChatGPT app: the address of the ChatGPT server and its access code (not an OpenAI key: that
+	 * never leaves the server), whether game details go along with a question, and the chat last open.
+	 */
+	public String aiUrl = "";
+	public String aiCode = "";
+	public boolean aiShare = true;
+	public String aiChat = "";
 	/** Ids of the apps installed from the DynaAPP Store, in the order they were installed. */
 	private final List<String> apps = new ArrayList<>();
 	public static final int MAX_APPS = 40;
@@ -92,6 +100,10 @@ public final class Store {
 		return waypoints.computeIfAbsent(world, k -> new ArrayList<>());
 	}
 
+	private static String cut(String s, int max) {
+		return s.length() > max ? s.substring(0, max) : s;
+	}
+
 	public static Store load(Path dir) {
 		Store s = new Store(dir == null ? null : dir.resolve("phone.json"));
 		if (s.file == null || !Files.isRegularFile(s.file)) return s;
@@ -108,6 +120,11 @@ public final class Store {
 			long range = Json.num(set.get("radarRange"), 32);
 			s.radarRange = range == 16 || range == 64 ? (int) range : 32;
 			for (Object o : Json.list(root.get("apps"))) s.install(Json.str(o, ""));
+			Map<String, Object> ai = Json.obj(root.get("assistant"));
+			s.aiUrl = cut(Json.str(ai.get("url"), ""), Assistant.MAX_URL);
+			s.aiCode = cut(Json.str(ai.get("code"), ""), Assistant.MAX_CODE);
+			s.aiShare = Json.bool(ai.get("share"), true);
+			s.aiChat = cut(Json.str(ai.get("chat"), ""), 32);
 			for (Object o : Json.list(root.get("notes"))) {
 				if (s.notes.size() >= MAX_NOTES) break;
 				Map<String, Object> m = Json.obj(o);
@@ -155,6 +172,7 @@ public final class Store {
 				"sounds", sounds, "clock24", clock24, "notifications", notifications,
 				"mobAlarm", mobAlarm, "radarRange", radarRange));
 		root.put("apps", new ArrayList<Object>(apps));
+		root.put("assistant", Json.map("url", aiUrl, "code", aiCode, "share", aiShare, "chat", aiChat));
 		List<Object> ns = new ArrayList<>();
 		for (Note n : notes) ns.add(Json.map("text", n.text, "time", n.time));
 		root.put("notes", ns);

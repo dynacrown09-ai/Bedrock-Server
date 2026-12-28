@@ -1,0 +1,4 @@
+# The ChatGPT backend for Pocket Phone. Tested with the versions named in the comments.
+fastapi>=0.115          # 0.169
+uvicorn[standard]>=0.30 # 0.58
+openai>=1.66            # 3.76; 1.66 is the first version with the Responses API

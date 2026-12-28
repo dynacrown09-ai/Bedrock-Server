@@ -99,6 +99,10 @@ public interface Host {
 
 	String clipboard();
 
+	/** Puts text on the computer's clipboard. Hosts without one may ignore it. */
+	default void copyToClipboard(String text) {
+	}
+
 	/**
 	 * Living creatures other than players that the game currently knows about within
 	 * {@code radius} blocks of the player. Never null.

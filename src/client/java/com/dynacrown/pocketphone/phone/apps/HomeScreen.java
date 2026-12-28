@@ -8,10 +8,7 @@ import java.util.function.Supplier;
 
 import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Draw;
-import com.dynacrown.pocketphone.phone.DynaBookIcon;
-import com.dynacrown.pocketphone.phone.DynaStoreIcon;
 import com.dynacrown.pocketphone.phone.Gfx;
-import com.dynacrown.pocketphone.phone.Icons;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
@@ -221,15 +218,7 @@ public final class HomeScreen extends App {
 	private void icon(Gfx g, int mx, int my, Entry e, int x, int y, boolean label) {
 		boolean hot = over(mx, my, x - 2, y - 2, ICON + 4, ICON + (label ? 14 : 4));
 		g.fill(x + 2, y + ICON, ICON - 4, 1, 0x40000000);
-		if (e.icon.equals("dynabook") || e.icon.equals("dynastore")) {
-			// DynaBook and the store have their own pictures instead of a glyph on a colour.
-			int[] px = e.icon.equals("dynabook") ? DynaBookIcon.PIXELS : DynaStoreIcon.PIXELS;
-			Draw.sprite(g, px, ICON, ICON, x, y);
-			if (hot) Draw.round(g, x, y, ICON, ICON, 7, 0x30FFFFFF);
-		} else {
-			Draw.roundGradient(g, x, y, ICON, ICON, 7, hot ? Draw.lighten(e.top, 0.18f) : e.top, hot ? Draw.lighten(e.bottom, 0.18f) : e.bottom);
-			Icons.draw(g, e.icon, x + (ICON - 14) / 2, y + (ICON - 14) / 2, Theme.WHITE, Draw.darken(e.bottom, 0.35f));
-		}
+		AppIcon.draw(g, e.icon, x, y, e.top, e.bottom, hot);
 		if (label) {
 			String s = Draw.fit(g, e.label, ICON + 22);
 			int tw = g.textWidth(s);

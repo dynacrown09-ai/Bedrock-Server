@@ -111,8 +111,7 @@ public final class StoreApp extends App {
 		int px = Phone.W - 6 - PILL_W, py = y + 16;
 		boolean onPill = over(mx, my, px - 2, py - 2, PILL_W + 4, PILL_H + 4);
 		if (over(mx, my, 0, y, Phone.W, ROW) && !onPill) g.fill(0, y, Phone.W, ROW, Theme.CARD);
-		Draw.roundGradient(g, 8, y + 4, 26, 26, 7, item.top(), item.bottom());
-		Icons.draw(g, item.icon(), 14, y + 10, Theme.WHITE, Draw.darken(item.bottom(), 0.35f));
+		AppIcon.draw(g, item.icon(), 8, y + 4, item.top(), item.bottom(), false);
 		g.text(Draw.fit(g, item.name(), Phone.W - 40 - 6), 40, y + 6, Theme.TEXT);
 		boolean busy = phone.installer.active(item.id());
 		g.text(busy ? "Getting.." : item.category(), 40, y + 18, Theme.SUB);

@@ -29,6 +29,7 @@ public final class MakeIcon {
 		} else {
 			make(Path.of("art/dynabook-icon.png"), Path.of(DIR + "DynaBookIcon.java"), "DynaBookIcon", "The DynaBook app icon");
 			make(Path.of("art/dynastore-icon.png"), Path.of(DIR + "DynaStoreIcon.java"), "DynaStoreIcon", "The DynaAPP Store icon");
+			make(Path.of("art/chatgpt-icon.png"), Path.of(DIR + "GptIcon.java"), "GptIcon", "The ChatGPT app icon");
 		}
 	}
 

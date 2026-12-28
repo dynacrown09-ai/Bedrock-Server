@@ -28,3 +28,10 @@ replay_*.log
 
 # local preview build output
 preview/out/
+
+# ChatGPT server: its settings hold the OpenAI key, its data the players' chats
+backend/.env
+backend/data/
+__pycache__/
+.pytest_cache/
+*.pyc

@@ -452,6 +452,16 @@ final class FakeHost implements Host {
 		return "pasted text";
 	}
 
+	/** What the phone copied last, and how many times it has copied; the page fetches the text. */
+	String copied = "";
+	long copies;
+
+	@Override
+	public void copyToClipboard(String text) {
+		copied = text == null ? "" : text;
+		copies++;
+	}
+
 	/** A zombie appears 14 blocks away, walks up to 5 blocks, waits a while and wanders off again. */
 	void lurk() {
 		lurkFrom = tick;

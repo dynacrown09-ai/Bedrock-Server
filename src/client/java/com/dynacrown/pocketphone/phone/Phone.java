@@ -10,6 +10,7 @@ import com.dynacrown.pocketphone.phone.apps.Catalog;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
 import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
+import com.dynacrown.pocketphone.phone.apps.GptApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
 import com.dynacrown.pocketphone.phone.apps.PostApp;
@@ -30,6 +31,8 @@ public final class Phone {
 	public static final int STATUS_H = 11;
 	public static final int HEADER_H = 17;
 	public static final int NAV_H = 9;
+	/** Where the tap area of a second header button begins, measured from the right edge. */
+	private static final int ACTION2_LEFT_OF_EDGE = 38;
 	/** First and last (exclusive) row available to an app's content. */
 	public static final int TOP = STATUS_H + HEADER_H;
 	public static final int BOTTOM = H - NAV_H;
@@ -41,6 +44,8 @@ public final class Phone {
 	public final Store store;
 	public final Messages messages;
 	public final Social social;
+	/** The ChatGPT app's connection to its server. */
+	public final Assistant assistant;
 	public final ClockApp.State clock = new ClockApp.State();
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
@@ -72,6 +77,10 @@ public final class Phone {
 		this.store = Store.load(host.dataDir());
 		this.messages = new Messages(host);
 		this.social = new Social(host);
+		this.assistant = new Assistant(host, store);
+		assistant.situation = () -> GptApp.situation(this);
+		assistant.onReply = this::assistantReplied;
+		assistant.onFailure = this::assistantFailed;
 		home.attach(this);
 		lock.attach(this);
 	}
@@ -192,6 +201,11 @@ public final class Phone {
 		return focus == f;
 	}
 
+	/** What is in the text field being typed into; empty when there is none. */
+	public String focusedText() {
+		return focus == null ? "" : focus.text();
+	}
+
 	/** True while typing should go to the phone (so hotkeys must not fire). */
 	public boolean wantsText() {
 		return !locked && focus != null;
@@ -261,6 +275,36 @@ public final class Phone {
 		notify(messages.name(peer), ChatApp.preview(m.text), () -> launch(new ChatApp(peer)));
 	}
 
+	private boolean inAssistant() {
+		return visible && !locked && Assistant.APP_NAME.equals(current().usageName());
+	}
+
+	/** ChatGPT answered. With the app on screen the answer is in view; otherwise it becomes a notification. */
+	private void assistantReplied(Assistant.Msg reply) {
+		save();
+		if (inAssistant()) {
+			sound(Host.Sound.NOTIFY);
+			return;
+		}
+		String first = reply.shown.strip();
+		int nl = first.indexOf('\n');
+		if (nl >= 0) first = first.substring(0, nl);
+		notify(Assistant.APP_NAME, first, this::openAssistant);
+	}
+
+	private void assistantFailed(String why) {
+		if (inAssistant()) {
+			sound(Host.Sound.ERROR);
+			return;
+		}
+		notify(Assistant.APP_NAME, "No answer: " + why, this::openAssistant);
+	}
+
+	private void openAssistant() {
+		goHome();
+		launch(new GptApp());
+	}
+
 	private void socialNote(Social.Note n) {
 		String who = messages.name(n.from());
 		String body = switch (n.kind()) {
@@ -325,6 +369,7 @@ public final class Phone {
 
 	public void tick() {
 		ticks++;
+		assistant.pump();
 		if (bannerTicks > 0 && --bannerTicks == 0) banner = null;
 		clock.tick(this);
 		for (String id : installer.finished(host.nowMillis())) installed(id);
@@ -419,11 +464,17 @@ public final class Phone {
 		boolean hot = mx >= 0 && mx < 20 && my >= STATUS_H && my < TOP;
 		Icons.draw(g, "back", 6, STATUS_H + 4, hot ? Theme.WHITE : accent());
 		String act = a.action();
-		int room = W - 44;
+		String act2 = a.action2();
+		// The title stays centred, so a second button takes room on both sides.
+		int room = act2 != null ? W - 2 * ACTION2_LEFT_OF_EDGE - 4 : W - 44;
 		Draw.textC(g, Draw.fit(g, a.title(), room), W / 2, STATUS_H + 4, Theme.TEXT);
 		if (act != null) {
 			boolean hot2 = mx >= W - 20 && mx < W && my >= STATUS_H && my < TOP;
 			Icons.draw(g, act, W - 6 - Icons.width(act), STATUS_H + 4, hot2 ? Theme.WHITE : accent());
+		}
+		if (act2 != null) {
+			boolean hot3 = mx >= W - ACTION2_LEFT_OF_EDGE && mx < W - 20 && my >= STATUS_H && my < TOP;
+			Icons.draw(g, act2, W - 24 - Icons.width(act2), STATUS_H + 4, hot3 ? Theme.WHITE : accent());
 		}
 	}
 
@@ -534,6 +585,9 @@ public final class Phone {
 			if (x < 22) {
 				click();
 				back();
+			} else if (x >= W - ACTION2_LEFT_OF_EDGE && x < W - 20 && a.action2() != null) {
+				click();
+				a.onAction2();
 			} else if (x >= W - 22 && a.action() != null) {
 				click();
 				a.onAction();

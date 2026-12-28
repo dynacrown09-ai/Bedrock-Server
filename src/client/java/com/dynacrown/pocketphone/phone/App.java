@@ -34,6 +34,14 @@ public abstract class App {
 	public void onAction() {
 	}
 
+	/** Icon name for a second header button, left of {@link #action()}, or null for none. */
+	public String action2() {
+		return null;
+	}
+
+	public void onAction2() {
+	}
+
 	/** Full-screen apps draw everything themselves (no header bar). */
 	public boolean fullScreen() {
 		return false;
