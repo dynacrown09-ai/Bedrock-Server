@@ -21,6 +21,7 @@ import com.dynacrown.pocketphone.phone.PhoneAudio;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -46,7 +47,8 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 final class McHost implements Host {
 	/** Photos are kept this large: enough for the phone's screen several times over. */
-	private static final int PHOTO_W = 640, PHOTO_H = 360;
+	/** The shape of the phone's screen, and how high a photo is kept at most. */
+	private static final int PW = 126, PH = 224, PHOTO_H = 720;
 
 	private final Minecraft mc;
 	private final Path dir;
@@ -55,6 +57,18 @@ final class McHost implements Host {
 	/** What the camera sees: the game's picture as it was when the phone was taken out, or after the last photo. */
 	private int[] view;
 	private int viewW, viewH;
+	/** Where the game draws its picture. */
+	private RenderTarget target;
+	/** Game ticks; until which of them a live picture is wanted; whether this tick has one already. */
+	private int clock, wantUntil = -1;
+	private boolean grabbed, wantSelfie, photoWanted, toldCamera;
+	/** Pictures asked of the game that have not come back yet. */
+	private int busy, busyTicks;
+	private int liveFrames, draws;
+	/** The front camera: the game looks at the player, and where it looked before. */
+	private boolean turned;
+	private CameraType before;
+	private final Map<String, Boolean> wide = new HashMap<>();
 	private final Map<String, int[]> small = new HashMap<>();
 	private List<String> photoNames;
 
@@ -82,6 +96,7 @@ final class McHost implements Host {
 	}
 
 	void stop() {
+		turnBack();
 		try {
 			audio.mic(false);
 		} catch (RuntimeException e) {
@@ -275,40 +290,116 @@ final class McHost implements Host {
 		return dir.resolve("photos");
 	}
 
-	/** Takes the game's picture as it is now, for the camera to look at. */
+	/** Takes the game's picture as it is now: what the camera shows until the first live picture is there. */
 	void look() {
-		grab(null, null);
+		grab(null, 1, null);
 	}
 
 	/** Takes the game's picture and keeps it as a photo; {@code after} runs when that is done. */
 	void shoot(Runnable after) {
-		String name = new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date(nowMillis())) + ".png";
-		if (!grab(name, after) && after != null) after.run();
+		if (!grab(photoName(), 1, after) && after != null) after.run();
 	}
 
-	private boolean grab(String saveAs, Runnable after) {
+	private String photoName() {
+		return new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date(nowMillis())) + ".png";
+	}
+
+	private RenderTarget target() {
+		if (target == null) target = Mc.mainTarget(mc);
+		return target;
+	}
+
+	/**
+	 * The game has drawn the world and nothing over it yet: this is what the camera sees. While
+	 * something on the phone looks through the camera, the picture is taken here once a tick.
+	 */
+	void worldDrawn() {
+		draws++;
+		if (photoWanted) {
+			photoWanted = false;
+			grab(photoName(), 1, null);
+			return;
+		}
+		if (clock > wantUntil || grabbed || busy > 0) return;
+		grabbed = true;
+		RenderTarget t = target();
+		if (t == null) return;
+		// The game makes the picture smaller itself, by whole steps: twice the phone's height is plenty.
+		grab(null, Math.max(1, t.height / (2 * PH)), null);
+	}
+
+	/** Once a tick. {@code shown}: the phone is in front of the player, so the camera may turn around. */
+	void cameraTick(boolean shown) {
+		clock++;
+		grabbed = false;
+		if (busy > 0 && ++busyTicks > 40) busy = 0;
+		boolean turn = shown && clock <= wantUntil && wantSelfie;
 		try {
-			RenderTarget target = Mc.mainTarget(mc);
-			if (target == null) return false;
-			Screenshot.takeScreenshot(target, image -> {
+			if (turn && !turned) {
+				before = mc.options.getCameraType();
+				mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+				turned = true;
+			} else if (!turn && turned) {
+				turnBack();
+			}
+		} catch (RuntimeException e) {
+			turned = false;
+		}
+	}
+
+	/** The front camera looks at the player; afterwards the game looks where it looked before. */
+	private void turnBack() {
+		if (!turned) return;
+		turned = false;
+		try {
+			if (mc.options.getCameraType() == CameraType.THIRD_PERSON_FRONT && before != null) mc.options.setCameraType(before);
+		} catch (RuntimeException e) {
+			// The player turns it back with F5.
+		}
+	}
+
+	/** How many live pictures the camera has taken, and how often the game has offered one. */
+	int liveFrames() {
+		return liveFrames;
+	}
+
+	int draws() {
+		return draws;
+	}
+
+	private boolean grab(String saveAs, int step, Runnable after) {
+		try {
+			RenderTarget t = target();
+			if (t == null) return false;
+			java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> got = image -> {
 				try (image) {
 					int w = image.getWidth(), h = image.getHeight();
 					int[] px = image.getPixels();
 					if (px != null && px.length >= w * h && w > 0 && h > 0) {
-						view = px;
-						viewW = w;
-						viewH = h;
+						if (saveAs == null || view == null) {
+							view = px;
+							viewW = w;
+							viewH = h;
+						}
 						if (saveAs != null) keep(saveAs, px, w, h);
+						else if (step > 0) liveFrames++;
 					}
 				} catch (RuntimeException e) {
 					PocketPhone.LOGGER.warn("The camera's picture could not be read: {}", e.toString());
 				} finally {
+					busy = Math.max(0, busy - 1);
 					if (after != null) after.run();
 				}
-			});
+			};
+			busy++;
+			busyTicks = 0;
+			if (step > 1) Screenshot.takeScreenshot(t, step, got);
+			else Screenshot.takeScreenshot(t, got);
 			return true;
 		} catch (RuntimeException e) {
-			PocketPhone.LOGGER.warn("The camera could not take a picture: {}", e.toString());
+			busy = Math.max(0, busy - 1);
+			if (!toldCamera) PocketPhone.LOGGER.warn("The camera could not take a picture: {}", e.toString());
+			toldCamera = true;
 			return false;
 		}
 	}
@@ -335,14 +426,17 @@ final class McHost implements Host {
 		return out;
 	}
 
+	/** A photo is kept upright, as the camera showed it: the middle of the game's picture. */
 	private void keep(String name, int[] px, int w, int h) {
 		try {
-			int[] shot = fit(px, w, h, PHOTO_W, PHOTO_H);
-			BufferedImage img = new BufferedImage(PHOTO_W, PHOTO_H, BufferedImage.TYPE_INT_RGB);
-			img.setRGB(0, 0, PHOTO_W, PHOTO_H, shot, 0, PHOTO_W);
+			int ph = Math.max(PH, Math.min(PHOTO_H, h)), pw = ph * PW / PH;
+			int[] shot = fit(px, w, h, pw, ph);
+			BufferedImage img = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+			img.setRGB(0, 0, pw, ph, shot, 0, pw);
 			Files.createDirectories(photoDir());
 			ImageIO.write(img, "png", photoDir().resolve(name).toFile());
 			photoNames = null;
+			wide.put(name, false);
 		} catch (IOException | RuntimeException e) {
 			PocketPhone.LOGGER.warn("A photo could not be kept: {}", e.toString());
 		}
@@ -350,12 +444,45 @@ final class McHost implements Host {
 
 	@Override
 	public void takePhoto(boolean selfie) {
-		PocketPhoneClient.photo();
+		// With the live picture the photo is taken there and then. Without it the phone has to step out of the picture first.
+		if (liveFrames > 0) photoWanted = true;
+		else PocketPhoneClient.photo();
+	}
+
+	/** Photos from before the camera filmed upright lie on their side. */
+	@Override
+	public boolean photoWide(String name) {
+		Boolean known = wide.get(name);
+		if (known != null) return known;
+		boolean is = false;
+		Path p = photo(name);
+		if (p != null) {
+			try (javax.imageio.stream.ImageInputStream in = ImageIO.createImageInputStream(p.toFile())) {
+				java.util.Iterator<javax.imageio.ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
+				if (readers != null && readers.hasNext()) {
+					javax.imageio.ImageReader r = readers.next();
+					try {
+						r.setInput(in);
+						is = r.getWidth(0) > r.getHeight(0);
+					} finally {
+						r.dispose();
+					}
+				}
+			} catch (IOException | RuntimeException e) {
+				// Shown upright.
+			}
+		}
+		if (wide.size() > 500) wide.clear();
+		wide.put(name, is);
+		return is;
 	}
 
 	@Override
 	public int[] viewPixels(int w, int h, boolean selfie) {
 		if (w <= 0 || h <= 0) return new int[0];
+		// Someone looks through the camera: from now on, and for a little while, the picture is taken live.
+		wantUntil = clock + 3;
+		wantSelfie = selfie;
 		if (view != null) return fit(view, viewW, viewH, w, h);
 		// Nothing seen yet: an evening sky, so that the camera is not black.
 		int[] out = new int[w * h];

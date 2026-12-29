@@ -111,6 +111,16 @@ public final class Protocol {
 	// is never turned into the other. Both can be taken out again as the items they were.
 
 	/** Every DynaBank packet type starts with this. */
+	// ---- the torch
+	/**
+	 * Client to server, {@code on}: the phone's torch was switched on or off. While it is on the
+	 * server keeps an unseen light where the player's head is, and takes it away again afterwards.
+	 */
+	public static final String LAMP = "lamp.";
+	public static final String LAMP_SET = "lamp.set";
+	/** As bright as a lantern: it reaches well past the blocks next to the player. */
+	public static final int LAMP_LEVEL = 15;
+
 	public static final String BANK = "bank.";
 	// client -> server
 	public static final String BANK_SYNC = "bank.sync";
@@ -269,13 +279,19 @@ public final class Protocol {
 	/** The size of a video's pictures. Videos filmed before it was raised are half as wide and high. */
 	public static final int CLIP_W = 216;
 	public static final int CLIP_H = 120;
+	/**
+	 * What the camera films since videos fill the phone's screen: upright, one pixel of the video
+	 * for one of the display. The lying shape above is what it filmed before; such videos still play.
+	 */
+	public static final int CLIP_TALL_W = 126;
+	public static final int CLIP_TALL_H = 224;
 	/** Pictures a second: one for every tick of the game. Older videos have half as many and still play. */
 	public static final int CLIP_FPS = 20;
 	public static final int CLIP_FPS_OLD = 10;
 	/** Twenty seconds. */
 	public static final int CLIP_MAX_FRAMES = 400;
 	/** No file of {@link #CLIP_MAX_FRAMES} pictures is larger than this. */
-	public static final int TOK_MAX_BYTES = 21_000_000;
+	public static final int TOK_MAX_BYTES = 23_000_000;
 	/** All videos on the server together; beyond it the oldest are dropped, as beyond {@link #TOK_KEPT}. */
 	public static final long TOK_TOTAL_BYTES = 160_000_000L;
 	/** Bytes in one chunk of an upload (18 400 characters; a multiple of 3, so that base64 fills it exactly), and in one part of a download (200 000). */

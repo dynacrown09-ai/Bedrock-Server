@@ -138,22 +138,29 @@ final class TokTest {
 		eq("video: a speed no camera films at", -1, ClipBook.frames(fast));
 		eq("video: the old speed plays at the old speed", 20_000, Clip.read(slow).millis());
 		eq("video: what the server takes, the phone can play", 12, Clip.read(good).frames.size());
-		eq("video: pictures are twice as fine as the phone's own pixels", "216x120 108x60", Clip.PW + "x" + Clip.PH + " " + Clip.W + "x" + Clip.H);
+		eq("video: the camera films upright, the whole of the phone's screen", "126x224 126x224 true", Clip.PW + "x" + Clip.PH + " " + Clip.W + "x" + Clip.H + " " + (Clip.W == Phone.W && Clip.H == Phone.H));
+		eq("video: a new one says its shape", "126x224", Clip.read(good).w + "x" + Clip.read(good).h);
+		// A video from before they were upright: lying on its side. It still plays, in its own shape.
+		byte[] lying = oldVideo(3, Clip.OLD_W, Clip.OLD_H, 20);
+		Clip lay = Clip.read(lying);
+		eq("video: one that lies on its side is still taken and keeps its shape", "3 216x120", ClipBook.frames(lying) + " " + (lay == null ? null : lay.w + "x" + lay.h));
+		eq("video: and is shown whole, in the middle of the screen", "0,77,126,70", java.util.Arrays.toString(Clip.fit(216, 120, 0, 0, Phone.W, Phone.H)).replaceAll("[\\[\\] ]", ""));
+		eq("video: an upright one fills the screen", "0,0,126,224", java.util.Arrays.toString(Clip.fit(Clip.PW, Clip.PH, 0, 0, Phone.W, Phone.H)).replaceAll("[\\[\\] ]", ""));
 
 		// A video from before the pictures grew: half as wide, half as high.
 		byte[] old = oldVideo(3);
 		Clip was = Clip.read(old);
 		eq("video: an old, smaller video is still taken", 3, ClipBook.frames(old));
 		int[] f2 = was == null ? new int[0] : was.frames.get(2);
-		eq("video: and plays, every pixel four wide and four high", true, was != null && was.w == Clip.PW && was.h == Clip.PH && f2.length == Clip.PW * Clip.PH
-				&& f2[0] == 0xFF0000FF && f2[3] == f2[0] && f2[3 * Clip.PW + 3] == f2[0]
-				&& f2[4 * Clip.PW + 4] == 0xFFFF0000 && f2[7 * Clip.PW + 7] == 0xFFFF0000 && f2[8 * Clip.PW + 8] == 0xFF0000FF);
+		eq("video: and plays, every pixel four wide and four high", true, was != null && was.w == Clip.OLD_W && was.h == Clip.OLD_H && f2.length == Clip.OLD_W * Clip.OLD_H
+				&& f2[0] == 0xFF0000FF && f2[3] == f2[0] && f2[3 * Clip.OLD_W + 3] == f2[0]
+				&& f2[4 * Clip.OLD_W + 4] == 0xFFFF0000 && f2[7 * Clip.OLD_W + 7] == 0xFFFF0000 && f2[8 * Clip.OLD_W + 8] == 0xFF0000FF);
 		// And one from the size in between.
 		byte[] mid = oldVideo(3, 108, 60, 20);
 		Clip midClip = Clip.read(mid);
 		int[] m2 = midClip == null ? new int[0] : midClip.frames.get(1);
-		eq("video: a video of the middle size is taken and plays doubled", true, ClipBook.frames(mid) == 3 && midClip != null && m2.length == Clip.PW * Clip.PH
-				&& m2[2 * Clip.PW + 2] == 0xFFFF0000 && m2[3 * Clip.PW + 3] == 0xFFFF0000 && m2[4 * Clip.PW + 4] == 0xFF0000FF && m2[Clip.PW + 1] == 0xFF0000FF);
+		eq("video: a video of the middle size is taken and plays doubled", true, ClipBook.frames(mid) == 3 && midClip != null && m2.length == Clip.OLD_W * Clip.OLD_H
+				&& m2[2 * Clip.OLD_W + 2] == 0xFFFF0000 && m2[3 * Clip.OLD_W + 3] == 0xFFFF0000 && m2[4 * Clip.OLD_W + 4] == 0xFF0000FF && m2[Clip.OLD_W + 1] == 0xFF0000FF);
 		byte[] odd = old.clone();
 		odd[5] = 55;
 		eq("video: any other size is not", "-1 true", ClipBook.frames(odd) + " " + (Clip.read(odd) == null));
@@ -463,10 +470,10 @@ final class TokTest {
 
 		// Like.
 		Tok.Video v = app.current();
-		tap(sim, 8 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 10);
 		ticks(sim, 2);
 		eq("app: the heart likes", "1 true", v.likes + " " + v.liked);
-		tap(sim, 8 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 10);
 		ticks(sim, 2);
 		eq("app: and takes it back", "0 false", v.likes + " " + v.liked);
 
@@ -476,7 +483,7 @@ final class TokTest {
 		ticks(sim, 8);
 		v = app.current();
 		eq("app: the Nether video has two comments", "2 2", v.id + " " + v.commentCount);
-		tap(sim, 8 + 28 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 1 * TokApp.ACTION_STEP + 10);
 		ticks(sim, 2);
 		eq("app: the bubble opens them", true, p.current() instanceof TokCommentsApp && sim.textDrawn("Alex") && sim.textDrawn("lost my whole") && sim.textDrawn("worth it for the"));
 		p.typed("how deep is it?");
@@ -490,13 +497,13 @@ final class TokTest {
 
 		// Save to the phone.
 		eq("app: no videos on the phone yet", 0, Clip.list(Clip.dir(sim.host)).size());
-		tap(sim, 8 + 3 * 28 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 3 * TokApp.ACTION_STEP + 10);
 		List<String> mine = Clip.list(Clip.dir(sim.host));
 		eq("app: Save puts it among the phone's own videos", "1 true", mine.size() + " " + mine.get(0).equals(v.savedAs));
 		Clip kept = Clip.load(Clip.dir(sim.host), mine.get(0));
 		eq("app: picture for picture the same", true, kept.frames.size() == 70 && Arrays.equals(kept.frames.get(69), tok.clip(v).frames.get(69)));
 		for (int i = 0; i < 60; i++) sim.tick();
-		tap(sim, 8 + 3 * 28 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 3 * TokApp.ACTION_STEP + 10);
 		eq("app: saving twice keeps one", 1, Clip.list(Clip.dir(sim.host)).size());
 
 		// Memory: only a few videos are held at once.
@@ -515,7 +522,7 @@ final class TokTest {
 		TokApp app = new TokApp();
 		p.launch(app);
 		ticks(sim, 3);
-		tap(sim, 8 + 2 * 28 + 13, TokApp.ACTIONS_Y + 10);
+		tap(sim, TokApp.ACTIONS_X + 11, TokApp.ACTIONS_Y + 2 * TokApp.ACTION_STEP + 10);
 		eq("share: Send opens the page with the link", true, p.current() instanceof TokShareApp && sim.textDrawn("dynatok://v/4") && sim.textDrawn("Copy link") && sim.textDrawn("Alex"));
 		TokShareApp share = (TokShareApp) p.current();
 		tap(sim, 60, Phone.TOP + 5 + 11 + 18 + 6);
@@ -651,7 +658,7 @@ final class TokTest {
 		tap(sim, Phone.W - 30, Phone.STATUS_H + 8);
 		eq("post: the bin asks first", true, sim.textDrawn("Delete video?") && p.tok.videos().size() == 6);
 		p.back();
-		eq("post: back means no", true, sim.textDrawn("DynaTok") && p.tok.videos().size() == 6);
+		eq("post: back means no", true, !sim.textDrawn("Delete video?") && sim.textDrawn("1 of 6") && p.tok.videos().size() == 6);
 		tap(sim, Phone.W - 30, Phone.STATUS_H + 8);
 		tap(sim, Phone.W - 10, Phone.STATUS_H + 8);
 		ticks(sim, 3);

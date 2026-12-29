@@ -84,7 +84,7 @@ final class AppsTest {
 		eq("names and texts can be drawn by the phone's font", true, fits);
 		eq("every ready app opens something real", true, opens);
 		eq("every other app has nothing to open and says what it waits for", true, honest);
-		eq("thirty-two of them are ready", "32 32", ready + " " + Catalog.planReady());
+		eq("thirty-four of them are ready", "34 34", ready + " " + Catalog.planReady());
 		eq("groups", "0 0 1 2 6 7 8 8", Catalog.PLAN.get(0).group() + " " + Catalog.PLAN.get(9).group() + " " + Catalog.PLAN.get(10).group() + " "
 				+ Catalog.PLAN.get(22).group() + " " + Catalog.PLAN.get(81).group() + " " + Catalog.PLAN.get(82).group() + " "
 				+ Catalog.PLAN.get(94).group() + " " + Catalog.PLAN.get(99).group());
@@ -93,7 +93,7 @@ final class AppsTest {
 		Sim sim = phone(tmp, "list");
 		Phone p = sim.phone;
 		p.launch(new StoreApp());
-		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("32 ready >"));
+		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("34 ready >"));
 		tap(sim, 60, 80);
 		eq("a tap opens it", "All apps", p.current().title());
 		eq("it starts with the first group", true, sim.textDrawn("CORE & SYSTEM") && sim.textDrawn("8/10") && sim.textDrawn("Settings") && sim.textDrawn("Manager"));
@@ -110,9 +110,9 @@ final class AppsTest {
 		tap(sim, 50, Phone.TOP + 4 + 18 + 20 + 8);
 		eq("the row opens its page", true, p.current() instanceof StoreSoonApp && sim.textDrawn("Built in") && sim.textDrawn("Open"));
 
-		Catalog.Planned bank = Catalog.PLAN.get(46);
+		Catalog.Planned bank = Catalog.PLAN.get(49);
 		p.launch(new StoreSoonApp(bank));
-		eq("a planned app says so", true, "Bank".equals(p.current().title()) && sim.textDrawn("Coming soon") && sim.textDrawn("Not available yet") && sim.textDrawn("WAITS FOR"));
+		eq("a planned app says so", true, "Auction House".equals(p.current().title()) && sim.textDrawn("Coming soon") && sim.textDrawn("Not available yet") && sim.textDrawn("WAITS FOR"));
 		eq("and offers nothing to open or get", false, sim.textDrawn("Open") || sim.textDrawn("Get") || sim.textDrawn("GET"));
 		int before = p.store.apps().size();
 		for (int y = Phone.TOP; y < Phone.BOTTOM; y += 6) tap(sim, 63, y);

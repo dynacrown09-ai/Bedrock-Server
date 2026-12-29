@@ -18,8 +18,9 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /** Puts one of this phone's videos up on DynaTok: choose it, write a line about it, post. */
 public final class TokPostApp extends App {
-	private static final int TW = Clip.W / 2;
-	private static final int TH = Clip.H / 2;
+	/** A video in the list: the middle of its first picture. */
+	private static final int TW = 54;
+	private static final int TH = 30;
 	private static final int FOOT = 42;
 
 	private final Scroller scroll = new Scroller();
@@ -79,7 +80,7 @@ public final class TokPostApp extends App {
 		return thumbs.computeIfAbsent(name, n -> {
 			Clip c = Clip.load(Clip.dir(phone.host), n, 1);
 			lengths.put(n, c == null ? "" : Clip.time(c.totalMillis()));
-			return c == null || c.frames.isEmpty() ? new int[0] : c.frames.get(0);
+			return c == null || c.frames.isEmpty() ? new int[0] : Clip.cut(c.frames.get(0), c.w, c.h, TW, TH);
 		});
 	}
 
@@ -104,7 +105,7 @@ public final class TokPostApp extends App {
 			if (on) Draw.round(g, x - 2, ty - 2, TW + 4, TH + 4, 3, accent());
 			int[] px = thumb(name);
 			if (px.length == 0) g.fill(x, ty, TW, TH, Theme.CARD_HI);
-			else g.image(px, Clip.PW, Clip.PH, x, ty, TW, TH);
+			else g.image(px, TW, TH, x, ty, TW, TH);
 			g.text(lengths.getOrDefault(name, ""), x, ty + TH + 3, on ? Theme.TEXT : Theme.SUB);
 			hit(x - 2, ty - 2, TW + 4, TH + 14, () -> {
 				phone.click();

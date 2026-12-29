@@ -41,6 +41,7 @@ final class ServerSide {
 		ServerLifecycleEvents.SERVER_STOPPING.register(s -> stopping());
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
 			if (phones == null) return;
+			Lamps.tick(s, phones);
 			// The bank's books are written within a second of a change: money and the things in the shop are nowhere else.
 			if (s.getTickCount() % SAVE_EVERY == 0 ? phones.dirty() : s.getTickCount() % 20 == 0 && phones.urgent()) save();
 		});
@@ -91,6 +92,8 @@ final class ServerSide {
 	}
 
 	private static void stopping() {
+		// No light of a torch stays behind in the saved world.
+		Lamps.clear();
 		if (phones != null) save();
 		phones = null;
 		server = null;

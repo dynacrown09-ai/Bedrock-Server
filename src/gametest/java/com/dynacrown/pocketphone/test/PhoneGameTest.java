@@ -113,6 +113,44 @@ public class PhoneGameTest implements FabricClientGameTest {
 		}
 	}
 
+	private static int emeralds(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			int n = 0;
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+					net.minecraft.world.item.ItemStack stack = p.getInventory().getItem(i);
+					if (stack.getItem() == net.minecraft.world.item.Items.EMERALD) n += stack.getCount();
+				}
+			}
+			return n;
+		});
+	}
+
+	/** True when a light block stands where the player's head is. */
+	private static boolean lit(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.core.BlockPos head = net.minecraft.core.BlockPos.containing(p.getX(), p.getEyeY(), p.getZ());
+				if (p.level().getBlockState(head).getBlock() == net.minecraft.world.level.block.Blocks.LIGHT) return true;
+			}
+			return false;
+		});
+	}
+
+	/** Light blocks within a few blocks of the player. */
+	private static int lights(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			int n = 0;
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.core.BlockPos at = p.blockPosition();
+				for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(at.offset(-6, -3, -6), at.offset(6, 4, 6))) {
+					if (p.level().getBlockState(pos).getBlock() == net.minecraft.world.level.block.Blocks.LIGHT) n++;
+				}
+			}
+			return n;
+		});
+	}
+
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
@@ -209,11 +247,72 @@ public class PhoneGameTest implements FabricClientGameTest {
 			tap(context, 77, 195);
 			context.waitTicks(10);
 			picture(context, "7-camera");
-			tap(context, 63, 180);
-			context.waitTicks(60);
+			context.waitTicks(20);
+			int[] seen = context.computeOnClient(mc -> PocketPhoneClient.cameraCounts());
+			check("the game shows the camera its picture before the phone is drawn over it (" + seen[1] + " times)", seen[1] > 0);
+			check("the camera looks at the world while the phone is shown (" + seen[0] + " pictures in a second)", seen[0] >= 5);
+			report.add("     the camera, full screen: " + pace(context) + "; the phone's own part " + context.computeOnClient(mc -> PocketPhoneClient.drawing()));
+			tap(context, 63, 188);
+			context.waitTicks(40);
 			check("the camera keeps a photo", photos() == before + 1);
-			check("the phone is back after the photo", phoneShown(context));
+			check("the phone stays in the hand for the photo", phoneShown(context));
 			picture(context, "8-after-the-photo");
+
+			// A video: the player turns while it films, so every picture has to be another one.
+			tap(context, 86, 160);
+			context.waitTicks(5);
+			tap(context, 63, 188);
+			for (int i = 0; i < 30; i++) {
+				world.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ ~6 ~");
+				context.waitTicks(1);
+			}
+			tap(context, 63, 188);
+			context.waitTicks(10);
+			String film = context.computeOnClient(mc -> PocketPhoneClient.test("video"));
+			report.add("     the video: " + film);
+			int fresh = 0;
+			try {
+				fresh = Integer.parseInt(film.replaceAll(".*pictures, (\\d+) of them new", "$1"));
+			} catch (NumberFormatException e) {
+				// No video.
+			}
+			check("a video is upright and moves with the player (" + film + ")", film.startsWith("126x224") && fresh >= 10);
+			context.waitTicks(10);
+			picture(context, "8a-video-full-screen");
+
+			// The shop draws the game's own pictures of the things in the inventory.
+			world.getServer().runCommand("give @a minecraft:emerald 5");
+			world.getServer().runCommand("give @a minecraft:diamond_sword 1");
+			context.waitTicks(10);
+			context.computeOnClient(mc -> PocketPhoneClient.test("shop"));
+			context.waitTicks(15);
+			picture(context, "8b-shop-sell");
+			check("the shop shows without the phone going away", phoneShown(context));
+
+			// The bank takes real emeralds and gives them back.
+			context.computeOnClient(mc -> PocketPhoneClient.test("pay in"));
+			context.waitTicks(15);
+			String paid = context.computeOnClient(mc -> PocketPhoneClient.test("money"));
+			int left = emeralds(world);
+			check("paying in takes the emeralds out of the inventory (" + paid + ", " + left + " carried)", paid.startsWith("$3 ") && left == 2);
+			context.computeOnClient(mc -> PocketPhoneClient.test("take out"));
+			context.waitTicks(15);
+			paid = context.computeOnClient(mc -> PocketPhoneClient.test("money"));
+			left = emeralds(world);
+			check("taking out gives them back (" + paid + ", " + left + " carried)", paid.startsWith("$0 ") && left == 5);
+
+			// The torch: a light where the player's head is, for as long as it is on.
+			check("no light at the player before the torch is on", !lit(world));
+			context.computeOnClient(mc -> PocketPhoneClient.test("torch on"));
+			context.waitTicks(10);
+			check("the torch lights the world at the player", lit(world));
+			world.getServer().runCommand("execute as @a at @s run tp @s ~3 ~ ~");
+			context.waitTicks(10);
+			check("the light comes along when the player moves", lit(world));
+			check("and leaves no light behind", lights(world) == 1);
+			context.computeOnClient(mc -> PocketPhoneClient.test("torch off"));
+			context.waitTicks(10);
+			check("the torch off: the light is gone", !lit(world) && lights(world) == 0);
 
 			for (int i = 0; i < 4 && phoneShown(context); i++) {
 				context.getInput().pressKey(KEY_ESCAPE);

@@ -57,7 +57,7 @@ public final class BtPickApp extends App {
 		return thumbs.computeIfAbsent(name, n -> {
 			if (kind == Bluetooth.Kind.PHOTO) return phone.host.photoPixels(n, TW, TH);
 			Clip c = Clip.load(Clip.dir(phone.host), n, 1);
-			return c == null || c.frames.isEmpty() ? new int[0] : Clip.shrink(c.frames.get(0), c.w, c.h, TW, TH);
+			return c == null || c.frames.isEmpty() ? new int[0] : Clip.cut(c.frames.get(0), c.w, c.h, TW, TH);
 		});
 	}
 

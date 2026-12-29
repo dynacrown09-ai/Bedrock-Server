@@ -15,22 +15,26 @@ import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
 
 /**
- * Photos and videos. The viewfinder shows what the player is looking at, live but small; a
- * photo is a full screenshot taken by the game, a video is the viewfinder picture itself, ten
- * times a second for up to twenty seconds.
+ * Photos and videos. The picture fills the whole screen, as on a real phone: it is what the
+ * player looks at, as it is this very moment, without the phone in front of it. A photo is that
+ * picture kept large; a video is the picture itself, taken every tick for up to twenty seconds.
  */
 public final class CameraApp extends App {
 	/** A video shorter than this is thrown away: it was a slip of the finger. */
 	/** Half a second. */
 	private static final int MIN_FRAMES = Clip.FPS / 2;
-	private static final int VX = (Phone.W - Clip.W) / 2;
-	private static final int VY = 38;
+	/** Where the round button is, for the checks. */
+	public static final int SHUTTER_X = Phone.W / 2, SHUTTER_Y = 188;
+	/** The row with PHOTO and VIDEO. */
+	public static final int MODES_Y = 154;
 
 	private boolean selfie;
 	private boolean video;
 	private List<int[]> filming;
 	private int[] view;
 	private int ticks;
+	/** Ticks left of the white blink that says a photo was taken. */
+	private int flash;
 
 	@Override
 	public String title() {
@@ -64,6 +68,7 @@ public final class CameraApp extends App {
 	public void tick() {
 		// Every tick: the speed of a video, and of the viewfinder.
 		ticks++;
+		if (flash > 0) flash--;
 		view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
 		if (filming == null) return;
 		if (view == null) {
@@ -78,6 +83,7 @@ public final class CameraApp extends App {
 	public void shutter() {
 		if (!video) {
 			phone.sound(Host.Sound.SHUTTER);
+			flash = 3;
 			phone.host.takePhoto(selfie);
 		} else if (filming != null) {
 			finish();
@@ -132,112 +138,93 @@ public final class CameraApp extends App {
 
 	@Override
 	public void render(Gfx g, int mx, int my) {
-		g.fill(0, 0, Phone.W, Phone.H, 0xFF050607);
 		boolean rec = filming != null;
-		Icons.draw(g, "back", 7, 17, Theme.WHITE);
-		hit(0, 11, 24, 18, () -> {
-			phone.click();
-			phone.back();
-		});
+		// The picture: all of the screen.
+		if (view != null) {
+			g.image(view, Clip.PW, Clip.PH, 0, 0, Phone.W, Phone.H);
+		} else {
+			g.fill(0, 0, Phone.W, Phone.H, 0xFF12151A);
+			BigIcon.draw(g, selfie ? "person" : "camera", Phone.W / 2, 84, 2, Theme.DIM);
+			Draw.textC(g, "No picture here.", Phone.W / 2, 104, Theme.SUB);
+			Draw.textC(g, "Photos still work.", Phone.W / 2, 114, Theme.SUB);
+		}
+		if (flash > 0) g.fill(0, 0, Phone.W, Phone.H, (flash * 70) << 24 | 0xFFFFFF);
+
+		// Above the picture: the way back, and what the camera is doing.
+		overlayBar(g, mx, my);
 		if (rec) {
 			String t = Clip.time(filmedMillis());
 			int tw = g.textWidth(t);
 			int x = Phone.W / 2 - (tw + 8) / 2;
-			if (filming.size() / 5 % 2 == 0) Draw.circle(g, x + 2, 20, 2, Theme.RED);
-			g.text(t, x + 8, 17, Theme.WHITE);
+			Draw.round(g, x - 4, 13, tw + 16, 12, 5, 0xC0D8362F);
+			if (filming.size() / 5 % 2 == 0) Draw.circle(g, x + 2, 19, 2, Theme.WHITE);
+			g.text(t, x + 8, 15, Theme.WHITE);
+			// How much of the twenty seconds is used.
+			g.fill(0, Phone.TOP, Phone.W, 2, 0x60000000);
+			g.fill(0, Phone.TOP, Phone.W * filming.size() / Clip.MAX_FRAMES, 2, Theme.RED);
 		} else {
-			Draw.textC(g, selfie ? "SELFIE" : video ? "VIDEO" : "PHOTO", Phone.W / 2, 17, Theme.YELLOW);
+			Draw.textC(g, selfie ? "SELFIE" : video ? "VIDEO" : "PHOTO", Phone.W / 2, 15, Theme.YELLOW);
 		}
 
-		// Viewfinder.
-		int vw = Clip.W, vh = Clip.H;
-		g.fill(VX - 2, VY - 2, vw + 4, vh + 4, rec ? Theme.RED : 0xFF1B1F27);
-		if (view != null) {
-			g.image(view, Clip.PW, Clip.PH, VX, VY, Clip.W, Clip.H);
-		} else {
-			g.fill(VX, VY, vw, vh, 0xFF12151A);
-			BigIcon.draw(g, selfie ? "person" : "camera", Phone.W / 2, VY + 16, 2, Theme.DIM);
-			Draw.textC(g, "No picture here.", Phone.W / 2, VY + 34, Theme.SUB);
-			Draw.textC(g, "Photos still work.", Phone.W / 2, VY + 44, Theme.SUB);
+		// Below it: photo or video, and the round button.
+		g.gradient(0, MODES_Y - 22, Phone.W, Phone.H - MODES_Y + 22, 0x00000000, 0xD0000000);
+		int pw = 42;
+		if (!rec) {
+			for (int i = 0; i < 2; i++) {
+				boolean on = video == (i == 1);
+				int x = Phone.W / 2 - pw - 2 + i * (pw + 4);
+				Draw.round(g, x, MODES_Y, pw, 13, 5, on ? (i == 1 ? Theme.RED : accent()) : 0x90101216);
+				Draw.textC(g, i == 0 ? "PHOTO" : "VIDEO", x + pw / 2, MODES_Y + 3, on ? Theme.WHITE : 0xFFD0D4DC);
+				boolean want = i == 1;
+				hit(x, MODES_Y, pw, 13, () -> {
+					if (filming != null || video == want) return;
+					phone.click();
+					video = want;
+				});
+			}
 		}
-		int c = 0xB0FFFFFF;
-		int l = 7;
-		g.fill(VX + 4, VY + 4, l, 1, c);
-		g.fill(VX + 4, VY + 4, 1, l, c);
-		g.fill(VX + vw - 4 - l, VY + 4, l, 1, c);
-		g.fill(VX + vw - 5, VY + 4, 1, l, c);
-		g.fill(VX + 4, VY + vh - 5, l, 1, c);
-		g.fill(VX + 4, VY + vh - 4 - l, 1, l, c);
-		g.fill(VX + vw - 4 - l, VY + vh - 5, l, 1, c);
-		g.fill(VX + vw - 5, VY + vh - 4 - l, 1, l, c);
 
-		// How much of the twenty seconds is used.
-		int y = VY + vh + 8;
-		if (video) {
-			g.fill(VX, y, vw, 3, Theme.CARD_HI);
-			if (rec) g.fill(VX, y, vw * filming.size() / Clip.MAX_FRAMES, 3, Theme.RED);
-		}
-		y += 9;
-		String line = rec ? "Filming, up to " + Clip.time(Clip.MAX_SECONDS * 1000L)
-				: video ? "Films up to " + Clip.MAX_SECONDS + " seconds"
-				: "Tap to take a photo";
-		Draw.textC(g, line, Phone.W / 2, y, rec ? Theme.TEXT : Theme.SUB);
-
-		// Photo or video.
-		y += 16;
-		int pw = 46;
-		for (int i = 0; i < 2; i++) {
-			boolean on = video == (i == 1);
-			int x = Phone.W / 2 - pw - 2 + i * (pw + 4);
-			Draw.round(g, x, y, pw, 14, 5, on ? (i == 1 ? Theme.RED : accent()) : Theme.CARD);
-			Draw.textC(g, i == 0 ? "PHOTO" : "VIDEO", x + pw / 2, y + 4, on ? Theme.WHITE : rec ? Theme.DIM : Theme.SUB);
-			boolean want = i == 1;
-			hit(x, y, pw, 14, () -> {
-				if (filming != null || video == want) return;
+		int by = SHUTTER_Y;
+		int cx = SHUTTER_X;
+		List<String> photos = phone.host.photos();
+		if (!rec) {
+			Draw.round(g, 14, by - 11, 22, 22, 5, 0xC0FFFFFF);
+			if (!photos.isEmpty()) {
+				int[] px = phone.host.photoPixels(photos.get(0), 10, 10);
+				if (px != null) Draw.image(g, px, 10, 10, 15, by - 10, 2);
+			} else {
+				Draw.round(g, 15, by - 10, 20, 20, 4, 0xFF20242C);
+				Icons.drawC(g, "photos", 25, by, Theme.DIM);
+			}
+			hit(10, by - 15, 30, 30, () -> {
+				if (filming != null) return;
 				phone.click();
-				video = want;
+				phone.launch(new GalleryApp(video));
 			});
 		}
 
-		// Controls.
-		int by = 180;
-		int cx = Phone.W / 2;
-		List<String> photos = phone.host.photos();
-		Draw.round(g, 14, by - 11, 22, 22, 5, Theme.CARD_HI);
-		if (!photos.isEmpty()) {
-			int[] px = phone.host.photoPixels(photos.get(0), 9, 9);
-			if (px != null) Draw.image(g, px, 9, 9, 16, by - 9, 2);
-		} else {
-			Icons.drawC(g, "photos", 25, by, Theme.DIM);
-		}
-		hit(10, by - 15, 30, 30, () -> {
-			if (filming != null) return;
-			phone.click();
-			phone.launch(new GalleryApp(video));
-		});
-
-		boolean hot = over(mx, my, cx - 16, by - 16, 32, 32);
-		Draw.circle(g, cx, by, 15, Theme.WHITE);
-		Draw.circle(g, cx, by, 13, 0xFF050607);
+		// White ring; inside it white for a photo, red for a video, a red square while filming.
+		boolean hot = over(mx, my, cx - 17, by - 17, 34, 34);
+		Draw.circle(g, cx, by, 16, Theme.WHITE);
+		Draw.circle(g, cx, by, 14, 0xFF050607);
 		if (rec) {
 			Draw.round(g, cx - 6, by - 6, 13, 13, 3, hot ? Draw.lighten(Theme.RED, 0.15f) : Theme.RED);
 		} else if (video) {
-			Draw.circle(g, cx, by, 11, hot ? Draw.lighten(Theme.RED, 0.15f) : Theme.RED);
+			Draw.circle(g, cx, by, 12, hot ? Draw.lighten(Theme.RED, 0.15f) : Theme.RED);
 		} else {
-			Draw.circle(g, cx, by, 11, hot ? 0xFFD8DCE4 : Theme.WHITE);
+			Draw.circle(g, cx, by, 12, hot ? 0xFFD8DCE4 : Theme.WHITE);
 		}
-		hit(cx - 16, by - 16, 32, 32, this::shutter);
+		hit(cx - 17, by - 17, 34, 34, this::shutter);
 
-		Draw.circle(g, Phone.W - 25, by, 11, Theme.CARD_HI);
-		Icons.drawC(g, "flip", Phone.W - 25, by, rec ? Theme.DIM : Theme.WHITE);
-		hit(Phone.W - 40, by - 15, 30, 30, () -> {
-			if (filming != null) return;
-			phone.click();
-			selfie = !selfie;
-			view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
-		});
-		int videos = Clip.list(Clip.dir(phone.host)).size();
-		String count = video ? videos + (videos == 1 ? " video" : " videos") : photos.size() + (photos.size() == 1 ? " photo" : " photos");
-		Draw.textC(g, count, cx, by + 22, Theme.DIM);
+		if (!rec) {
+			Draw.circle(g, Phone.W - 25, by, 11, 0x90101216);
+			Icons.drawC(g, "flip", Phone.W - 25, by, Theme.WHITE);
+			hit(Phone.W - 40, by - 15, 30, 30, () -> {
+				if (filming != null) return;
+				phone.click();
+				selfie = !selfie;
+				view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
+			});
+		}
 	}
 }

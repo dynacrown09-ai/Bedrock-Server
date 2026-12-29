@@ -20,9 +20,9 @@ public final class GalleryApp extends App {
 	private static final int TH = 12;
 	private static final int CELL_W = TW * 2;
 	private static final int CELL_H = TH * 2;
-	/** A photo is shown with one of its pixels for one of the screen. */
-	private static final int VW = 116;
-	private static final int VH = 72;
+	/** Where the buttons of a photo that fills the screen are, for the checks. */
+	public static final int POST_Y = Phone.BOTTOM - 22;
+	public static final int DELETE_Y = 118;
 
 	private final Scroller scroll = new Scroller();
 	private final Consumer<String> onPick;
@@ -32,6 +32,8 @@ public final class GalleryApp extends App {
 	private boolean videos;
 	/** First picture and length of each video, read once. */
 	private final Map<String, Clip> posters = new HashMap<>();
+	/** The middle of each first picture, cut to the shape of a cell. */
+	private final Map<String, int[]> thumbs = new HashMap<>();
 
 	public GalleryApp() {
 		this(null);
@@ -60,7 +62,13 @@ public final class GalleryApp extends App {
 
 	@Override
 	public String action() {
-		return viewing == null ? null : confirm ? "check" : "trash";
+		return viewing == null || confirm ? null : "trash";
+	}
+
+	/** A photo that is looked at fills the screen. */
+	@Override
+	public boolean fullScreen() {
+		return viewing != null;
 	}
 
 	@Override
@@ -185,7 +193,8 @@ public final class GalleryApp extends App {
 			String name = names.get(i);
 			Clip c = posters.computeIfAbsent(name, n -> Clip.load(dir, n, 1));
 			if (c != null) {
-				g.image(c.frames.get(0), c.w, c.h, x, y, TW * 2, TH * 2);
+				int[] small = thumbs.computeIfAbsent(name, n -> Clip.cut(c.frames.get(0), c.w, c.h, TW * 4, TH * 4));
+				g.image(small, TW * 4, TH * 4, x, y, TW * 2, TH * 2);
 				String t = Clip.time(c.totalMillis());
 				int tw = g.textWidth(t);
 				g.fill(x + CELL_W - tw - 3, y + CELL_H - 10, tw + 3, 10, 0xB0000000);
@@ -205,37 +214,64 @@ public final class GalleryApp extends App {
 	}
 
 	private void viewer(Gfx g, int mx, int my, List<String> photos) {
-		int top = Phone.TOP;
-		int x = (Phone.W - VW) / 2;
-		int y = top + 8;
-		int[] px = phone.host.photoPixels(viewing, VW * 2, VH * 2);
+		// The photo: all of the screen. One that lies on its side keeps its shape, on black.
+		boolean wide = phone.host.photoWide(viewing);
+		int pw = Phone.W, ph = wide ? Phone.W * 9 / 16 : Phone.H;
+		int[] px = phone.host.photoPixels(viewing, pw, ph);
 		if (px != null) {
-			g.image(px, VW * 2, VH * 2, x, y, VW, VH);
+			wholeScreen(g, px, pw, ph, 0);
 		} else {
-			g.fill(x, y, VW, VH, Theme.CARD);
-			Draw.textC(g, "Loading...", Phone.W / 2, y + VH / 2 - 4, Theme.DIM);
+			g.fill(0, 0, Phone.W, Phone.H, 0xFF000000);
+			Draw.textC(g, "Loading...", Phone.W / 2, Phone.H / 2 - 4, Theme.DIM);
 		}
 		int idx = photos.indexOf(viewing);
-		y += VH + 8;
-		Draw.textC(g, (idx + 1) + " of " + photos.size(), Phone.W / 2, y, Theme.SUB);
-		y += 12;
-		Draw.textC(g, Draw.fit(g, viewing, Phone.W - 12), Phone.W / 2, y, Theme.DIM);
-		y += 14;
-		int bw = (Phone.W - 14) / 2;
-		if (idx > 0) {
-			button(g, mx, my, 5, y, bw, 16, "Newer", Theme.CARD, Theme.TEXT, () -> viewing = photos.get(idx - 1));
-		}
-		if (idx < photos.size() - 1) {
-			button(g, mx, my, 9 + bw, y, bw, 16, "Older", Theme.CARD, Theme.TEXT, () -> viewing = photos.get(idx + 1));
-		}
-		y += 20;
+		overlayBar(g, mx, my);
+		Draw.textC(g, (idx + 1) + " of " + photos.size(), Phone.W / 2, Phone.STATUS_H + 4, Theme.WHITE);
+
+		// Newer and older: the left and the right edge.
+		int ay = Phone.H / 2 - 12;
+		if (idx > 0) arrow(g, mx, my, 3, ay, false, () -> viewing = photos.get(idx - 1));
+		if (idx < photos.size() - 1) arrow(g, mx, my, Phone.W - 3 - 16, ay, true, () -> viewing = photos.get(idx + 1));
+
+		g.gradient(0, POST_Y - 24, Phone.W, Phone.H - POST_Y + 24, 0x00000000, 0xC0000000);
 		String current = viewing;
-		button(g, mx, my, 5, y, Phone.W - 10, 16, "Post to DynaBook", accent(), Theme.WHITE, () -> phone.launch(new ComposeApp(current)));
-		y += 22;
-		for (String l : Draw.wrap(g, "Full-size photos are in the pocketphone/photos folder of your game.", Phone.W - 16)) {
-			Draw.textC(g, l, Phone.W / 2, y, Theme.DIM);
-			y += 10;
+		button(g, mx, my, 14, POST_Y, Phone.W - 28, 16, "Post to DynaBook", accent(), Theme.WHITE, () -> phone.launch(new ComposeApp(current)));
+
+		if (confirm) {
+			g.fill(0, 0, Phone.W, Phone.H, 0x90000000);
+			int cy = DELETE_Y - 34;
+			Draw.round(g, 13, cy, Phone.W - 26, 64, 7, Theme.CARD);
+			Draw.textC(g, "Delete photo?", Phone.W / 2, cy + 8, Theme.TEXT);
+			Draw.textC(g, "It cannot be undone.", Phone.W / 2, cy + 19, Theme.SUB);
+			int bw = (Phone.W - 26 - 15) / 2;
+			button(g, mx, my, 18, DELETE_Y, bw, 16, "Keep", Theme.CARD_HI, Theme.TEXT, () -> confirm = false);
+			button(g, mx, my, 18 + bw + 5, DELETE_Y, bw, 16, "Delete", Theme.RED, Theme.WHITE, this::onAction);
 		}
+	}
+
+	private void arrow(Gfx g, int mx, int my, int x, int y, boolean right, Runnable run) {
+		boolean hot = over(mx, my, x, y, 16, 24);
+		Draw.round(g, x, y, 16, 24, 6, hot ? 0xB0303640 : 0x80101216);
+		for (int i = 0; i < 4; i++) {
+			int col = right ? x + 9 - i : x + 6 + i;
+			g.fill(col, y + 12 - i - 1, 1, 2 * i + 2, Theme.WHITE);
+		}
+		hit(x, y - 6, 16, 36, () -> {
+			if (confirm) return;
+			phone.click();
+			run.run();
+		});
+	}
+
+	@Override
+	public boolean key(com.dynacrown.pocketphone.phone.Key k) {
+		if (viewing == null || confirm) return false;
+		List<String> photos = phone.host.photos();
+		int idx = photos.indexOf(viewing);
+		if (k == com.dynacrown.pocketphone.phone.Key.LEFT && idx > 0) viewing = photos.get(idx - 1);
+		else if (k == com.dynacrown.pocketphone.phone.Key.RIGHT && idx >= 0 && idx < photos.size() - 1) viewing = photos.get(idx + 1);
+		else return false;
+		return true;
 	}
 
 	@Override

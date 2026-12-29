@@ -14,16 +14,16 @@ import com.dynacrown.pocketphone.phone.Theme;
 import com.dynacrown.pocketphone.phone.Tok;
 
 /**
- * DynaTok: one video at a time, playing over and over. Swipe up, scroll or press Down for the next
- * one. Under the video: like, comments, send to a friend, save to this phone.
+ * DynaTok: one video at a time, filling the screen and playing over and over. Swipe up, scroll or
+ * press Down for the next one. On the video, down its right side: like, comments, send to a
+ * friend, save to this phone.
  */
 public final class TokApp extends App {
-	private static final int VX = (Phone.W - Clip.W) / 2;
-	private static final int VW = Clip.W;
-	private static final int VH = Clip.H;
-	/** Top of the video, of the row of buttons, and of the row that steps through the videos. */
+	/** A place on the video; the column of buttons on its right; the row that steps through the videos. */
 	public static final int VIDEO_Y = Phone.TOP + 21;
-	public static final int ACTIONS_Y = VIDEO_Y + VH + 31;
+	public static final int ACTIONS_X = Phone.W - 27;
+	public static final int ACTIONS_Y = 44;
+	public static final int ACTION_STEP = 27;
 	public static final int NAV_Y = Phone.BOTTOM - 20;
 	private static final int SLIDE_FRAMES = 5;
 
@@ -105,6 +105,11 @@ public final class TokApp extends App {
 	@Override
 	public String usageName() {
 		return Catalog.TOK_NAME;
+	}
+
+	@Override
+	public boolean fullScreen() {
+		return true;
 	}
 
 	@Override
@@ -226,12 +231,14 @@ public final class TokApp extends App {
 	@Override
 	public void render(Gfx g, int mx, int my) {
 		if (!phone.host.serverHasMod()) {
+			plain(g, mx, my);
 			empty(g, "camera", "No signal", Catalog.TOK_NAME + " needs a server that runs the mod.");
 			return;
 		}
 		Tok tok = phone.tok;
 		follow();
 		if (wanted != 0) {
+			plain(g, mx, my);
 			if (tok.gone(wanted)) {
 				empty(g, "camera", "This video is gone", "It may have been deleted.");
 				button(g, mx, my, 23, Phone.BOTTOM - 44, Phone.W - 46, 16, "Other videos", accent(), Theme.WHITE, () -> wanted = 0);
@@ -242,98 +249,114 @@ public final class TokApp extends App {
 		}
 		List<Tok.Video> list = tok.videos();
 		if (list.isEmpty()) {
+			plain(g, mx, my);
 			empty(g, "camera", tok.synced() ? "No videos yet" : "Loading..", tok.synced() ? "Be the first: tap + and post one of your videos." : null);
 			uploadBar(g);
 			return;
 		}
 		Tok.Video v = list.get(index);
 
-		int oy = slide > 0 ? slideDir * slide * 10 : 0;
+		int oy = slide > 0 ? slideDir * slide * 22 : 0;
 		if (slide > 0) slide--;
-		clip(g, 0, Phone.TOP, Phone.W, NAV_Y - 2 - Phone.TOP);
 
-		// Who and when.
-		int y = Phone.TOP + 5 + oy;
-		String name = who(phone, v);
-		Ui.avatar(g, phone, v.author, name, 13, y + 6, 6);
-		String when = Ui.ago(phone.host.nowMillis(), v.time);
-		Draw.textR(g, when, Phone.W - 8, y + 3, Theme.DIM);
-		g.text(Draw.fit(g, name, Phone.W - 34 - g.textWidth(when)), 23, y + 3, Theme.TEXT);
-
-		// The video.
-		y = VIDEO_Y + oy;
-		g.fill(VX - 1, y - 1, VW + 2, VH + 2, 0xFF000000);
+		// The video: all of the screen.
+		g.fill(0, 0, Phone.W, Phone.H, 0xFF000000);
 		Clip clip = tok.clip(v);
+		int shown = 0, of = 1;
 		if (clip != null) {
 			advance(clip);
 			tok.watched(v);
 			int f = (int) Math.min(clip.frames.size() - 1, pos * clip.fps / 1000);
-			g.image(clip.frames.get(f), clip.w, clip.h, VX, y, VW, VH);
-			if (paused) {
-				Draw.circle(g, Phone.W / 2, y + VH / 2, 11, 0xC0000000);
-				VideoApp.playMark(g, Phone.W / 2 - 3, y + VH / 2 - 5, Theme.WHITE);
-			}
-			hit(VX, y - oy, VW, VH, () -> {
+			shown = f + 1;
+			of = clip.frames.size();
+			wholeScreen(g, clip.frames.get(f), clip.w, clip.h, oy);
+			hit(0, Phone.TOP, Phone.W, Phone.BOTTOM - Phone.TOP, () -> {
 				phone.click();
 				toggle();
 			});
-			g.fill(VX, y + VH + 2, VW, 2, Theme.CARD_HI);
-			g.fill(VX, y + VH + 2, Math.max(1, VW * (f + 1) / clip.frames.size()), 2, accent());
+			if (paused) {
+				Draw.circle(g, Phone.W / 2, Phone.H / 2 - 10, 13, 0xC0000000);
+				VideoApp.playMark(g, Phone.W / 2 - 3, Phone.H / 2 - 15, Theme.WHITE);
+			}
 			// The next one is fetched while this one plays, so that a swipe does not have to wait.
 			if (index + 1 < list.size()) tok.want(list.get(index + 1));
 		} else if (v.failed) {
-			Draw.textC(g, "Could not load", Phone.W / 2, y + VH / 2 - 10, Theme.SUB);
-			Draw.textC(g, "Tap to try again", Phone.W / 2, y + VH / 2 + 2, Theme.DIM);
-			hit(VX, y - oy, VW, VH, () -> tok.retry(v));
+			Draw.textC(g, "Could not load", Phone.W / 2, Phone.H / 2 - 20, Theme.SUB);
+			Draw.textC(g, "Tap to try again", Phone.W / 2, Phone.H / 2 - 8, Theme.DIM);
+			hit(0, Phone.TOP, Phone.W, Phone.BOTTOM - Phone.TOP, () -> tok.retry(v));
 		} else {
 			tok.want(v);
 			at = -1;
-			Draw.textC(g, "Loading " + Math.round(v.progress() * 100) + "%", Phone.W / 2, y + VH / 2 - 8, Theme.SUB);
-			g.fill(VX + 24, y + VH / 2 + 5, VW - 48, 2, Theme.CARD_HI);
-			g.fill(VX + 24, y + VH / 2 + 5, Math.round((VW - 48) * v.progress()), 2, accent());
+			Draw.textC(g, "Loading " + Math.round(v.progress() * 100) + "%", Phone.W / 2, Phone.H / 2 - 18, Theme.SUB);
+			g.fill(30, Phone.H / 2 - 5, Phone.W - 60, 2, Theme.CARD_HI);
+			g.fill(30, Phone.H / 2 - 5, Math.round((Phone.W - 60) * v.progress()), 2, accent());
 		}
 
-		// What the author wrote: two lines at most.
-		y += VH + 8;
-		if (v.lines == null) v.lines = v.text.isEmpty() ? List.of() : Draw.wrap(g, v.text, Phone.W - 16);
-		for (int i = 0; i < Math.min(2, v.lines.size()); i++) {
+		// Above the video: the way back, posting, and which one of how many this is.
+		overlayBar(g, mx, my);
+		Draw.textC(g, confirm ? "Delete video?" : (index + 1) + " of " + list.size(), Phone.W / 2, Phone.STATUS_H + 4, confirm ? Theme.YELLOW : Theme.WHITE);
+
+		// Below it: who, when, and what the author wrote (two lines at most).
+		g.gradient(0, Phone.BOTTOM - 80, Phone.W, Phone.H - Phone.BOTTOM + 80, 0x00000000, 0xD0000000);
+		int room = Phone.W - 16;
+		if (v.lines == null || v.linesFor != room) {
+			v.lines = v.text.isEmpty() ? List.of() : Draw.wrap(g, v.text, room);
+			v.linesFor = room;
+		}
+		int lines = Math.min(2, v.lines.size());
+		int y = NAV_Y - 7 - 10 * Math.max(1, lines) - 14;
+		String name = who(phone, v);
+		Ui.avatar(g, phone, v.author, name, 13, y + 6, 6);
+		String when = Ui.ago(phone.host.nowMillis(), v.time);
+		g.text(Draw.fit(g, name, room - 22 - g.textWidth(when)), 23, y + 2, Theme.WHITE);
+		g.text(when, 23 + g.textWidth(Draw.fit(g, name, room - 22 - g.textWidth(when))) + 5, y + 2, 0xFFB8BEC8);
+		y += 15;
+		for (int i = 0; i < lines; i++) {
 			String line = v.lines.get(i);
-			if (i == 1 && v.lines.size() > 2) line = Draw.fit(g, line + " " + v.lines.get(2), Phone.W - 16);
-			g.text(line, 8, y + i * 10, Theme.TEXT);
+			if (i == 1 && v.lines.size() > 2) line = Draw.fit(g, line + " " + v.lines.get(2), room);
+			g.text(line, 8, y + i * 10, Theme.WHITE);
 		}
-		if (v.lines.isEmpty()) g.text(Clip.time(v.millis()) + " video", 8, y, Theme.DIM);
+		if (v.lines.isEmpty()) g.text(Clip.time(v.millis()) + " video", 8, y, 0xFFB8BEC8);
 
-		// Like, comments, send, save.
-		y = ACTIONS_Y + oy;
-		int bw = 26, gap = 2, x0 = (Phone.W - 4 * bw - 3 * gap) / 2;
-		action(g, mx, my, x0, y, oy, v.liked ? "heart" : "heartline", v.liked ? Theme.RED : Theme.TEXT, String.valueOf(v.likes), this::like);
-		action(g, mx, my, x0 + bw + gap, y, oy, "bubble", Theme.TEXT, String.valueOf(v.commentCount), () -> phone.launch(new TokCommentsApp(v.id)));
-		action(g, mx, my, x0 + 2 * (bw + gap), y, oy, "share", Theme.TEXT, "Send", () -> phone.launch(new TokShareApp(v.id)));
-		action(g, mx, my, x0 + 3 * (bw + gap), y, oy, v.savedAs != null ? "check" : "down", v.savedAs != null ? Theme.GREEN : Theme.TEXT, "Save", this::save);
-		Draw.textC(g, v.views + (v.views == 1 ? " view" : " views"), Phone.W / 2, y + 28, Theme.DIM);
-		unclip(g);
+		// Down the right side: like, comments, send, save.
+		action(g, mx, my, 0, v.liked ? "heart" : "heartline", v.liked ? Theme.RED : Theme.WHITE, String.valueOf(v.likes), this::like);
+		action(g, mx, my, 1, "bubble", Theme.WHITE, String.valueOf(v.commentCount), () -> phone.launch(new TokCommentsApp(v.id)));
+		action(g, mx, my, 2, "share", Theme.WHITE, null, () -> phone.launch(new TokShareApp(v.id)));
+		action(g, mx, my, 3, v.savedAs != null ? "check" : "down", v.savedAs != null ? Theme.GREEN : Theme.WHITE, null, this::save);
 
 		// Up and down through the videos.
 		int ny = NAV_Y;
 		nav(g, mx, my, 8, ny, false, index > 0, () -> step(-1));
 		nav(g, mx, my, Phone.W - 8 - 30, ny, true, index + 1 < list.size(), () -> step(1));
-		Draw.textC(g, (index + 1) + " of " + list.size(), Phone.W / 2, ny + 4, Theme.SUB);
+		Draw.textC(g, v.views + (v.views == 1 ? " view" : " views"), Phone.W / 2, ny + 4, 0xFFD0D4DC);
+		// How far the video is.
+		g.fill(0, Phone.BOTTOM - 3, Phone.W, 2, 0x50FFFFFF);
+		if (clip != null) g.fill(0, Phone.BOTTOM - 3, Math.max(1, Phone.W * shown / of), 2, Theme.WHITE);
 		uploadBar(g);
 	}
 
-	/** A thin bar under the header while a video is being put up. */
+	/** The screen while there is no video to fill it. */
+	private void plain(Gfx g, int mx, int my) {
+		g.fill(0, 0, Phone.W, Phone.H, Theme.BG);
+		overlayBar(g, mx, my);
+		Draw.textC(g, Catalog.TOK_NAME, Phone.W / 2, Phone.STATUS_H + 4, Theme.TEXT);
+	}
+
+	/** A thin bar under the top row while a video is being put up. */
 	private void uploadBar(Gfx g) {
 		if (phone.tok.uploading() != Tok.Up.SENDING) return;
 		g.fill(0, Phone.TOP, Phone.W, 2, Theme.CARD_HI);
 		g.fill(0, Phone.TOP, Math.max(2, Math.round(Phone.W * phone.tok.uploadProgress())), 2, accent());
 	}
 
-	private void action(Gfx g, int mx, int my, int x, int y, int oy, String icon, int tint, String label, Runnable run) {
-		boolean hot = over(mx, my, x, y - oy, 26, 24);
-		Draw.round(g, x, y, 26, 24, 5, hot ? Theme.CARD_HI : Theme.CARD);
-		Icons.draw(g, icon, x + 13 - Icons.width(icon) / 2, y + 3, tint);
-		Draw.textC(g, Draw.fit(g, label, 26), x + 13, y + 13, Theme.SUB);
-		hit(x, y - oy, 26, 24, () -> {
+	private void action(Gfx g, int mx, int my, int i, String icon, int tint, String label, Runnable run) {
+		int x = ACTIONS_X, y = ACTIONS_Y + i * ACTION_STEP;
+		boolean hot = over(mx, my, x, y, 22, 24);
+		Draw.round(g, x, y, 22, 24, 6, hot ? 0xB0303640 : 0x80101216);
+		// A count stands under its sign; a sign without one sits in the middle.
+		Icons.draw(g, icon, x + 11 - Icons.width(icon) / 2, y + (label == null ? 8 : 3), tint);
+		if (label != null) Draw.textC(g, Draw.fit(g, label, 22), x + 11, y + 14, Theme.WHITE);
+		hit(x, y, 22, 24, () -> {
 			phone.click();
 			run.run();
 		});
@@ -341,8 +364,8 @@ public final class TokApp extends App {
 
 	private void nav(Gfx g, int mx, int my, int x, int y, boolean down, boolean on, Runnable run) {
 		boolean hot = on && over(mx, my, x, y, 30, 15);
-		Draw.round(g, x, y, 30, 15, 5, hot ? Theme.CARD_HI : Theme.CARD);
-		int c = on ? Theme.TEXT : Theme.DIM;
+		Draw.round(g, x, y, 30, 15, 5, hot ? 0xB0303640 : 0x80101216);
+		int c = on ? Theme.WHITE : 0xFF707684;
 		for (int i = 0; i < 4; i++) {
 			int row = down ? y + 9 - i : y + 5 + i;
 			g.fill(x + 15 - i - 1, row, 2 * i + 2, 1, c);

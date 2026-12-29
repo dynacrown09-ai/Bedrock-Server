@@ -1029,7 +1029,7 @@ public final class SelfTest {
 		List<String> names = Clip.list(Clip.dir(sim.host));
 		eq("the video is saved", 1, names.size());
 		Clip clip = Clip.load(Clip.dir(sim.host), names.get(0));
-		eq("the saved video", "216x120, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
+		eq("the saved video", "126x224, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
 		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(29)));
 		Clip poster = Clip.load(Clip.dir(sim.host), names.get(0), 1);
 		eq("the first picture alone can be read, with the full length", "1 1500 true",
@@ -1532,6 +1532,8 @@ public final class SelfTest {
 		hundred(tmp);
 		LinkTest.run(tmp);
 		TokTest.run(tmp);
+		BankTest.run(tmp);
+		ViewTest.run(tmp);
 		CloudTest.run(tmp);
 		CallTest.run(tmp);
 		video(tmp);

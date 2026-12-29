@@ -147,6 +147,42 @@ public abstract class App {
 		});
 	}
 
+	/**
+	 * For a screen that fills the display: the back arrow and the screen's own buttons, drawn over
+	 * the picture where the header has them, and working as they do there.
+	 */
+	protected final void overlayBar(Gfx g, int mx, int my) {
+		g.gradient(0, 0, Phone.W, Phone.TOP + 10, 0xB0000000, 0x00000000);
+		int y = Phone.STATUS_H, h = Phone.TOP - Phone.STATUS_H;
+		Icons.draw(g, "back", 6, y + 4, over(mx, my, 0, y, 22, h) ? 0xFFD8DCE4 : Theme.WHITE);
+		hit(0, y, 22, h, () -> {
+			phone.click();
+			phone.back();
+		});
+		String act = action(), act2 = action2();
+		if (act != null) {
+			Icons.draw(g, act, Phone.W - 6 - Icons.width(act), y + 4, over(mx, my, Phone.W - 22, y, 22, h) ? 0xFFD8DCE4 : Theme.WHITE);
+			hit(Phone.W - 22, y, 22, h, () -> {
+				phone.click();
+				onAction();
+			});
+		}
+		if (act2 != null) {
+			Icons.draw(g, act2, Phone.W - 24 - Icons.width(act2), y + 4, over(mx, my, Phone.W - 38, y, 18, h) ? 0xFFD8DCE4 : Theme.WHITE);
+			hit(Phone.W - 38, y, 18, h, () -> {
+				phone.click();
+				onAction2();
+			});
+		}
+	}
+
+	/** A picture as large as the display has room for, on black: all of an upright one fills it. */
+	protected final void wholeScreen(Gfx g, int[] px, int w, int h, int dy) {
+		int[] r = com.dynacrown.pocketphone.phone.Clip.fit(w, h, 0, 0, Phone.W, Phone.H);
+		if (r[2] < Phone.W || r[3] < Phone.H || dy != 0) g.fill(0, 0, Phone.W, Phone.H, 0xFF000000);
+		g.image(px, w, h, r[0], r[1] + dy, r[2], r[3]);
+	}
+
 	/** Centred two-line message for empty lists. */
 	protected final void empty(Gfx g, String icon, String line1, String line2) {
 		int cy = (Phone.TOP + Phone.BOTTOM) / 2 - 16;

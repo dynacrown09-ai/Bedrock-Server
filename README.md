@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.2.2+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.3.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -37,6 +37,20 @@ behind the phone.
 GitHub starts the real game for every change, enters a world, right clicks with the phone, unlocks
 it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
 item, the right click, the clicks and the keys are checked, on each of the three versions.
+
+**0.3.0** brings four things. Server and players need the same version.
+
+- **A camera that looks.** The viewfinder, videos and video calls show the world as it is this
+  moment and move with you; before, they showed one still picture from when the phone was taken
+  out. A photo is taken without the phone going away.
+- **Full screen.** The camera, a video, a photo and DynaTok fill the whole screen of the phone,
+  with the arrow back in the top left corner and the round button at the bottom. Videos and photos
+  are upright now, 126 x 224; older ones still play, in their own shape.
+- **A torch that lights the world.** Switch it on, put the phone away and walk: the blocks around
+  you are lit, under water too, until you switch it off.
+- **DynaBank and the Shop.** An account for emeralds ("dollars") and gold nuggets ("coins"): pay
+  in, take out, send to another player. In the Shop, put things from your inventory up for sale
+  at your price and buy what others offer.
 
 **0.2.2** mends typing on Minecraft 26.4 and 26.4.1, where no letter reached the phone's text
 boxes: since 26.4 the game hands out typed text only while it is asked to, and the phone did not
@@ -62,13 +76,15 @@ Friends List in 26.4.
 - Messages and Contacts: write to other players; history is kept by the server
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
-- Camera and Photos: a live viewfinder, photos, selfies, and videos of up to 20 seconds
-  (20 pictures a second, 216 x 120 pixels, kept in the `videos` folder of the phone's data);
-  Photos plays them back
+- Camera and Photos: full screen, a live viewfinder that shows what you look at right now, photos,
+  selfies, and videos of up to 20 seconds (20 pictures a second, upright, 126 x 224 pixels, kept
+  in the `videos` folder of the phone's data); Photos plays them back, full screen too
+- DynaBank and Shop: an account for emeralds and gold nuggets, paying other players, and a market
+  where players sell things from their inventories (needs the mod on the server)
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
 - The list of 100 apps: the store's "100 apps" row opens the whole plan, in nine groups, with a
-  filter for what is ready and what is coming. 32 of the 100 can be opened or got today; the other 68
+  filter for what is ready and what is coming. 34 of the 100 can be opened or got today; the other 66
   are listed as SOON, and each says what it waits for. See [The 100 apps](#the-100-apps) below.
 - ChatGPT: **coming soon**. The store lists it, marked SOON, but it cannot be got or opened yet.
   The app and its small server in `backend/` are written and stay in the code; see
@@ -76,7 +92,7 @@ Friends List in 26.4.
   - Mob Checker: a radar of the creatures around you and a monster alarm that also warns with the phone put away
   - Mob Tracker: pick a kind of creature and follow the arrow to the closest one
   - Light Meter: whether monsters can spawn where you stand
-  - Torch: turns the screen into a lamp
+  - Torch: lights the world around you, also with the phone put away (needs the mod on the server)
   - Danger Dash (three-lane endless run), Snake, Ore Merge (slide ores together up to netherite)
 - Two games, best scores kept on the phone:
   - Brick Breaker: hold Left/Right to move the paddle (or drag it), Space launches the ball
@@ -297,12 +313,12 @@ Social, and is not one of the 100 planned apps.
   video.
 - **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
   21 MB each and 160 MB together, in `dynatok.json` and one file per video. It takes only what is
-  a video in the Camera's format (216 x 120 pictures, at most 400 of them at 20 a second, nothing
+  a video in the Camera's format (upright pictures of 126 x 224, or the older 216 x 120, at most 400 of them at 20 a second, nothing
   before or after; the smaller and slower videos of earlier versions too), counts each
   player once as a viewer and never the author, lets only the author delete, and limits how often
   a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
   same way before it shows or saves anything.
-- "Videos" are what the phone's Camera films: the view of the world, 216 x 120 pixels, 20 pictures
+- "Videos" are what the phone's Camera films: the view of the world, 126 x 224 pixels, 20 pictures
   a second (one for every tick of the game), up to 20 seconds, without sound. On the phone's
   screen a video has 108 x 60 pixels of room, so the game shows all of it only where it draws the
   phone at twice its size or more. Videos filmed before, at 108 x 60, at 54 x 30 or at 10 pictures

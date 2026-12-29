@@ -46,6 +46,8 @@ public final class Tok {
 		public List<Comment> comments;
 		/** Wrapped caption, cached by the screen that draws it. */
 		public List<String> lines;
+		/** The width {@link #lines} were broken for. */
+		public int linesFor;
 		/** True when the pictures could not be fetched or are no video. {@link Tok#retry} clears it. */
 		public boolean failed;
 		/** The name under which the video was saved to this phone, once it was. */

@@ -38,7 +38,7 @@ public final class VideoApp extends App {
 
 	@Override
 	public String action() {
-		return confirm ? "check" : "trash";
+		return confirm ? null : "trash";
 	}
 
 	@Override
@@ -101,49 +101,53 @@ public final class VideoApp extends App {
 	}
 
 	@Override
+	public boolean fullScreen() {
+		return true;
+	}
+
+	/** Where a tap on the question "Delete video?" says yes, for the checks. */
+	public static final int DELETE_Y = 118;
+
+	@Override
 	public void render(Gfx g, int mx, int my) {
 		if (failed) {
+			g.fill(0, 0, Phone.W, Phone.H, Theme.BG);
 			empty(g, "camera", "Cannot play this video", "The file is missing or damaged.");
+			overlayBar(g, mx, my);
 			return;
 		}
 		advance();
-		// The room on the screen; the video itself has two pixels for each of the screen's.
-		int vw = Clip.W, vh = Clip.H;
-		int x = (Phone.W - vw) / 2;
-		int y = Phone.TOP + 10;
-		g.fill(x - 2, y - 2, vw + 4, vh + 4, Theme.CARD_HI);
-		g.image(clip.frames.get(frame()), clip.w, clip.h, x, y, vw, vh);
-		if (paused) {
-			Draw.circle(g, Phone.W / 2, y + vh / 2, 11, 0xC0000000);
-			playMark(g, Phone.W / 2 - 3, y + vh / 2 - 5, Theme.WHITE);
-		}
-		hit(x, y, vw, vh, () -> {
+		// The video: all of the screen. One that lies on its side keeps its shape, on black.
+		wholeScreen(g, clip.frames.get(frame()), clip.w, clip.h, 0);
+		hit(0, Phone.TOP, Phone.W, Phone.BOTTOM - Phone.TOP, () -> {
+			if (confirm) return;
 			phone.click();
 			toggle();
 		});
+		if (paused && !confirm) {
+			Draw.circle(g, Phone.W / 2, Phone.H / 2, 13, 0xC0000000);
+			playMark(g, Phone.W / 2 - 3, Phone.H / 2 - 5, Theme.WHITE);
+		}
+		overlayBar(g, mx, my);
 
-		y += vh + 8;
-		g.fill(x, y, vw, 3, Theme.CARD_HI);
-		g.fill(x, y, Math.max(1, vw * (frame() + 1) / clip.frames.size()), 3, accent());
-		y += 9;
-		g.text(Clip.time(pos), x, y, Theme.TEXT);
-		Draw.textR(g, Clip.time(clip.millis()), x + vw, y, Theme.SUB);
+		// Below: how far it is.
+		g.gradient(0, Phone.BOTTOM - 34, Phone.W, Phone.H - Phone.BOTTOM + 34, 0x00000000, 0xC0000000);
+		int y = Phone.BOTTOM - 16;
+		g.text(Clip.time(pos), 6, y, Theme.WHITE);
+		Draw.textR(g, Clip.time(clip.millis()), Phone.W - 6, y, 0xFFD0D4DC);
+		y += 10;
+		g.fill(6, y, Phone.W - 12, 2, 0x60FFFFFF);
+		g.fill(6, y, Math.max(1, (Phone.W - 12) * (frame() + 1) / clip.frames.size()), 2, Theme.WHITE);
 
-		y += 16;
-		int bw = (Phone.W - 14) / 2;
-		button(g, mx, my, 5, y, bw, 16, paused ? "Play" : "Pause", accent(), Theme.WHITE, this::toggle);
-		button(g, mx, my, 9 + bw, y, bw, 16, "Restart", Theme.CARD, Theme.TEXT, () -> {
-			pos = 0;
-			paused = false;
-		});
-
-		y += 26;
-		long kb = Math.max(1, (Clip.size(Clip.dir(phone.host), name) + 512) / 1024);
-		Draw.textC(g, clip.frames.size() + " pictures, " + kb + " KB", Phone.W / 2, y, Theme.SUB);
-		y += 14;
-		for (String l : Draw.wrap(g, "Videos stay on this phone, in the pocketphone/videos folder of your game.", Phone.W - 16)) {
-			Draw.textC(g, l, Phone.W / 2, y, Theme.DIM);
-			y += 10;
+		if (confirm) {
+			g.fill(0, 0, Phone.W, Phone.H, 0x90000000);
+			int cy = DELETE_Y - 34;
+			Draw.round(g, 13, cy, Phone.W - 26, 64, 7, Theme.CARD);
+			Draw.textC(g, "Delete video?", Phone.W / 2, cy + 8, Theme.TEXT);
+			Draw.textC(g, "It cannot be undone.", Phone.W / 2, cy + 19, Theme.SUB);
+			int bw = (Phone.W - 26 - 15) / 2;
+			button(g, mx, my, 18, DELETE_Y, bw, 16, "Keep", Theme.CARD_HI, Theme.TEXT, () -> confirm = false);
+			button(g, mx, my, 18 + bw + 5, DELETE_Y, bw, 16, "Delete", Theme.RED, Theme.WHITE, this::onAction);
 		}
 	}
 

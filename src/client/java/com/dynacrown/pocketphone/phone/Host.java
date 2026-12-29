@@ -95,8 +95,17 @@ public interface Host {
 	/** Closes the phone screen. */
 	void closePhone();
 
-	/** Hides the phone, saves a screenshot, then reopens the phone. */
+	/**
+	 * Keeps what the camera sees as a photo: the world without the phone in front of it. Where the
+	 * game cannot hand out such a picture while the phone is shown, the phone steps aside for a
+	 * moment and comes back.
+	 */
 	void takePhoto(boolean selfie);
+
+	/** True for a photo that lies on its side, as photos were before the camera filled the screen. */
+	default boolean photoWide(String name) {
+		return false;
+	}
 
 	/** Photo file names, newest first. */
 	List<String> photos();
@@ -112,7 +121,8 @@ public interface Host {
 	/**
 	 * What the player is looking at right now, without the phone in the picture, as {@code w*h}
 	 * ARGB pixels; with {@code selfie} the view back at the player. Null when there is no picture
-	 * (yet). The camera asks ten times a second while it is open, for its viewfinder and for videos.
+	 * (yet). The camera asks every tick while it is open, for its viewfinder and for videos; the
+	 * picture is as the world is at that moment.
 	 */
 	int[] viewPixels(int w, int h, boolean selfie);
 

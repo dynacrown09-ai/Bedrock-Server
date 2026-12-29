@@ -119,6 +119,29 @@ final class McGfx implements Gfx {
 		g.pose().popMatrix();
 	}
 
+	/** The game's own picture of an item. */
+	@Override
+	public boolean item(String item, int x, int y, int size) {
+		try {
+			net.minecraft.resources.Identifier key = net.minecraft.resources.Identifier.tryParse(item);
+			if (key == null || size <= 0) return false;
+			net.minecraft.world.item.Item it = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(key);
+			net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(it);
+			if (stack.isEmpty()) return false;
+			shape();
+			g.pose().pushMatrix();
+			g.pose().translate(x, y);
+			if (size != 16) g.pose().scale(size / 16f, size / 16f);
+			g.item(stack, 0, 0);
+			g.pose().popMatrix();
+			// What is drawn next goes over the item, not under it.
+			afterText = true;
+			return true;
+		} catch (RuntimeException e) {
+			return false;
+		}
+	}
+
 	@Override
 	public void pushClip(int x, int y, int w, int h) {
 		g.enableScissor(x, y, x + Math.max(0, w), y + Math.max(0, h));

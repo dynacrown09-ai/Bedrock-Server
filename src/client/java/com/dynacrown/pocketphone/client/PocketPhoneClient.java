@@ -94,6 +94,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 				while (openKey.consumeClick()) open();
 			}
 			phone.tick();
+			host.cameraTick(screen != null);
 			if (shotIn >= 0 && shotIn-- == 0) {
 				// The phone is out of the picture by now. It comes back when the photo is kept, or shortly after if it cannot be.
 				reopenIn = 30;
@@ -152,6 +153,34 @@ public class PocketPhoneClient implements ClientModInitializer {
 		return phone == null ? null : phone.focusText();
 	}
 
+	/**
+	 * For the test in the game: does on the phone what a tap in an app would do, and says what the
+	 * phone knows afterwards. "torch on", "torch off", "pay in", "take out", "shop", "video", "money".
+	 */
+	public static String test(String what) {
+		if (phone == null) return "no phone";
+		switch (what) {
+			case "torch on" -> phone.torch(true);
+			case "torch off" -> phone.torch(false);
+			case "pay in" -> phone.bank.payIn(3, 0);
+			case "take out" -> phone.bank.takeOut(3, 0);
+			case "shop" -> phone.launch(new com.dynacrown.pocketphone.phone.apps.ShopSellApp());
+			case "video" -> {
+				java.util.List<String> clips = com.dynacrown.pocketphone.phone.Clip.list(com.dynacrown.pocketphone.phone.Clip.dir(host));
+				if (clips.isEmpty()) return "no video";
+				com.dynacrown.pocketphone.phone.Clip clip = com.dynacrown.pocketphone.phone.Clip.load(com.dynacrown.pocketphone.phone.Clip.dir(host), clips.get(0));
+				if (clip == null) return "unreadable";
+				int moving = 0;
+				for (int i = 1; i < clip.frames.size(); i++) if (!java.util.Arrays.equals(clip.frames.get(i - 1), clip.frames.get(i))) moving++;
+				phone.launch(new com.dynacrown.pocketphone.phone.apps.VideoApp(clips.get(0)));
+				return clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + moving + " of them new";
+			}
+			default -> {
+			}
+		}
+		return "$" + phone.bank.dollars() + " torch " + phone.torch();
+	}
+
 	/** For the test in the game: what drawing the phone costs, as "0.42 ms, 1234 shapes". */
 	public static String drawing() {
 		PhoneScreen s = screen;
@@ -178,6 +207,24 @@ public class PocketPhoneClient implements ClientModInitializer {
 				PocketPhone.LOGGER.error("The phone could not be put away", e);
 			}
 		}
+	}
+
+	/** From the game, each time it has drawn the world and nothing over it yet. */
+	public static void worldDrawn() {
+		McHost h = host;
+		if (h == null) return;
+		try {
+			h.worldDrawn();
+		} catch (RuntimeException e) {
+			if (!told) PocketPhone.LOGGER.error("The phone's camera stumbled", e);
+			told = true;
+		}
+	}
+
+	/** For the game test: live pictures taken so far, and how often the game offered one. */
+	public static int[] cameraCounts() {
+		McHost h = host;
+		return h == null ? new int[] {0, 0} : new int[] {h.liveFrames(), h.draws()};
 	}
 
 	/** The camera: the phone steps out of the picture, the picture is taken, the phone comes back. */

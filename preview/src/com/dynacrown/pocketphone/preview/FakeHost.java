@@ -80,6 +80,9 @@ final class FakeHost implements Host {
 	final World world = new World();
 	/** Photos taken in the preview: what the camera saw, {@link #SHOT_W} by {@link #SHOT_H}. */
 	private final Map<String, int[]> shots = new java.util.HashMap<>();
+	/** Photos the camera took here: upright, the whole of what the screen showed. */
+	private final Map<String, int[]> tall = new java.util.HashMap<>();
+	private static final int TALL_W = 126, TALL_H = 224;
 	private static final int SHOT_W = 116;
 	private static final int SHOT_H = 72;
 	/** Blocks walked and degrees turned in one tick while {@link #moving}. */
@@ -151,6 +154,9 @@ final class FakeHost implements Host {
 		return myFace;
 	}
 
+	/** What the players of the pretend server carry. */
+	final FakePockets pockets = new FakePockets();
+
 	FakeHost(Path dir) {
 		this(dir, false);
 	}
@@ -159,7 +165,7 @@ final class FakeHost implements Host {
 	FakeHost(Path dir, boolean signInFirst) {
 		this.dir = dir;
 		this.signInFirst = signInFirst;
-		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear);
+		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear, pockets);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");
@@ -197,6 +203,30 @@ final class FakeHost implements Host {
 		social(MINA, -90 * 60_000L, Protocol.DB_POST, "text", "Looking for builders for a castle project. Bring stone bricks and ideas!");
 		social(ALEX, -12 * 60_000L, Protocol.DB_POST, "text", "Found a village with a blacksmith", "img", Social.encode(photoPixels("alex-village-2.png", Protocol.IMG_W, Protocol.IMG_H)));
 		social(STEVE, -10 * 60_000L, Protocol.DB_LIKE, "id", 5);
+		// Money and things to sell. Dollars are emeralds and coins are gold nuggets.
+		pockets.put(ME, "minecraft:emerald", 24, "");
+		pockets.put(ME, "minecraft:gold_nugget", 40, "");
+		pockets.put(ME, "minecraft:diamond_sword", 1, "Sharpness III, Unbreaking II");
+		pockets.put(ME, "minecraft:oak_log", 48, "");
+		pockets.put(ME, "minecraft:bread", 12, "");
+		pockets.put(ME, "minecraft:diamond", 5, "");
+		pockets.put(ME, "minecraft:iron_pickaxe", 1, "");
+		pockets.put(ALEX, "minecraft:emerald", 60, "");
+		pockets.put(ALEX, "minecraft:iron_ingot", 32, "");
+		pockets.put(ALEX, "minecraft:enchanted_book", 1, "Mending");
+		pockets.put(STEVE, "minecraft:emerald", 30, "");
+		pockets.put(STEVE, "minecraft:golden_carrot", 16, "");
+		pockets.put(MINA, "minecraft:emerald", 10, "");
+		pockets.put(MINA, "minecraft:stone_bricks", 64, "");
+		pockets.put(MINA, "minecraft:diamond_chestplate", 1, "Protection IV");
+		social(ALEX, -5 * 3600_000L, Protocol.BANK_PUT, "d", 40, "c", 0);
+		social(ALEX, -4 * 3600_000L, Protocol.SHOP_SELL, "slot", 1, "item", "minecraft:iron_ingot", "n", 32, "d", 6, "c", 0);
+		social(ALEX, -3 * 3600_000L, Protocol.SHOP_SELL, "slot", 2, "item", "minecraft:enchanted_book", "n", 1, "d", 18, "c", 0);
+		social(STEVE, -2 * 3600_000L, Protocol.SHOP_SELL, "slot", 1, "item", "minecraft:golden_carrot", "n", 16, "d", 2, "c", 5);
+		social(MINA, -70 * 60_000L, Protocol.SHOP_SELL, "slot", 1, "item", "minecraft:stone_bricks", "n", 64, "d", 0, "c", 30);
+		social(MINA, -30 * 60_000L, Protocol.SHOP_SELL, "slot", 2, "item", "minecraft:diamond_chestplate", "n", 1, "d", 45, "c", 0);
+		social(ME, -26 * 3600_000L, Protocol.BANK_PUT, "d", 12, "c", 15);
+		social(ALEX, -20 * 3600_000L, Protocol.BANK_PAY, "to", ME, "d", 3, "c", 0);
 		book.leave(OLD);
 		if (signInFirst) {
 			try {
@@ -224,6 +254,11 @@ final class FakeHost implements Host {
 		Map<String, Object> m = Json.map(kv);
 		m.put("t", type);
 		book.handle(from, Json.write(m));
+	}
+
+	/** One of the scripted players asks the bank or the shop for something, as their phone would. */
+	void bankSay(String who, String type, Object... kv) {
+		social(who, 0, type, kv);
 	}
 
 	/** One of the scripted players posts something new. */
@@ -821,7 +856,7 @@ final class FakeHost implements Host {
 		photoSeq++;
 		String name = String.format("2026-12-28_09.%02d.%02d%s.png", photoSeq, (int) (tick % 60), photoSelfie ? "_selfie" : "");
 		photos.add(0, name);
-		shots.put(name, viewPixels(SHOT_W, SHOT_H, photoSelfie));
+		tall.put(name, viewPixels(TALL_W, TALL_H, photoSelfie));
 	}
 
 	/** What the page needs to draw the same world: place, direction, speed, clock, weather, dimension. */
@@ -867,7 +902,19 @@ final class FakeHost implements Host {
 
 	/** Invented landscape, different for each file name. */
 	@Override
+	public boolean photoWide(String name) {
+		return !tall.containsKey(name);
+	}
+
+	/** True while the torch lights the world around the player. */
+	boolean lamp() {
+		return book.lampOn(ME);
+	}
+
+	@Override
 	public int[] photoPixels(String name, int w, int h) {
+		int[] up = tall.get(name);
+		if (up != null) return com.dynacrown.pocketphone.phone.Clip.cut(up, TALL_W, TALL_H, w, h);
 		int[] shot = shots.get(name);
 		if (shot != null) {
 			int[] small = new int[w * h];
@@ -1202,6 +1249,7 @@ final class FakeHost implements Host {
 	@Override
 	public boolean deletePhoto(String name) {
 		shots.remove(name);
+		tall.remove(name);
 		return photos.remove(name);
 	}
 

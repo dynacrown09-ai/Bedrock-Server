@@ -226,6 +226,35 @@ public final class Shots {
 		sim.host.manualNow += 2300;
 		shot(sim, "35-video", "Watching a video");
 
+		// DynaBank and the Shop.
+		open(sim, new com.dynacrown.pocketphone.phone.apps.BankApp());
+		settle(sim);
+		shot(sim, "36-bank", "DynaBank");
+		com.dynacrown.pocketphone.phone.apps.BankMoveApp payIn = new com.dynacrown.pocketphone.phone.apps.BankMoveApp(com.dynacrown.pocketphone.phone.apps.BankMoveApp.PAY_IN, null, null);
+		p.launch(payIn);
+		settle(sim);
+		payIn.set(8, 20);
+		shot(sim, "37-bank-pay-in", "DynaBank: paying in");
+		com.dynacrown.pocketphone.phone.apps.ShopApp shop = new com.dynacrown.pocketphone.phone.apps.ShopApp();
+		open(sim, shop);
+		settle(sim);
+		shot(sim, "38-shop", "Shop");
+		if (!shop.shown().isEmpty()) {
+			p.launch(new com.dynacrown.pocketphone.phone.apps.ShopLotApp(shop.shown().get(0).id()));
+			settle(sim);
+			shot(sim, "39-shop-offer", "Shop: an offer");
+			p.back();
+		}
+		com.dynacrown.pocketphone.phone.apps.ShopSellApp sell = new com.dynacrown.pocketphone.phone.apps.ShopSellApp();
+		p.launch(sell);
+		settle(sim);
+		shot(sim, "39a-shop-sell", "Shop: what to sell");
+		if (!p.bank.slots().isEmpty()) {
+			sell.choose(p.bank.slots().get(2));
+			sell.price(1, 20, 0);
+			shot(sim, "39b-shop-price", "Shop: the price");
+		}
+
 		// DynaAPP Store.
 		open(sim, new StoreApp());
 		shot(sim, "40-store", "DynaAPP Store");
@@ -783,7 +812,7 @@ public final class Shots {
 		Graphics2D g = sheet.createGraphics();
 		g.setColor(new Color(0x15171C));
 		g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
-		label(sheet, "Pocket Phone 0.2.2 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
+		label(sheet, "Pocket Phone 0.3.0 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
 		label(sheet, "Drawn by the same code that runs in the game. Lettering here is a stand-in for Minecraft's own font.", pad, 66, 2, 0xFF9BA4B5);
 		for (int i = 0; i < IMAGES.size(); i++) {
 			int x = pad + (i % cols) * (cw + pad);

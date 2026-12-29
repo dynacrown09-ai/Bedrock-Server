@@ -6,6 +6,8 @@ import java.util.Map;
 
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.apps.BankApp;
+import com.dynacrown.pocketphone.phone.apps.ShopApp;
 import com.dynacrown.pocketphone.phone.apps.Catalog;
 import com.dynacrown.pocketphone.phone.apps.ChatApp;
 import com.dynacrown.pocketphone.phone.apps.ClockApp;
@@ -55,6 +57,8 @@ public final class Phone {
 	public final DeathApp.Watch deaths = new DeathApp.Watch();
 	public final Bluetooth bluetooth = new Bluetooth(this);
 	public final Tok tok;
+	/** DynaBank and the Shop. */
+	public final Bank bank;
 	/** Dyna Cloud: the account this phone signs in to before anything else. */
 	public final Cloud cloud;
 	public final List<Notice> notices = new ArrayList<>();
@@ -104,6 +108,7 @@ public final class Phone {
 		this.messages = new Messages(host);
 		this.social = new Social(host);
 		this.tok = new Tok(host);
+		this.bank = new Bank(host);
 		this.cloud = new Cloud(host, store);
 		this.calls = new Calls(this);
 		calls.onMissed = name -> notify("Missed call", name, () -> {
@@ -125,6 +130,26 @@ public final class Phone {
 	private void signedIn() {
 		messages.hello();
 		social.sync();
+		bank.sync();
+		// A torch that was on stays on in the next world.
+		if (torch) sendTorch();
+	}
+
+	/** The torch: light around the player, in the world. It stays on while the phone is put away. */
+	private boolean torch;
+
+	public boolean torch() {
+		return torch;
+	}
+
+	public void torch(boolean on) {
+		if (torch == on) return;
+		torch = on;
+		sendTorch();
+	}
+
+	private void sendTorch() {
+		if (host.serverHasMod()) host.send(Json.write(Json.map("t", Protocol.LAMP_SET, "on", torch)));
 	}
 
 	// ---------------------------------------------------------------- state
@@ -197,6 +222,7 @@ public final class Phone {
 		messages.reset();
 		social.reset();
 		tok.reset();
+		bank.reset();
 		notices.clear();
 		mobAlarm.reset();
 		// Everything else is asked for once the phone is signed in: see signedIn().
@@ -409,6 +435,11 @@ public final class Phone {
 			if (n != null) tokNote(n);
 			return;
 		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.BANK) || Json.str(p.get("t"), "").startsWith(Protocol.SHOP)) {
+			Bank.Note n = bank.apply(p);
+			if (n != null) bankNote(n);
+			return;
+		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {
 			Social.Note n = social.apply(p);
 			if (n != null) socialNote(n);
@@ -454,6 +485,32 @@ public final class Phone {
 	private void openAssistant() {
 		goHome();
 		launch(new GptApp());
+	}
+
+	/** News from DynaBank or the Shop. Answers to what the player just did are said briefly; a sale or a payment is a notification. */
+	private void bankNote(Bank.Note n) {
+		String app = visible && !locked ? current().usageName() : "";
+		boolean inApp = app.equals(BankApp.NAME) || app.equals(ShopApp.NAME);
+		switch (n.kind()) {
+			case "ok" -> {
+				if (inApp) toast(n.text());
+			}
+			case "err" -> {
+				sound(Host.Sound.ERROR);
+				if (inApp) toast(n.text());
+			}
+			case "sold" -> notify(ShopApp.NAME, n.text(), () -> {
+				goHome();
+				launch(new BankApp());
+			});
+			case "got" -> notify(BankApp.NAME, n.text(), () -> {
+				goHome();
+				launch(new BankApp());
+			});
+			default -> {
+				// nothing to say
+			}
+		}
 	}
 
 	private void tokNote(Tok.Note n) {
@@ -703,6 +760,11 @@ public final class Phone {
 		@Override
 		public void image(int[] px, int w, int h, int x, int y, int dw, int dh) {
 			to.image(px, w, h, x + dx, y + dy, dw, dh);
+		}
+
+		@Override
+		public boolean item(String item, int x, int y, int size) {
+			return to.item(item, x + dx, y + dy, size);
 		}
 
 		@Override

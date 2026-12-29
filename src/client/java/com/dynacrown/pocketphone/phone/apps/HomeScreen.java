@@ -39,6 +39,11 @@ public final class HomeScreen extends App {
 		new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
 		new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
 	};
+	/** Money: on every phone, after the apps from the store. */
+	private static final Entry[] MONEY = {
+		new Entry("DynaBank", BankApp.NAME, "bank", 0xFF35D48A, 0xFF0E7A4A, BankApp::new),
+		new Entry("Shop", ShopApp.NAME, "shop", 0xFFFFB04A, 0xFFE0661E, ShopApp::new),
+	};
 	/** Closes the last page since the Phone app took its place in the dock. */
 	private static final Entry CONTACTS = new Entry("Contacts", "Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new);
 	private static final Entry[] DOCK = {
@@ -78,6 +83,9 @@ public final class HomeScreen extends App {
 		for (Entry e : DOCK) {
 			if (e.name.equals(name)) return e.top;
 		}
+		for (Entry e : MONEY) {
+			if (e.name.equals(name)) return e.top;
+		}
 		if (CONTACTS.name.equals(name)) return CONTACTS.top;
 		Catalog.Item item = Catalog.byName(name);
 		return item != null ? item.top() : 0xFF7A8496;
@@ -94,6 +102,7 @@ public final class HomeScreen extends App {
 				Entry e = STORE.get(id);
 				if (e != null && !Catalog.soon(id)) more.add(e);
 			}
+			more.addAll(List.of(MONEY));
 			more.add(CONTACTS);
 		}
 		return more;

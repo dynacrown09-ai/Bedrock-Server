@@ -25,6 +25,19 @@ public final class PhoneServer {
 	/** DynaBank and the Shop. */
 	public final BankBook bank;
 
+	/** The players whose torch is on. Not written down: a torch is off after the player has left. */
+	private final java.util.Set<String> lamps = new java.util.concurrent.ConcurrentHashMap<String, Boolean>().keySet(Boolean.TRUE);
+
+	/** True while this player's torch is on. */
+	public boolean lampOn(String id) {
+		return lamps.contains(id);
+	}
+
+	/** Whether any torch is on at all: the world's side has nothing to do otherwise. */
+	public boolean anyLamp() {
+		return !lamps.isEmpty();
+	}
+
 	/** Without knowledge of where players are: Bluetooth then reaches everyone who is online. */
 	public PhoneServer(MessageBook.Out out, LongSupplier clock) {
 		this(out, clock, (a, b) -> true);
@@ -71,6 +84,7 @@ public final class PhoneServer {
 	}
 
 	public void leave(String id) {
+		lamps.remove(id);
 		cloud.leave(id);
 	}
 
@@ -83,6 +97,9 @@ public final class PhoneServer {
 			cloud.handle(id, p);
 		} else if (!cloud.signedIn(id)) {
 			cloud.refuse(id);
+		} else if (type.equals(Protocol.LAMP_SET)) {
+			if (Boolean.TRUE.equals(p.get("on"))) lamps.add(id);
+			else lamps.remove(id);
 		} else if (type.startsWith(Protocol.CALL)) {
 			calls.handle(id, p);
 		} else if (type.startsWith(Protocol.BT)) {

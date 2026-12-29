@@ -21,6 +21,12 @@
 			"com.dynacrown.pocketphone.client.PocketPhoneClient"
 		]
 	},
+	"mixins": [
+		{
+			"config": "pocketphone.client.mixins.json",
+			"environment": "client"
+		}
+	],
 	"depends": {
 		"fabricloader": ">=${loader_version}",
 		"minecraft": "~${minecraft_version}",

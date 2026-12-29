@@ -46,6 +46,14 @@ public interface Gfx {
 		}
 	}
 
+	/**
+	 * Draws the game's own picture of an item ({@code minecraft:oak_log}), {@code size} pixels wide
+	 * and high. False when this surface has no such pictures; then nothing was drawn.
+	 */
+	default boolean item(String item, int x, int y, int size) {
+		return false;
+	}
+
 	void pushClip(int x, int y, int w, int h);
 
 	void popClip();

@@ -25,17 +25,22 @@ import com.dynacrown.pocketphone.core.Protocol;
  * takes two bytes (5 bits red, 6 green, 5 blue). The first picture is stored as it is, each
  * following one as its difference from the one before, so parts that do not move cost nothing.
  *
- * <p>Videos used to be half, and before that a quarter, as wide and high. Such files still play:
- * they are read with every pixel repeated, so the rest of the phone only ever sees {@link #PW} by
- * {@link #PH}.
+ * <p>The camera films upright, {@link #PW} by {@link #PH}: the shape of the phone's screen, which
+ * a video fills. Before that videos lay on their side ({@link #OLD_W} by {@link #OLD_H}), and at
+ * first they were half and a quarter as wide and high. Such files still play: they are read with
+ * every pixel repeated, and shown as large as the screen has room for. {@link #w} and {@link #h}
+ * say which shape a video has.
  */
 public final class Clip {
-	/** As many pixels as the phone's screen shows a video with: one of the video for one of the screen. */
-	public static final int PW = Protocol.CLIP_W;
-	public static final int PH = Protocol.CLIP_H;
-	/** The room a video takes on the phone's screen, which shows two of its pixels in each of its own. */
-	public static final int W = PW / 2;
-	public static final int H = PH / 2;
+	/** What the camera films: one pixel of the video for one of the phone's screen, all of it. */
+	public static final int PW = Protocol.CLIP_TALL_W;
+	public static final int PH = Protocol.CLIP_TALL_H;
+	/** The room a video takes on the phone's screen: the whole of it. */
+	public static final int W = PW;
+	public static final int H = PH;
+	/** The shape videos had before they were upright. */
+	public static final int OLD_W = Protocol.CLIP_W;
+	public static final int OLD_H = Protocol.CLIP_H;
 	/** Pictures a second: one for every tick of the game. Older videos have 10 and say so in the file. */
 	public static final int FPS = Protocol.CLIP_FPS;
 	public static final int MAX_SECONDS = 20;
@@ -182,9 +187,10 @@ public final class Clip {
 			int w = head.readUnsignedShort(), h = head.readUnsignedShort(), fps = head.readUnsignedByte();
 			int count = head.readUnsignedShort();
 			long created = head.readLong();
-			// Videos used to be half, and before that a quarter, as wide and high.
-			int grow = w > 0 && PW % w == 0 ? PW / w : 0;
-			if (grow != 1 && grow != 2 && grow != 4 || h * grow != PH || fps < 1 || count < 1 || count > 2000) return null;
+			// Upright as the camera films now, or lying as before; those used to be half, and before that a quarter, as wide and high.
+			boolean tall = w == PW && h == PH;
+			int grow = tall ? 1 : w > 0 && OLD_W % w == 0 ? OLD_W / w : 0;
+			if (grow != 1 && grow != 2 && grow != 4 || !tall && h * grow != OLD_H || fps < 1 || count < 1 || count > 2000) return null;
 			DataInputStream z = new DataInputStream(new InflaterInputStream(raw));
 			byte[] buf = new byte[w * h * 2];
 			int[] before = new int[w * h];
@@ -201,7 +207,7 @@ public final class Clip {
 				frames.add(grow == 1 ? f : grown(f, w, h, grow));
 			}
 			// With a limit, the length still tells how long the whole video is.
-			Clip c = new Clip(PW, PH, fps, created, frames);
+			Clip c = new Clip(w * grow, h * grow, fps, created, frames);
 			c.total = count;
 			return c;
 		} catch (IOException | RuntimeException e) {
@@ -242,6 +248,40 @@ public final class Clip {
 		int[] out = new int[w * h * k * k];
 		for (int y = 0; y < h * k; y++) {
 			for (int x = 0; x < w * k; x++) out[y * w * k + x] = px[(y / k) * w + x / k];
+		}
+		return out;
+	}
+
+	/**
+	 * Where a picture of {@code w} by {@code h} goes in a box so that all of it shows, as large as
+	 * the box allows and in its middle: {x, y, width, height}.
+	 */
+	public static int[] fit(int w, int h, int bx, int by, int bw, int bh) {
+		if (w <= 0 || h <= 0) return new int[] {bx, by, bw, bh};
+		int dw = bw, dh = (int) Math.round((double) bw * h / w);
+		if (dh > bh) {
+			dh = bh;
+			dw = (int) Math.round((double) bh * w / h);
+		}
+		dw = Math.max(1, dw);
+		dh = Math.max(1, dh);
+		return new int[] {bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh};
+	}
+
+	/** The middle of a picture, cut to the shape {@code tw} by {@code th} and made that small: for lists and grids. */
+	public static int[] cut(int[] px, int w, int h, int tw, int th) {
+		int[] out = new int[tw * th];
+		int cw = w, ch = (int) ((long) w * th / tw);
+		if (ch > h) {
+			ch = h;
+			cw = (int) ((long) h * tw / th);
+		}
+		cw = Math.max(1, cw);
+		ch = Math.max(1, ch);
+		int ox = (w - cw) / 2, oy = (h - ch) / 2;
+		for (int y = 0; y < th; y++) {
+			int sy = Math.min(h - 1, oy + y * ch / th);
+			for (int x = 0; x < tw; x++) out[y * tw + x] = px[sy * w + Math.min(w - 1, ox + x * cw / tw)];
 		}
 		return out;
 	}
