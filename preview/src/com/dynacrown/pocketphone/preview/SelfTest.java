@@ -1143,6 +1143,30 @@ public final class SelfTest {
 		sim.demoData();
 		sim.host.moving = false;
 		sim.openPhone();
+		{
+			// A picture drawn at twice its size travels at half of it, and arrives the same.
+			java.util.Random rr = new java.util.Random(5);
+			int w2 = 40, h2 = 24;
+			int[] big = new int[w2 * h2], before = new int[w2 * h2], at = new int[w2 * h2];
+			for (int y = 0; y < h2; y += 2) {
+				for (int x = 0; x < w2; x += 2) {
+					int c = 0xFF000000 | rr.nextInt(4) * 0x503010, c0 = rr.nextInt(5) == 0 ? c ^ 0x00FF00 : c;
+					for (int k = 0; k < 4; k++) {
+						big[(y + k / 2) * w2 + x + k % 2] = c;
+						before[(y + k / 2) * w2 + x + k % 2] = c0;
+					}
+				}
+			}
+			eq("a picture of squares of four is known as one", true, FrameCodec.doubled(big, w2, h2) && FrameCodec.doubled(before, w2, h2));
+			byte[] whole2 = FrameCodec.encodeDoubled(big, null, w2, h2, ""), plain = FrameCodec.encode(big, null, w2, h2, "");
+			FrameCodec.decode(whole2, at);
+			eq("and arrives whole at about a quarter of the bytes", true, java.util.Arrays.equals(at, big) && whole2.length * 3 < plain.length);
+			System.arraycopy(before, 0, at, 0, at.length);
+			FrameCodec.decode(FrameCodec.encodeDoubled(big, before, w2, h2, "click"), at);
+			eq("and as changes only", true, java.util.Arrays.equals(at, big));
+			big[w2 + 1] ^= 0x010101;
+			eq("one pixel of its own, and it is no such picture", false, FrameCodec.doubled(big, w2, h2));
+		}
 		int n = Sim.VW * Sim.VH;
 		int[] browser = new int[n];
 		int[] has = null;

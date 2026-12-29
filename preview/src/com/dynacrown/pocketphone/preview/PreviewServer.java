@@ -54,6 +54,8 @@ public final class PreviewServer {
 	private static int mouseY = -100;
 	/** The newest picture and its number. Guarded by LOCK. */
 	private static int[] latest;
+	/** Whether {@link #latest} is drawn at twice its size throughout; see {@link FrameCodec#doubled}. */
+	private static boolean latestDoubled;
 	private static long version;
 	private static long frames;
 	/** Where the pretend player is and what the world is like, as the page needs it. Guarded by LOCK. */
@@ -83,6 +85,7 @@ public final class PreviewServer {
 		final boolean socket;
 		/** The picture this browser has, or null when it has none. */
 		int[] has;
+		boolean hasDoubled;
 		long hasVersion = -1;
 		long hasWorld = -1;
 		/** How many of the phone's copies this browser has been told about. */
@@ -156,7 +159,13 @@ public final class PreviewServer {
 
 		/** Packs what this browser is missing. Call with LOCK held and only when {@link #news()}. */
 		byte[] take() {
-			byte[] out = FrameCodec.encode(latest, has, Sim.VW * SCALE, Sim.VH * SCALE, sounds.toString());
+			// Most screens are the phone's own coarse pixels, each drawn four times: those travel at half the size.
+			// Only a photo, a video or a call picture needs every pixel.
+			int w = Sim.VW * SCALE, h = Sim.VH * SCALE;
+			byte[] out = latestDoubled && (has == null || hasDoubled)
+					? FrameCodec.encodeDoubled(latest, has, w, h, sounds.toString())
+					: FrameCodec.encode(latest, has, w, h, sounds.toString());
+			hasDoubled = latestDoubled;
 			if (has == null) has = new int[latest.length];
 			System.arraycopy(latest, 0, has, 0, latest.length);
 			hasVersion = version;
@@ -254,6 +263,7 @@ public final class PreviewServer {
 		}
 		if (!Arrays.equals(px, latest)) {
 			System.arraycopy(px, 0, latest, 0, px.length);
+			latestDoubled = SCALE == 2 && FrameCodec.doubled(latest, Sim.VW * SCALE, Sim.VH * SCALE);
 			version++;
 			LOCK.notifyAll();
 		}

@@ -93,7 +93,9 @@ final class ImageGfx implements Gfx {
 		rects++;
 		int y0 = (y + oy) * scale, n = h * scale;
 		for (int i = 0; i < n; i++) {
-			float t = n <= 1 ? 0 : i / (float) (n - 1);
+			// One shade for each of the phone's own rows, however large they are drawn. That keeps a
+			// screen of plain shapes a picture of whole phone pixels, which travels at a quarter of the cost.
+			float t = h <= 1 ? 0 : (i / scale) / (float) (h - 1);
 			int a = Math.round((top >>> 24) + ((bottom >>> 24) - (top >>> 24)) * t);
 			int r = Math.round((top >> 16 & 255) + ((bottom >> 16 & 255) - (top >> 16 & 255)) * t);
 			int g = Math.round((top >> 8 & 255) + ((bottom >> 8 & 255) - (top >> 8 & 255)) * t);

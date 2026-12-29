@@ -983,24 +983,115 @@ final class FakeHost implements Host {
 				btReceived.add(btName(bot) + " " + file[1] + " " + file[5]);
 				btLater(4, () -> btSay(bot, Protocol.BT_DONE, "id", file[0], "ok", whole));
 			}
-			case Protocol.BT_GAME -> {
-				String op = Json.str(p.get("op"), "");
-				if (op.equals("invite")) {
-					btBoards.put(bot, new int[9]);
-					btLater(25, () -> btSay(bot, Protocol.BT_GAME, "op", "accept"));
-				} else if (op.equals("quit")) {
-					btBoards.remove(bot);
-				} else if (op.equals("move")) {
-					int[] board = btBoards.get(bot);
-					int cell = (int) Json.num(p.get("cell"), -1);
-					if (board == null || cell < 0 || cell > 8 || board[cell] != 0) return;
+			case Protocol.BT_GAME -> btGame(bot, p);
+			default -> {
+			}
+		}
+	}
+
+	private static final String FOUR = com.dynacrown.pocketphone.phone.Games.FOUR, SEA = com.dynacrown.pocketphone.phone.Games.SEA;
+	private final Map<String, String> btKinds = new java.util.HashMap<>();
+	/** Sea Battle: the scripted player's own sea (0 water, 1 ship, 2 our shot into water, 3 our hit). Its board is what it knows of ours. */
+	final Map<String, int[]> btFleets = new java.util.HashMap<>();
+	/** What lays out the scripted player's ships: the same sea every time, so that a test knows where they are. */
+	long btSeaSeed = 11;
+
+	/** A scripted player at a game: it accepts, and answers every move with one of its own. */
+	private void btGame(String bot, Map<String, Object> p) {
+		String op = Json.str(p.get("op"), "");
+		int[] board = btBoards.get(bot);
+		String kind = btKinds.getOrDefault(bot, com.dynacrown.pocketphone.phone.Games.TTT);
+		int cell = (int) Json.num(p.get("cell"), -1);
+		switch (op) {
+			case "invite" -> {
+				String game = Json.str(p.get("game"), com.dynacrown.pocketphone.phone.Games.TTT);
+				btKinds.put(bot, game);
+				btBoards.put(bot, new int[com.dynacrown.pocketphone.phone.Games.cells(game)]);
+				if (game.equals(SEA)) {
+					boolean[] fleet = com.dynacrown.pocketphone.phone.Games.seaFleet(new java.util.Random(btSeaSeed));
+					int[] own = new int[fleet.length];
+					for (int i = 0; i < own.length; i++) own[i] = fleet[i] ? 1 : 0;
+					btFleets.put(bot, own);
+				}
+				btLater(25, () -> btSay(bot, Protocol.BT_GAME, "op", "accept"));
+			}
+			case "quit" -> btBoards.remove(bot);
+			case "move" -> {
+				if (board == null) return;
+				if (kind.equals(SEA)) {
+					int[] own = btFleets.get(bot);
+					if (cell < 0 || cell >= own.length || own[cell] > 1) return;
+					boolean hit = own[cell] == 1;
+					own[cell] = hit ? 3 : 2;
+					boolean sunk = true;
+					for (int c : own) sunk &= c != 1;
+					boolean over = sunk;
+					btLater(5, () -> btSay(bot, Protocol.BT_GAME, "op", "result", "cell", cell, "hit", hit, "over", over));
+					if (!sunk) btLater(22, () -> btShoot(bot));
+				} else if (kind.equals(FOUR)) {
+					int at = com.dynacrown.pocketphone.phone.Games.fourDrop(board, cell);
+					if (at < 0) return;
+					board[at] = 2;
+					btLater(20, () -> btDrop(bot));
+				} else {
+					if (cell < 0 || cell > 8 || board[cell] != 0) return;
 					board[cell] = 2;
 					btLater(20, () -> btMove(bot));
 				}
 			}
+			case "result" -> {
+				if (board != null && kind.equals(SEA) && cell >= 0 && cell < board.length) board[cell] = Json.bool(p.get("hit"), false) ? 2 : 1;
+			}
 			default -> {
 			}
 		}
+	}
+
+	/** Four in a Row: win if possible, else stop a win, else as near the middle as there is room. */
+	private void btDrop(String bot) {
+		int[] board = btBoards.get(bot);
+		if (board == null || com.dynacrown.pocketphone.phone.Games.fourLine(board, 2) != null) return;
+		int choice = -1;
+		for (int who = 1; who <= 2 && choice < 0; who++) {
+			for (int col = 0; col < 7 && choice < 0; col++) {
+				int at = com.dynacrown.pocketphone.phone.Games.fourDrop(board, col);
+				if (at < 0) continue;
+				board[at] = who;
+				if (com.dynacrown.pocketphone.phone.Games.fourLine(board, who) != null) choice = col;
+				board[at] = 0;
+			}
+		}
+		for (int col : new int[] {3, 2, 4, 1, 5, 0, 6}) {
+			if (choice < 0 && com.dynacrown.pocketphone.phone.Games.fourDrop(board, col) >= 0) choice = col;
+		}
+		if (choice < 0) return;
+		board[com.dynacrown.pocketphone.phone.Games.fourDrop(board, choice)] = 1;
+		btSay(bot, Protocol.BT_GAME, "op", "move", "cell", choice);
+	}
+
+	/** Sea Battle: next to a hit if there is one to follow up, else somewhere it has not tried. */
+	private void btShoot(String bot) {
+		int[] board = btBoards.get(bot);
+		if (board == null) return;
+		int n = com.dynacrown.pocketphone.phone.Games.SEA_N, choice = -1;
+		for (int i = 0; i < board.length && choice < 0; i++) {
+			if (board[i] != 2) continue;
+			for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+				int c = i % n + d[0], r = i / n + d[1];
+				if (choice < 0 && c >= 0 && c < n && r >= 0 && r < n && board[r * n + c] == 0) choice = r * n + c;
+			}
+		}
+		// Every second cell first, like the squares of one colour on a chess board; no ship of two can hide from that.
+		for (int pass = 0; pass < 2 && choice < 0; pass++) {
+			for (int k = 0; k < board.length && choice < 0; k++) {
+				int i = (k * 7 + 3) % board.length;
+				if (board[i] == 0 && (i % n + i / n) % 2 == pass) choice = i;
+			}
+		}
+		if (choice < 0) return;
+		// Marked as tried at once; what it hit, we tell.
+		board[choice] = 1;
+		btSay(bot, Protocol.BT_GAME, "op", "move", "cell", choice);
 	}
 
 	/** The scripted player's move: win if possible, else stop a win, else the middle, a corner, anything. On its board 1 is its own mark. */

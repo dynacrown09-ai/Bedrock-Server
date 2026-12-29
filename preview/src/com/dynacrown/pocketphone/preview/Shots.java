@@ -584,6 +584,33 @@ public final class Shots {
 		p.bluetooth.move(7);
 		for (int i = 0; i < 25; i++) sim.tick();
 		shot(sim, "9c-three-end", "Three in a Row: the end");
+		// The other games for two.
+		p.bluetooth.quitGame();
+		p.bluetooth.seed(3);
+		p.goHome();
+		p.launch(new com.dynacrown.pocketphone.phone.apps.BtDeviceApp(FakeHost.ALEX));
+		p.launch(new com.dynacrown.pocketphone.phone.apps.BtGamesApp(FakeHost.ALEX));
+		shot(sim, "9d-games", "Games for two over Bluetooth");
+		p.bluetooth.invite(FakeHost.ALEX, com.dynacrown.pocketphone.phone.Games.FOUR);
+		open(sim, com.dynacrown.pocketphone.phone.apps.BoardGameApp.of(com.dynacrown.pocketphone.phone.Games.FOUR));
+		for (int i = 0; i < 30; i++) sim.tick();
+		for (int col : new int[] {2, 4, 2, 5, 1, 4, 4}) {
+			p.bluetooth.move(col);
+			for (int i = 0; i < 25; i++) sim.tick();
+		}
+		shot(sim, "9e-four-in-a-row", "Four in a Row over Bluetooth");
+		p.bluetooth.quitGame();
+		// The clock stands still for these pictures, and the server counts packets by the second: a new second.
+		if (sim.host.manualNow >= 0) sim.host.manualNow += 5000;
+		p.bluetooth.invite(FakeHost.ALEX, com.dynacrown.pocketphone.phone.Games.SEA);
+		open(sim, com.dynacrown.pocketphone.phone.apps.BoardGameApp.of(com.dynacrown.pocketphone.phone.Games.SEA));
+		for (int i = 0; i < 30; i++) sim.tick();
+		for (int cell : new int[] {14, 3, 21, 20, 28, 9, 22, 33, 15}) {
+			p.bluetooth.move(cell);
+			for (int i = 0; i < 40; i++) sim.tick();
+		}
+		shot(sim, "9f-sea-battle", "Sea Battle over Bluetooth");
+		p.bluetooth.quitGame();
 		p.goHome();
 		p.bluetooth.setOn(false);
 	}

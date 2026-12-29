@@ -117,7 +117,7 @@ public final class Protocol {
 	public static final String CALL_DECLINE = "call.no";
 	/** C2S: hang up, or stop ringing. S2C: {why}: the call is over. */
 	public static final String CALL_END = "call.end";
-	/** Both ways: {d, k, n, b}: one strip of one picture of a video call. See {@code Calls} for how it is packed. */
+	/** Both ways: {d, k, n, b, c}: one strip of one picture of a video call. See {@code Calls} for how it is packed. */
 	public static final String CALL_FRAME = "call.f";
 	/** C2S: {cam, mute}; passed on to the other side as {@link #CALL_PEER}. */
 	public static final String CALL_SET = "call.set";

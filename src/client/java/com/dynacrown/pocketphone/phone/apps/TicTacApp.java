@@ -2,6 +2,7 @@ package com.dynacrown.pocketphone.phone.apps;
 
 import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Bluetooth;
+import com.dynacrown.pocketphone.phone.Games;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Phone;
@@ -25,14 +26,15 @@ public final class TicTacApp extends App {
 	@Override
 	public void closed() {
 		Bluetooth.Game game = phone.bluetooth.game();
-		if (game != null) phone.bluetooth.quitGame();
+		if (game != null && Games.TTT.equals(game.kind)) phone.bluetooth.quitGame();
 	}
 
 	@Override
 	public void render(Gfx g, int mx, int my) {
 		Bluetooth bt = phone.bluetooth;
 		Bluetooth.Game game = bt.game();
-		if (game == null) {
+		// Another game may have begun since: its board is not this one.
+		if (game == null || !Games.TTT.equals(game.kind)) {
 			empty(g, "x", "No game", "Invite a paired phone");
 			return;
 		}

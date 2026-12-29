@@ -10,6 +10,9 @@ import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.LinkBook;
 import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.Bluetooth;
+import com.dynacrown.pocketphone.phone.Games;
+import com.dynacrown.pocketphone.phone.apps.BoardGameApp;
+import com.dynacrown.pocketphone.phone.apps.BtGamesApp;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
@@ -63,6 +66,7 @@ final class LinkTest {
 		files(tmp);
 		hostile(tmp);
 		game(tmp);
+		moreGames(tmp);
 	}
 
 	// ------------------------------------------------------------------ passcode
@@ -459,6 +463,210 @@ final class LinkTest {
 
 	// ------------------------------------------------------------------ the game
 
+	private static String from(String who, Object... more) {
+		java.util.Map<String, Object> m = Json.map(more);
+		m.put("t", Protocol.BT_GAME);
+		m.put("f", who);
+		return Json.write(m);
+	}
+
+	private static int count(int[] cells, int what) {
+		int n = 0;
+		for (int c : cells) n += c == what ? 1 : 0;
+		return n;
+	}
+
+	/** Four in a Row and Sea Battle. */
+	private static void moreGames(Path tmp) throws Exception {
+		// The rules.
+		int[] b = new int[42];
+		eq("four: a disc falls to the bottom", 38, Games.fourDrop(b, 3));
+		b[38] = 1;
+		eq("four: and onto the one below", 31, Games.fourDrop(b, 3));
+		for (int row = 0; row < 6; row++) b[row * 7 + 6] = 2;
+		eq("four: a full column takes none, nor does one that is not there", "-1 -1 -1", Games.fourDrop(b, 6) + " " + Games.fourDrop(b, 7) + " " + Games.fourDrop(b, -1));
+		eq("four: four upright", "[0, 7, 14, 21]", java.util.Arrays.toString(Games.fourLine(new int[] {
+			1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 1)));
+		int[] flat = new int[42], up = new int[42], down = new int[42], three = new int[42], wrap = new int[42];
+		for (int k = 0; k < 4; k++) {
+			flat[36 + k] = 2;
+			up[(5 - k) * 7 + 1 + k] = 1;
+			down[(1 + k) * 7 + 2 + k] = 1;
+			if (k < 3) three[35 + k] = 1;
+			// Four that run off the right edge and on at the left are no line.
+			wrap[5 + k] = 1;
+		}
+		eq("four: four across, and both slants", "[36, 37, 38, 39] [9, 17, 25, 33] [36, 30, 24, 18]",
+				java.util.Arrays.toString(Games.fourLine(flat, 2)) + " " + java.util.Arrays.toString(Games.fourLine(down, 1)) + " " + java.util.Arrays.toString(Games.fourLine(up, 1)));
+		eq("four: three are not four, another's four are not mine, a line does not turn the corner", true,
+				Games.fourLine(three, 1) == null && Games.fourLine(flat, 1) == null && Games.fourLine(wrap, 1) == null);
+		boolean fleets = true;
+		for (int seed = 0; seed < 200 && fleets; seed++) {
+			boolean[] sea = Games.seaFleet(new java.util.Random(seed));
+			// Ships that touch nowhere fall apart into four groups, of 3, 2, 2 and 1.
+			int[] group = new int[36];
+			List<Integer> sizes = new ArrayList<>();
+			for (int i = 0; i < 36; i++) {
+				if (!sea[i] || group[i] != 0) continue;
+				java.util.ArrayDeque<Integer> todo = new java.util.ArrayDeque<>(List.of(i));
+				group[i] = 1;
+				int size = 0;
+				while (!todo.isEmpty()) {
+					int at = todo.pop();
+					size++;
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dx = -1; dx <= 1; dx++) {
+							int c = at % 6 + dx, r = at / 6 + dy;
+							if (c >= 0 && c < 6 && r >= 0 && r < 6 && sea[r * 6 + c] && group[r * 6 + c] == 0) {
+								group[r * 6 + c] = 1;
+								todo.push(r * 6 + c);
+							}
+						}
+					}
+				}
+				sizes.add(size);
+			}
+			java.util.Collections.sort(sizes);
+			fleets = sizes.equals(List.of(1, 2, 2, 3));
+		}
+		eq("sea: every fleet is four ships of 3, 2, 2 and 1 that do not touch", true, fleets);
+		eq("games: three, each with a name and a board", "Three in a Row 9, Four in a Row 42, Sea Battle 36",
+				Games.name(Games.TTT) + " " + Games.cells(Games.TTT) + ", " + Games.name(Games.FOUR) + " " + Games.cells(Games.FOUR) + ", " + Games.name(Games.SEA) + " " + Games.cells(Games.SEA));
+
+		// Four in a Row against Alex.
+		Sim sim = paired(tmp, "games");
+		Phone p = sim.phone;
+		Bluetooth bt = p.bluetooth;
+		bt.seed(5);
+		eq("games: a game nobody knows is not offered", "No such game", bt.invite(ALEX, "chess"));
+		p.launch(new BtDeviceApp(ALEX));
+		tap(sim, 60, Phone.TOP + 6 + 24 + 44 + 9);
+		tap(sim, 60, BtGamesApp.FIRST + BtGamesApp.ROW + 10);
+		eq("four: the second row of the list invites to it", true, p.current() instanceof BoardGameApp && bt.game().kind.equals(Games.FOUR) && bt.game().state == Bluetooth.GameState.INVITING);
+		ticks(sim, 30);
+		eq("four: Alex is in, and we begin, in red", true, bt.game().state == Bluetooth.GameState.PLAYING && bt.game().myTurn && sim.textDrawn("Your turn") && sim.textDrawn("You are red"));
+		// The page of another game has no board for this one, and leaving it does not end this one.
+		p.launch(new com.dynacrown.pocketphone.phone.apps.TicTacApp());
+		ticks(sim, 12);
+		boolean noBoard = sim.textDrawn("No game");
+		p.back();
+		ticks(sim, 12);
+		eq("four: the Three in a Row page does not show it or end it", true, noBoard && p.current() instanceof BoardGameApp && bt.game() != null && bt.game().state == Bluetooth.GameState.PLAYING && bt.game().myTurn);
+		// The leftmost column.
+		tap(sim, BoardGameApp.X0 + 8, BoardGameApp.Y0 + 40);
+		eq("four: a tap on a column drops a disc to its foot", true, bt.game().cells[35] == 1 && !bt.game().myTurn);
+		eq("four: not twice in a row", false, bt.move(1));
+		ticks(sim, 25);
+		eq("four: Alex answers in the middle", true, bt.game().cells[38] == 2 && bt.game().myTurn);
+		bt.move(0);
+		ticks(sim, 25);
+		bt.move(0);
+		ticks(sim, 25);
+		eq("four: three of ours upright, and Alex puts one on top", true, bt.game().cells[28] == 1 && bt.game().cells[21] == 1 && bt.game().cells[14] == 2);
+		// To the end, always the first column that has room.
+		for (int turn = 0; turn < 42 && !bt.game().over(); turn++) {
+			for (int col = 0; col < 7; col++) {
+				if (bt.move(col)) break;
+			}
+			ticks(sim, 25);
+		}
+		Bluetooth.Game end = bt.game();
+		boolean lineRight = end.line != null && end.line.length == 4;
+		for (int k = 0; lineRight && k < 4; k++) lineRight = end.cells[end.line[k]] == (end.state == Bluetooth.GameState.WON ? 1 : 2);
+		eq("four: somebody gets four, and the line is shown", true, (end.state == Bluetooth.GameState.WON || end.state == Bluetooth.GameState.LOST) && lineRight
+				&& sim.textDrawn(end.state == Bluetooth.GameState.WON ? "You won!" : "Alex won") && sim.textDrawn("Play again"));
+		eq("four: no move after the end", false, bt.move(3) || bt.move(4));
+		tap(sim, 60, BoardGameApp.Y0 + 96 + 9 + 9);
+		eq("four: Play again invites to the same game", true, bt.game() != end && bt.game().kind.equals(Games.FOUR) && bt.game().state == Bluetooth.GameState.INVITING);
+		p.back();
+		eq("four: leaving the page leaves the game", null, bt.game());
+
+		// Sea Battle.
+		eq("sea: invited", null, bt.invite(ALEX, Games.SEA));
+		p.launch(BoardGameApp.of(Games.SEA));
+		Bluetooth.Game g = bt.game();
+		eq("sea: our fleet lies ready, hidden from nobody but them", true, g.own.length == 36 && count(g.own, 1) == Games.FLEET_CELLS && g.cells.length == 36 && count(g.cells, 0) == 36);
+		ticks(sim, 30);
+		eq("sea: Alex is in, we shoot first", true, g.state == Bluetooth.GameState.PLAYING && g.myTurn && sim.textDrawn("Your fleet") && sim.textDrawn("0 of 8 hit"));
+		int[] theirs = sim.host.btFleets.get(ALEX);
+		List<Integer> ships = new ArrayList<>(), water = new ArrayList<>();
+		for (int i = 0; i < 36; i++) (theirs[i] == 1 ? ships : water).add(i);
+		int s0 = ships.get(0);
+		tap(sim, BoardGameApp.SEA_X + s0 % 6 * BoardGameApp.SEA + 7, BoardGameApp.SEA_Y + s0 / 6 * BoardGameApp.SEA + 7);
+		eq("sea: a tap shoots, and the answer is awaited", true, g.shot == s0 && !g.myTurn && g.cells[s0] == 0);
+		// Somebody claims we have won already: not with one shot.
+		p.onPacket(from(ALEX, "op", "result", "cell", water.get(0), "hit", true, "over", true));
+		eq("sea: an answer about a cell we did not shoot at is not believed", true, g.cells[water.get(0)] == 0 && g.shot == s0);
+		ticks(sim, 8);
+		eq("sea: a hit is marked", true, g.cells[s0] == 2 && g.shot == -1 && g.state == Bluetooth.GameState.PLAYING);
+		ticks(sim, 30);
+		eq("sea: Alex shoots back, once, and it is our turn", true, count(g.own, 2) + count(g.own, 3) == 1 && g.myTurn && sim.textDrawn("Hits: you 1"));
+		eq("sea: no cell twice", false, bt.move(s0));
+		bt.move(water.get(0));
+		ticks(sim, 40);
+		eq("sea: water is marked as water", 1, g.cells[water.get(0)]);
+		// "You have sunk us all", after two hits: the phone counts for itself.
+		bt.move(ships.get(1));
+		p.onPacket(from(ALEX, "op", "result", "cell", ships.get(1), "hit", true, "over", true));
+		eq("sea: won is only who has hit a whole fleet", Bluetooth.GameState.PLAYING, g.state);
+		ticks(sim, 40);
+		for (int k = 2; k < ships.size(); k++) {
+			for (int w = 0; w < 80 && !g.myTurn; w++) ticks(sim, 1);
+			bt.move(ships.get(k));
+			ticks(sim, 8);
+		}
+		eq("sea: the eighth hit sinks their fleet", true, g.state == Bluetooth.GameState.WON && count(g.cells, 2) == 8 && sim.textDrawn("You won!") && sim.textDrawn("Their fleet is sunk"));
+		int shotAtUs = count(g.own, 2) + count(g.own, 3);
+		ticks(sim, 60);
+		eq("sea: and nobody shoots after", shotAtUs, count(g.own, 2) + count(g.own, 3));
+
+		// Losing: we find only water, Alex finds everything.
+		tap(sim, BoardGameApp.OWN_X + 6 * BoardGameApp.OWN + 6 + 20, BoardGameApp.OWN_Y + 2 + 10 + 9);
+		eq("sea: Play again", true, bt.game() != g && bt.game().kind.equals(Games.SEA));
+		g = bt.game();
+		ticks(sim, 30);
+		theirs = sim.host.btFleets.get(ALEX);
+		water.clear();
+		ships.clear();
+		for (int i = 0; i < 36; i++) (theirs[i] == 0 ? water : ships).add(i);
+		// Should the water run out first, seven hits are still no win.
+		water.addAll(ships.subList(0, 7));
+		for (int k = 0; k < water.size() && !g.over(); k++) {
+			for (int w = 0; w < 80 && !g.myTurn && !g.over(); w++) ticks(sim, 1);
+			bt.move(water.get(k));
+			ticks(sim, 8);
+		}
+		ticks(sim, 40);
+		eq("sea: Alex sinks our fleet", true, g.state == Bluetooth.GameState.LOST && count(g.own, 1) == 0 && count(g.own, 3) == 8 && sim.textDrawn("Alex won") && sim.textDrawn("Your fleet is sunk"));
+		System.out.println("   (Alex needed " + (count(g.own, 2) + count(g.own, 3)) + " shots)");
+		eq("sea: Alex wasted no shot on a cell twice", true, count(g.own, 2) + count(g.own, 3) <= 35 && count(g.cells, 2) < 8);
+		p.back();
+
+		// Invitations from the other side.
+		p.goHome();
+		p.onPacket(from(ALEX, "op", "invite", "game", Games.SEA));
+		eq("games: an invitation names the game", true, bt.game().kind.equals(Games.SEA) && bt.game().state == Bluetooth.GameState.INVITED && "Alex invites you to Sea Battle".equals(p.notices.get(0).body()));
+		p.launch(BoardGameApp.of(Games.SEA));
+		eq("sea: invited, with a choice", true, sim.textDrawn("Alex invites you") && sim.textDrawn("Alex shoots first") && sim.textDrawn("Play") && sim.textDrawn("No thanks"));
+		bt.acceptGame();
+		eq("sea: they shoot first", true, bt.game().state == Bluetooth.GameState.PLAYING && !bt.game().myTurn && !bt.move(0));
+		p.onPacket(from(ALEX, "op", "move", "cell", 99));
+		p.onPacket(from(ALEX, "op", "move", "cell", -1));
+		eq("sea: a shot outside the sea is none", true, !bt.game().myTurn && count(bt.game().own, 2) + count(bt.game().own, 3) == 0);
+		p.onPacket(from(ALEX, "op", "move", "cell", 0));
+		eq("sea: their shot lands and the turn is ours", true, bt.game().myTurn && bt.game().own[0] >= 2);
+		p.onPacket(from(ALEX, "op", "move", "cell", 1));
+		eq("sea: they do not shoot twice", true, bt.game().own[1] < 2);
+		bt.quitGame();
+		p.onPacket(from(ALEX, "op", "invite", "game", "chess"));
+		eq("games: an invitation to a game this phone does not know is turned down", null, bt.game());
+		p.onPacket(from(ALEX, "op", "invite"));
+		eq("games: a phone that names no game means Three in a Row", true, bt.game() != null && bt.game().kind.equals(Games.TTT) && bt.game().cells.length == 9);
+		bt.quitGame();
+		p.goHome();
+		ticks(sim, 400);
+	}
+
 	private static void game(Path tmp) throws Exception {
 		Sim sim = paired(tmp, "game");
 		Phone p = sim.phone;
@@ -468,7 +676,10 @@ final class LinkTest {
 
 		p.launch(new BtDeviceApp(ALEX));
 		tap(sim, 60, Phone.TOP + 6 + 24 + 44 + 9);
-		eq("game: the button invites and opens the board", true, p.current() instanceof TicTacApp && bt.game().state == Bluetooth.GameState.INVITING && sim.textDrawn("Waiting for Alex"));
+		eq("game: the button lists the games", true, p.current() instanceof com.dynacrown.pocketphone.phone.apps.BtGamesApp
+				&& sim.textDrawn("Three in a Row") && sim.textDrawn("Four in a Row") && sim.textDrawn("Sea Battle"));
+		tap(sim, 60, com.dynacrown.pocketphone.phone.apps.BtGamesApp.FIRST + 10);
+		eq("game: a tap invites and opens the board", true, p.current() instanceof TicTacApp && bt.game().state == Bluetooth.GameState.INVITING && sim.textDrawn("Waiting for Alex"));
 		eq("game: no move before the other one is in", false, bt.move(4));
 		ticks(sim, 30);
 		eq("game: Alex is in, and we begin", true, bt.game().state == Bluetooth.GameState.PLAYING && bt.game().myTurn && sim.textDrawn("Your turn") && sim.textDrawn("You are X"));
@@ -535,7 +746,7 @@ final class LinkTest {
 		// Being invited.
 		for (int i = 0; i < 400; i++) sim.tick();
 		p.onPacket(Json.write(Json.map("t", Protocol.BT_GAME, "f", ALEX, "op", "invite")));
-		eq("game: an invitation is announced", true, bt.game().state == Bluetooth.GameState.INVITED && "Alex invites you to play".equals(p.notices.get(0).body()));
+		eq("game: an invitation is announced", true, bt.game().state == Bluetooth.GameState.INVITED && "Alex invites you to Three in a Row".equals(p.notices.get(0).body()));
 		p.launch(new TicTacApp());
 		eq("game: with a choice", true, sim.textDrawn("Alex invites you") && sim.textDrawn("Play") && sim.textDrawn("No thanks"));
 		tap(sim, 30, Phone.TOP + 38 + 90 + 10 + 9);

@@ -14,6 +14,8 @@
   #world { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
   #c { position: relative; display: block; width: min(462px, calc(100vw - 32px), calc((100vh - 32px) * 462 / 756)); height: auto; aspect-ratio: 462 / 756;
        image-rendering: pixelated; touch-action: none; cursor: pointer; outline: none; }
+  /* Beside the text, the phone stays in view while the text and the buttons scroll. */
+  @media (min-width: 720px) { #stage { position: sticky; top: 16px; } }
   aside { flex: 0 1 340px; }
   h1 { font-size: 20px; margin: 0 0 6px; }
   h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9ba4b5; margin: 18px 0 8px; }
@@ -42,7 +44,8 @@
     <p>This is the phone exactly as the mod draws it, held up in a pretend world that you walk through. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
     <p><b>Camera and video:</b> the Camera shows the world behind the phone. Choose VIDEO and press the red button (or <kbd>Space</kbd>) to film up to 20 seconds; press it again to stop. Watch it under Photos, tab Videos.</p>
     <p><b>Dyna Cloud:</b> the phone first asks you to sign in. Your name is Dynacrown; make up any password of 6 characters or more and type it twice. It is kept for this preview only. Settings, Account signs out again.</p>
-    <p><b>Calls:</b> open Phone (the green handset in the dock), then People. The handset rings a player, the camera rings with video; Alex and Steve pick up. Or press &ldquo;A friend calls you&rdquo; below. The pictures of a video call are real; voices are not carried yet.</p>
+    <p><b>Calls:</b> open Phone (the green handset in the dock), then People. The handset rings a player, the camera rings with video; Alex and Steve pick up. Or press &ldquo;A friend calls you&rdquo; below. The pictures of a video call are real, and so is the sound: press &ldquo;Microphone: off&rdquo; below to let the phone hear you (your browser asks first), and the friend says back what it hears. &ldquo;Speak a test sound&rdquo; does that without a microphone.</p>
+    <p><b>Bluetooth games:</b> in Settings, open Bluetooth, switch it on and press Pair beside Alex. Then tap Alex: &ldquo;Play a game&rdquo; offers Three in a Row, Four in a Row and Sea Battle, and Alex plays back.</p>
     <p>The other players are scripted: write to Alex or Steve and they answer. Post on DynaBook and they like and comment; add Steve as a friend and he accepts.</p>
     <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
     <p><b>DynaAPP Store:</b> open it from the home screen and press GET; the new apps appear on the second home page. In Danger Dash, <kbd>A</kbd> <kbd>D</kbd> change lane and <kbd>Space</kbd> jumps. With Mob Checker installed, press &ldquo;A monster sneaks up&rdquo; below to hear the alarm.</p>
@@ -135,7 +138,9 @@
       names.split(',').forEach(beep);
       p += sl;
     }
-    if (!img || b[0] === 0 || img.width !== w || img.height !== h) {
+    // Kind: 1 = only what changed; 8 added = sent at half the size, every pixel to be painted four times.
+    const twice = (b[0] & 8) !== 0, hw = w >> 1;
+    if (!img || (b[0] & 1) === 0 || img.width !== w || img.height !== h) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       img = ctx.createImageData(w, h);
@@ -151,6 +156,25 @@
       do { v = b[p++]; c |= (v & 127) << sh; sh += 7; } while (v & 128);
       if (op === 0) {
         i += c;
+      } else if (twice) {
+        // i counts the pixels of the half-size picture; each is a square of four here.
+        const run = op === 1 ? pixel(b[p], b[p + 1], b[p + 2]) : 0;
+        if (op === 1) p += 3;
+        let left = c;
+        while (left > 0) {
+          const x = i % hw, o = ((i / hw) | 0) * 2 * w + x * 2;
+          if (op === 1) {
+            const seg = Math.min(left, hw - x);
+            px.fill(run, o, o + seg * 2);
+            px.fill(run, o + w, o + w + seg * 2);
+            i += seg; left -= seg;
+          } else {
+            const v2 = pixel(b[p], b[p + 1], b[p + 2]);
+            p += 3;
+            px[o] = v2; px[o + 1] = v2; px[o + w] = v2; px[o + w + 1] = v2;
+            i++; left--;
+          }
+        }
       } else if (op === 1) {
         px.fill(pixel(b[p], b[p + 1], b[p + 2]), i, i + c);
         p += 3;
@@ -808,9 +832,9 @@
   // ---- pointer
   function pos(e) {
     const r = canvas.getBoundingClientRect();
-    // In the phone's own pixels, however finely the picture is drawn.
-    const x = (e.clientX - r.left) * 154 / r.width;
-    const y = (e.clientY - r.top) * 252 / r.height;
+    // In pixels of the picture, as the preview counts them.
+    const x = (e.clientX - r.left) * canvas.width / r.width;
+    const y = (e.clientY - r.top) * canvas.height / r.height;
     return x.toFixed(1) + ' ' + y.toFixed(1);
   }
 

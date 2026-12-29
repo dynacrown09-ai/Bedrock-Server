@@ -15,14 +15,52 @@ import java.nio.charset.StandardCharsets;
  * operation are unchanged.
  */
 final class FrameCodec {
+	/** Added to the kind of a picture sent at half its size. Kinds 2 to 5 are taken by the page's other messages. */
+	static final int DOUBLED = 8;
+
 	private FrameCodec() {
 	}
 
 	static byte[] encode(int[] cur, int[] prev, int w, int h, String sounds) {
+		return encode(cur, prev, w * h, 0, w, h, sounds);
+	}
+
+	/** True when every square of two by two pixels has one colour: a picture drawn at twice its size. */
+	static boolean doubled(int[] px, int w, int h) {
+		for (int y = 0; y < h; y += 2) {
+			int row = y * w;
+			for (int x = 0; x < w; x += 2) {
+				int c = px[row + x];
+				if (px[row + x + 1] != c || px[row + w + x] != c || px[row + w + x + 1] != c) return false;
+			}
+		}
+		return true;
+	}
+
+	/** One pixel of every square of two by two. */
+	static int[] half(int[] px, int w, int h) {
+		int[] out = new int[(w / 2) * (h / 2)];
+		for (int y = 0; y < h / 2; y++) {
+			for (int x = 0; x < w / 2; x++) out[y * (w / 2) + x] = px[y * 2 * w + x * 2];
+		}
+		return out;
+	}
+
+	/**
+	 * For a {@link #doubled} picture: the same, sent as the picture of half the size it really
+	 * is, at a quarter of the cost. The kind has {@link #DOUBLED} added; width and height are still the full
+	 * ones, and the page paints every pixel it reads four times. {@code prev} must be doubled
+	 * too, or null.
+	 */
+	static byte[] encodeDoubled(int[] cur, int[] prev, int w, int h, String sounds) {
+		return encode(half(cur, w, h), prev == null ? null : half(prev, w, h), (w / 2) * (h / 2), DOUBLED, w, h, sounds);
+	}
+
+	private static byte[] encode(int[] cur, int[] prev, int n, int kind, int w, int h, String sounds) {
 		ByteArrayOutputStream out = new ByteArrayOutputStream(prev == null ? 16384 : 256);
 		byte[] snd = sounds == null ? new byte[0] : sounds.getBytes(StandardCharsets.US_ASCII);
 		int sl = Math.min(255, snd.length);
-		out.write(prev == null ? 0 : 1);
+		out.write(kind | (prev == null ? 0 : 1));
 		out.write(w & 255);
 		out.write(w >> 8 & 255);
 		out.write(h & 255);
@@ -30,7 +68,6 @@ final class FrameCodec {
 		out.write(sl);
 		out.write(snd, 0, sl);
 
-		int n = w * h;
 		int i = 0;
 		while (i < n) {
 			if (prev != null && cur[i] == prev[i]) {
@@ -86,6 +123,18 @@ final class FrameCodec {
 
 	/** The decoder, as the page does it. Used by the tests. */
 	static void decode(byte[] b, int[] px) {
+		if ((b[0] & DOUBLED) != 0) {
+			// Half the size on the line: read as that, then every pixel four times.
+			int w = b[1] & 255 | (b[2] & 255) << 8, h = b[3] & 255 | (b[4] & 255) << 8;
+			int[] small = half(px, w, h);
+			byte[] plain = b.clone();
+			plain[0] &= 1;
+			decode(plain, small);
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) px[y * w + x] = small[y / 2 * (w / 2) + x / 2];
+			}
+			return;
+		}
 		int p = 6 + (b[5] & 255);
 		if (b[0] == 0) java.util.Arrays.fill(px, 0xFF000000);
 		int i = 0;

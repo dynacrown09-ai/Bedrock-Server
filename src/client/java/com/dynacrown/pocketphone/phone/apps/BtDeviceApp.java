@@ -45,10 +45,9 @@ public final class BtDeviceApp extends App {
 		y += 22;
 		button(g, mx, my, 6, y, Phone.W - 12, 18, "Send a video", dim, fg, () -> pick(Bluetooth.Kind.VIDEO));
 		y += 22;
-		button(g, mx, my, 6, y, Phone.W - 12, 18, "Play Three in a Row", dim, fg, () -> {
-			String problem = bt.invite(id);
-			if (problem != null) phone.toast(problem);
-			else phone.launch(new TicTacApp());
+		button(g, mx, my, 6, y, Phone.W - 12, 18, "Play a game", dim, fg, () -> {
+			if (!near) phone.toast(bt.on() ? bt.nameOf(id) + " is out of reach" : "Bluetooth is off");
+			else phone.launch(new BtGamesApp(id));
 		});
 		y += 26;
 

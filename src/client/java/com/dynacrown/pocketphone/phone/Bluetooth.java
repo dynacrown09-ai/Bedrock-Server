@@ -63,10 +63,19 @@ public final class Bluetooth {
 
 	public enum GameState { INVITING, INVITED, PLAYING, WON, LOST, DRAW, GONE }
 
-	/** Three in a Row against a paired phone. Cells: 0 empty, 1 mine, 2 theirs. */
+	/**
+	 * A game against a paired phone; {@link Games} has the rules. Cells: 0 empty, 1 mine, 2 theirs.
+	 * In Sea Battle {@code cells} is their sea as far as we know it (0 not shot at, 1 water, 2 a hit)
+	 * and {@code own} is ours (0 water, 1 ship, 2 their shot into water, 3 their hit).
+	 */
 	public static final class Game {
 		public final String peer, peerName;
-		public final int[] cells = new int[9];
+		/** Which game: one of {@link Games#ALL}. */
+		public final String kind;
+		public final int[] cells;
+		public final int[] own;
+		/** Sea Battle: the cell we shot at and have not heard about yet, or -1. */
+		public int shot = -1;
 		/** The one who invited plays X and starts. */
 		public final boolean iAmX;
 		public boolean myTurn;
@@ -74,9 +83,16 @@ public final class Bluetooth {
 		/** The three cells of the winning line, or null. */
 		public int[] line;
 
-		Game(String peer, String peerName, boolean inviter) {
+		Game(String peer, String peerName, boolean inviter, String kind, java.util.Random luck) {
 			this.peer = peer;
 			this.peerName = peerName;
+			this.kind = kind;
+			this.cells = new int[Games.cells(kind)];
+			this.own = new int[Games.SEA.equals(kind) ? cells.length : 0];
+			if (own.length > 0) {
+				boolean[] fleet = Games.seaFleet(luck);
+				for (int i = 0; i < own.length; i++) own[i] = fleet[i] ? 1 : 0;
+			}
 			this.iAmX = inviter;
 			this.state = inviter ? GameState.INVITING : GameState.INVITED;
 		}
@@ -120,6 +136,8 @@ public final class Bluetooth {
 	private final Map<String, Incoming> in = new HashMap<>();
 	private final List<Transfer> recent = new ArrayList<>();
 	private Game game;
+	/** Where ships go in Sea Battle. */
+	private final java.util.Random luck = new java.util.Random();
 
 	Bluetooth(Phone phone) {
 		this.phone = phone;
@@ -333,17 +351,28 @@ public final class Bluetooth {
 		return game;
 	}
 
-	/** Invites a paired phone in reach to a game. Returns what is in the way, or null. */
+	/** Makes the chance in games (where the ships lie) the same every time. For tests and pictures. */
+	public void seed(long seed) {
+		luck.setSeed(seed);
+	}
+
+	/** Invites a paired phone in reach to Three in a Row. Returns what is in the way, or null. */
 	public String invite(String id) {
+		return invite(id, Games.TTT);
+	}
+
+	/** Invites a paired phone in reach to a game, one of {@link Games#ALL}. Returns what is in the way, or null. */
+	public String invite(String id, String kind) {
+		if (!Games.known(kind)) return "No such game";
 		if (!on()) return "Bluetooth is off";
 		if (!isPaired(id)) return "Pair with this phone first";
 		if (!inReach(id)) return nameOf(id) + " is out of reach";
 		if (game != null && !game.over()) {
-			if (game.peer.equals(id)) return null;
+			if (game.peer.equals(id) && game.kind.equals(kind)) return null;
 			quitGame();
 		}
-		game = new Game(id, nameOf(id), true);
-		send(id, Protocol.BT_GAME, "op", "invite");
+		game = new Game(id, nameOf(id), true, kind, luck);
+		send(id, Protocol.BT_GAME, "op", "invite", "game", kind);
 		return null;
 	}
 
@@ -356,8 +385,20 @@ public final class Bluetooth {
 
 	/** Puts my mark on a cell. False when that is not allowed right now. */
 	public boolean move(int cell) {
-		if (game == null || game.state != GameState.PLAYING || !game.myTurn || cell < 0 || cell > 8 || game.cells[cell] != 0) return false;
-		game.cells[cell] = 1;
+		if (game == null || game.state != GameState.PLAYING || !game.myTurn) return false;
+		if (game.kind.equals(Games.FOUR)) {
+			// A move is a column; the disc falls.
+			int at = Games.fourDrop(game.cells, cell);
+			if (at < 0) return false;
+			game.cells[at] = 1;
+		} else if (cell < 0 || cell >= game.cells.length || game.cells[cell] != 0) {
+			return false;
+		} else if (game.kind.equals(Games.SEA)) {
+			// A shot; what it hit, the other phone tells.
+			game.shot = cell;
+		} else {
+			game.cells[cell] = 1;
+		}
 		game.myTurn = false;
 		send(game.peer, Protocol.BT_GAME, "op", "move", "cell", cell);
 		settle();
@@ -372,7 +413,9 @@ public final class Bluetooth {
 	}
 
 	private void settle() {
-		int[] mine = lineOf(game.cells, 1), theirs = lineOf(game.cells, 2);
+		if (game.kind.equals(Games.SEA)) return;
+		boolean four = game.kind.equals(Games.FOUR);
+		int[] mine = four ? Games.fourLine(game.cells, 1) : lineOf(game.cells, 1), theirs = four ? Games.fourLine(game.cells, 2) : lineOf(game.cells, 2);
 		if (mine != null) {
 			game.state = GameState.WON;
 			game.line = mine;
@@ -576,9 +619,15 @@ public final class Bluetooth {
 					send(from, Protocol.BT_GAME, "op", "quit");
 					return;
 				}
-				if (game != null && game.peer.equals(from) && (game.state == GameState.INVITED || game.state == GameState.PLAYING)) return;
-				game = new Game(from, nameOf(from), false);
-				phone.notify("Bluetooth", game.peerName + " invites you to play", () -> phone.launch(new com.dynacrown.pocketphone.phone.apps.TicTacApp()));
+				// No word about which game: the one older phones know.
+				String kind = Json.str(p.get("game"), Games.TTT);
+				if (!Games.known(kind)) {
+					send(from, Protocol.BT_GAME, "op", "quit");
+					return;
+				}
+				if (game != null && game.peer.equals(from) && game.kind.equals(kind) && (game.state == GameState.INVITED || game.state == GameState.PLAYING)) return;
+				game = new Game(from, nameOf(from), false, kind, luck);
+				phone.notify("Bluetooth", game.peerName + " invites you to " + Games.name(kind), () -> phone.launch(com.dynacrown.pocketphone.phone.apps.BoardGameApp.of(kind)));
 			}
 			case "accept" -> {
 				if (game == null || !game.peer.equals(from) || game.state != GameState.INVITING) return;
@@ -587,10 +636,40 @@ public final class Bluetooth {
 			}
 			case "move" -> {
 				int cell = (int) Json.num(p.get("cell"), -1);
-				if (game == null || !game.peer.equals(from) || game.state != GameState.PLAYING || game.myTurn || cell < 0 || cell > 8 || game.cells[cell] != 0) return;
-				game.cells[cell] = 2;
+				if (game == null || !game.peer.equals(from) || game.state != GameState.PLAYING || game.myTurn) return;
+				if (game.kind.equals(Games.SEA)) {
+					// Not before they have heard about their last shot, and no cell twice.
+					if (cell < 0 || cell >= game.own.length || game.own[cell] > 1) return;
+					boolean hit = game.own[cell] == 1;
+					game.own[cell] = hit ? 3 : 2;
+					boolean sunk = true;
+					for (int c : game.own) sunk &= c != 1;
+					send(from, Protocol.BT_GAME, "op", "result", "cell", cell, "hit", hit, "over", sunk);
+					if (sunk) game.state = GameState.LOST;
+					else game.myTurn = true;
+					return;
+				}
+				if (game.kind.equals(Games.FOUR)) {
+					int at = Games.fourDrop(game.cells, cell);
+					if (at < 0) return;
+					game.cells[at] = 2;
+				} else {
+					if (cell < 0 || cell > 8 || game.cells[cell] != 0) return;
+					game.cells[cell] = 2;
+				}
 				game.myTurn = true;
 				settle();
+			}
+			case "result" -> {
+				// What our shot hit. Only the shot we are waiting to hear about.
+				int cell = (int) Json.num(p.get("cell"), -1);
+				if (game == null || !game.peer.equals(from) || game.state != GameState.PLAYING || !game.kind.equals(Games.SEA) || game.shot < 0 || cell != game.shot) return;
+				game.cells[cell] = Json.bool(p.get("hit"), false) ? 2 : 1;
+				game.shot = -1;
+				int hits = 0;
+				for (int c : game.cells) hits += c == 2 ? 1 : 0;
+				// Won when they say so, and only if we really have hit a whole fleet.
+				if (Json.bool(p.get("over"), false) && hits >= Games.FLEET_CELLS) game.state = GameState.WON;
 			}
 			case "quit" -> {
 				if (game != null && game.peer.equals(from) && !game.over()) game.state = GameState.GONE;

@@ -22,17 +22,18 @@ usable phone so far.
   add each other as friends and chat; posts are kept by the server
 - Dyna Cloud: a new phone asks its player to sign in with their in-game name and a password; after
   that the face of their skin is their picture in DynaBook, DynaTok, Messages and Phone
-- Phone: ring another player, with or without video; the list of calls made, taken and missed
+- Phone: ring another player, with or without video, and talk: the phone carries the voices itself,
+  no voice mod is needed; the list of calls made, taken and missed
 - Messages and Contacts: write to other players; history is kept by the server
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
 - Camera and Photos: a live viewfinder, photos, selfies, and videos of up to 20 seconds
-  (20 pictures a second, 108 x 60 pixels, kept in the `videos` folder of the phone's data);
+  (20 pictures a second, 216 x 120 pixels, kept in the `videos` folder of the phone's data);
   Photos plays them back
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
 - The list of 100 apps: the store's "100 apps" row opens the whole plan, in nine groups, with a
-  filter for what is ready and what is coming. 31 of the 100 can be opened or got today; the other 69
+  filter for what is ready and what is coming. 32 of the 100 can be opened or got today; the other 68
   are listed as SOON, and each says what it waits for. See [The 100 apps](#the-100-apps) below.
 - ChatGPT: **coming soon**. The store lists it, marked SOON, but it cannot be got or opened yet.
   The app and its small server in `backend/` are written and stay in the code; see
@@ -51,7 +52,7 @@ usable phone so far.
   Five wrong tries cost a wait of 30 seconds, every further one a minute. A locked phone shows who
   wrote, not what. See [Passcode and Bluetooth](#passcode-and-bluetooth) below.
 - Bluetooth (Settings, Connections): finds phones within 10 blocks; paired phones send each other
-  photos and videos and play Three in a Row.
+  photos and videos and play three games: Three in a Row, Four in a Row and Sea Battle.
 - DynaTok (from the store): the videos players filmed with their phones, one after the other. Like,
   comment, save a video to the phone, post your own, and send a video as a link that opens it. See
   [DynaTok](#dynatok) below.
@@ -104,8 +105,10 @@ A browser or a line that cannot take 60 pictures a second gets fewer, newer ones
 watches how long each picture takes to be shown and slows down for that browser as soon as they
 start to pile up.
 
-The preview draws the phone 60 times a second on the computer that runs it and sends only the pixels
-that changed, over a WebSocket (plain requests if that is not available). Opened from another
+The preview draws the phone 60 times a second on the computer that runs it, at twice the phone's own
+pixels (308 x 504), so that photos, videos and call pictures show as fine as they are. It sends only
+the pixels that changed, over a WebSocket (plain requests if that is not available), and a screen
+that is all plain shapes and text travels at half the size and is enlarged by the page. Opened from another
 computer, keys and picture still travel over the network; in the game the phone runs on the player's
 own computer and there is no such delay.
 
@@ -151,19 +154,27 @@ is drawn with the game's font.
   was showing, also over the lock screen, and can accept or decline; with the phone put away it
   rings and a notice says who. During a call the phone shows only the call; putting the phone away
   keeps the call going.
-- **Video.** Each phone films its player's view, 63 x 112 pixels, 20 times a second, and the
-  other phone shows it at twice the size, which fills the screen; your own picture sits small in
-  the corner. Buttons: microphone, camera on and off, front or back camera, hang up. Most pictures
+- **Video.** Each phone films its player's view, 126 x 224 pixels, 20 times a second, and the
+  other phone shows it over the whole screen, one pixel of the picture for each pixel of the
+  phone; your own picture sits small in the corner. A picture travels in four strips. Buttons: microphone, camera on and off, front or back camera, hang up. Most pictures
   travel as the difference from the one before, so a view that stands still costs almost nothing.
 - **The server** (`core/CallBook.java`) is only the exchange: it rings, says when a call starts
-  and ends, and passes the pictures on, at most 24 a second from one phone. It keeps nothing, and
+  and ends, and passes the pictures and the sound on, at most 24 pictures and 40 pieces of sound a second
+  from one phone. It keeps nothing, and
   the caller is always the player of the connection.
-- **Sound is not carried yet.** A voice call rings, connects, runs its clock and mutes, and the
-  phone tells the game who is talking to whom (`Host.voice`). Recording the microphone and playing
-  the other player's voice is work for the Minecraft side, which is not written (see Status); the
-  usual way is to hand the call to a voice mod such as Simple Voice Chat.
+- **Sound** goes through the phone itself: it reads the computer's microphone and plays the
+  other voice on the speakers, and no voice mod is needed. 16 000 samples a second, in pieces of
+  40 milliseconds, each packed to a quarter of its size, which comes to about 8 kB a second while
+  someone speaks; silence is not sent. The mute button stops the microphone, and the server
+  passes nothing on from a muted phone or outside a call. Without a microphone the phone says
+  "No microphone found" and the call is still heard. (`phone/Voice.java` packs the sound,
+  `phone/PhoneAudio.java` is the microphone and the speaker; it uses what Java itself brings.)
+  In the game this still needs the Minecraft side that is not written (see Status).
 - In the preview, Alex and Steve pick up, Mina_Builds declines, and the buttons "A friend calls
-  you", "A friend video-calls you" and "The friend hangs up" play the other side.
+  you", "A friend video-calls you" and "The friend hangs up" play the other side. The page is the
+  phone's microphone and speaker: "Microphone: on" lets the phone hear you (the browser asks
+  first), and the friend says back what it hears, so you can listen to how you arrive. "Speak a
+  test sound" does the same without a microphone.
 
 ## Smoothness
 
@@ -191,11 +202,21 @@ the passcode or turning it off asks for the current one first.
 within 10 blocks. A tap asks the other phone to pair; its owner sees "wants to connect" with
 Accept and No. Pairing is remembered (up to 12 phones) and can be undone with "Forget this phone".
 
-- Files: from a paired phone's page, "Send a photo" or "Send a video". At most 4 MB, one file at a
+- Files: from a paired phone's page, "Send a photo" or "Send a video". At most 21 MB, one file at a
   time. Only paired phones can send, and what arrives is kept only if it really reads as a picture
   or a video; anything else is thrown away. Received photos go to Photos, videos to its Videos tab.
-- Game: "Play Three in a Row" invites the other phone. Who invites plays X and begins. Leaving the
-  page leaves the game.
+- Games: "Play a game" lists three, and a tap invites the other phone. Who invites begins.
+  Leaving the page leaves the game.
+  - Three in a Row: noughts and crosses.
+  - Four in a Row: seven columns, six rows. A tap on a column drops your disc; four in a line,
+    in any direction, win.
+  - Sea Battle: each phone hides a fleet of four ships (3, 2, 2 and 1 squares; ships never
+    touch) in a sea of 6 by 6. You take turns shooting at a square of the other sea; the first
+    to hit all eight squares wins. Each phone keeps its own fleet and only answers "hit" or
+    "water", so the other phone never holds the places of your ships.
+
+  ![Bluetooth games](docs/bluetooth-games.png)
+
 - Walking out of reach ends a transfer or a game on both phones.
 - The server passes the packets on and decides who is in reach (`core/LinkBook.java`), so a phone
   cannot claim to stand next to someone, and cannot pretend to be another phone. One phone may send
@@ -230,15 +251,17 @@ Social, and is not one of the 100 planned apps.
 - **Notices.** The author hears when someone likes or comments, and a tap on the notice opens the
   video.
 - **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
-  5.3 MB each and 40 MB together, in `dynatok.json` and one file per video. It takes only what is
-  a video in the Camera's format (108 x 60 pictures, at most 400 of them at 20 a second, nothing
+  21 MB each and 160 MB together, in `dynatok.json` and one file per video. It takes only what is
+  a video in the Camera's format (216 x 120 pictures, at most 400 of them at 20 a second, nothing
   before or after; the smaller and slower videos of earlier versions too), counts each
   player once as a viewer and never the author, lets only the author delete, and limits how often
   a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
   same way before it shows or saves anything.
-- "Videos" are what the phone's Camera films: the view of the world, 108 x 60 pixels, 20 pictures
-  a second (one for every tick of the game), up to 20 seconds, without sound. Videos filmed
-  before, at 54 x 30 or at 10 pictures a second, still play. It is not a recording of the full game screen.
+- "Videos" are what the phone's Camera films: the view of the world, 216 x 120 pixels, 20 pictures
+  a second (one for every tick of the game), up to 20 seconds, without sound. On the phone's
+  screen a video has 108 x 60 pixels of room, so the game shows all of it only where it draws the
+  phone at twice its size or more. Videos filmed before, at 108 x 60, at 54 x 30 or at 10 pictures
+  a second, still play. It is not a recording of the full game screen.
 - In the preview, Steve, Mina and Alex have four videos up, filmed in the pretend world. They
   watch, like and comment on what you post, and "A friend sends a video link" makes Steve send
   one. In the game this needs the Minecraft side that is not written yet (see Status).
@@ -249,8 +272,8 @@ The plan is in `Catalog.PLAN` (`src/client/java/.../phone/apps/Catalog.java`), o
 An entry is either ready, and then it opens a real screen, or it names what it waits for. Nothing
 in the list pretends: a planned app has no Get button and shows no made-up data.
 
-Ready, already on every phone (15): Settings, App Store, Clock, Calculator, Notes, Compass (in GPS),
-Contacts, Messages, Chirp (as DynaBook), Waypoints (in GPS), Weather, Camera, Gallery (as Photos),
+Ready, already on every phone (16): Settings, App Store, Clock, Calculator, Notes, Compass (in GPS),
+Contacts, Messages, Voice Call (as Phone), Chirp (as DynaBook), Waypoints (in GPS), Weather, Camera, Gallery (as Photos),
 Video Recorder (in Camera), Themes & Wallpapers (in Settings). Where one of these does less than the
 plan says, its page in the list says what is there now.
 
@@ -272,9 +295,9 @@ Snake (Snake), 2048 (Ore Merge), and written for this list:
 | Death Log | Where and when you died, how long the items lie, and a button that saves the spot to GPS |
 | Pixel Paint | Four 16 x 16 pictures in the 16 dye colours |
 
-Waiting (69), by what they wait for:
+Waiting (68), by what they wait for:
 
-- A server that runs the mod (29): everything players share, such as Mail, Polls, Bank, Marketplace,
+- A server that runs the mod (28): everything players share, such as Mail, Polls, Bank, Marketplace,
   Auction House, Server Stats, the Admin Panel.
 - The link to the game (20): what must be read from Minecraft itself, such as Ore Sonar, Biome
   Finder, Recipe Book, Gear Health, Status Effects, Ender Peek, Music Player.
@@ -394,7 +417,7 @@ The server and the app were laid out so these can be added without rebuilding wh
 - **Memory across chats:** the instructions sent to the model have a slot for remembered facts; nothing
   fills it yet.
 - **Pictures and voice:** stored messages carry a kind, so a photo from the phone's camera or a
-  spoken message can be added beside text. The phone cannot record sound today.
+  spoken message can be added beside text. The phone records sound only during calls today.
 - **Inventory:** the server accepts an `inventory` list in the game info; the phone does not read the
   inventory yet, because nothing in the phone does.
 

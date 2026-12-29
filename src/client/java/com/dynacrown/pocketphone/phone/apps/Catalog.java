@@ -222,7 +222,8 @@ public final class Catalog {
 
 		have(11, "Messages", "One-to-one messages, group threads, read receipts and typing indicators.", MessagesApp::new,
 			"One-to-one messages. Groups, read receipts and typing dots are not there yet."),
-		soon(12, "Voice Call / Walkie", "Direct calls or push-to-talk channels, with hooks for proximity voice mods.", NEEDS_SERVER),
+		have(12, "Voice Call / Walkie", "Direct calls or push-to-talk channels, with hooks for proximity voice mods.", PhoneApp::new,
+			"On your phone it is called Phone: voice and video calls, with the sound carried by the phone itself. Push-to-talk channels are not there yet."),
 		soon(13, "Mail", "Long messages that can carry items or printed books.", NEEDS_SERVER),
 		have(14, "Chirp / Social Feed", "Server-wide microblog with photo posts, likes and hashtags.", DynaBookApp::new,
 			"On your phone it is called DynaBook: posts with photos, friends and likes. Hashtags are not there yet."),

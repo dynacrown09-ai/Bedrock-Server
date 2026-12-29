@@ -107,11 +107,12 @@ public final class VideoApp extends App {
 			return;
 		}
 		advance();
-		int vw = clip.w, vh = clip.h;
+		// The room on the screen; the video itself has two pixels for each of the screen's.
+		int vw = Clip.W, vh = Clip.H;
 		int x = (Phone.W - vw) / 2;
 		int y = Phone.TOP + 10;
 		g.fill(x - 2, y - 2, vw + 4, vh + 4, Theme.CARD_HI);
-		g.image(clip.frames.get(frame()), clip.w, clip.h, x, y, Clip.W, Clip.H);
+		g.image(clip.frames.get(frame()), clip.w, clip.h, x, y, vw, vh);
 		if (paused) {
 			Draw.circle(g, Phone.W / 2, y + vh / 2, 11, 0xC0000000);
 			playMark(g, Phone.W / 2 - 3, y + vh / 2 - 5, Theme.WHITE);

@@ -84,7 +84,7 @@ final class AppsTest {
 		eq("names and texts can be drawn by the phone's font", true, fits);
 		eq("every ready app opens something real", true, opens);
 		eq("every other app has nothing to open and says what it waits for", true, honest);
-		eq("thirty-one of them are ready", "31 31", ready + " " + Catalog.planReady());
+		eq("thirty-two of them are ready", "32 32", ready + " " + Catalog.planReady());
 		eq("groups", "0 0 1 2 6 7 8 8", Catalog.PLAN.get(0).group() + " " + Catalog.PLAN.get(9).group() + " " + Catalog.PLAN.get(10).group() + " "
 				+ Catalog.PLAN.get(22).group() + " " + Catalog.PLAN.get(81).group() + " " + Catalog.PLAN.get(82).group() + " "
 				+ Catalog.PLAN.get(94).group() + " " + Catalog.PLAN.get(99).group());
@@ -93,7 +93,7 @@ final class AppsTest {
 		Sim sim = phone(tmp, "list");
 		Phone p = sim.phone;
 		p.launch(new StoreApp());
-		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("31 ready >"));
+		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("32 ready >"));
 		tap(sim, 60, 80);
 		eq("a tap opens it", "All apps", p.current().title());
 		eq("it starts with the first group", true, sim.textDrawn("CORE & SYSTEM") && sim.textDrawn("8/10") && sim.textDrawn("Settings") && sim.textDrawn("Manager"));

@@ -53,10 +53,10 @@ class CountingSocket extends WebSocket {
     this.addEventListener('message', e => {
       if (typeof e.data === 'string') return;
       // A message that starts with 2 says where the pretend player is, 3 answers a ping, 4 says the
-      // phone copied something; the others are pictures.
+      // phone copied something, 5 is the sound of a call; the others are pictures.
       const kind = new Uint8Array(e.data)[0];
       if (kind === 2) worldMessages.push(String.fromCharCode(...new Uint8Array(e.data).subarray(1)));
-      else if (kind !== 3 && kind !== 4) bytesPerFrame.push(e.data.byteLength);
+      else if (kind !== 3 && kind !== 4 && kind !== 5) bytesPerFrame.push(e.data.byteLength);
     });
   }
 }
@@ -219,7 +219,9 @@ if (mode === 'ws') {
     sock.binaryType = 'arraybuffer';
     const seen = { got: 0, waiting: 0, most: 0, late: false };
     sock.addEventListener('message', e => {
-      if (typeof e.data === 'string' || new Uint8Array(e.data)[0] > 1) return;
+      // Pictures are kinds 0 and 1, with 8 added when sent at half the size; 2 to 5 are other news.
+      const kind = new Uint8Array(e.data)[0];
+      if (typeof e.data === 'string' || (kind >= 2 && kind <= 5)) return;
       seen.waiting++;
       if (seen.late) { seen.got++; seen.most = Math.max(seen.most, seen.waiting); }
       answer(() => { seen.waiting--; if (sock.readyState === 1) sock.send('a'); });
