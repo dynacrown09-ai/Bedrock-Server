@@ -69,4 +69,28 @@ public final class Protocol {
 
 	private Protocol() {
 	}
+
+	// --- Bluetooth: packets between two phones that are close to each other. The server only passes
+	// them on, and only while the two players are within reach.
+	public static final String BT = "bt.";
+	/** "May I connect?", and the two answers. */
+	public static final String BT_PAIR = "bt.pair";
+	public static final String BT_OK = "bt.ok";
+	public static final String BT_NO = "bt.no";
+	/** A file is announced, sent in parts, and confirmed (or refused) by the receiver. */
+	public static final String BT_FILE = "bt.file";
+	public static final String BT_PART = "bt.part";
+	public static final String BT_DONE = "bt.done";
+	/** A move, an invitation or a goodbye in a game for two. */
+	public static final String BT_GAME = "bt.game";
+	/** From the server: the other phone is not in reach (any more). */
+	public static final String BT_GONE = "bt.gone";
+	/** How far Bluetooth carries, in blocks. */
+	public static final int BT_REACH = 10;
+	/** Base64 characters in one part: 6000 bytes. */
+	public static final int BT_PART_CHARS = 8000;
+	/** Largest file that can be sent. */
+	public static final int BT_MAX_BYTES = 4_000_000;
+	/** Packets one player may send in a second; a transfer sends 40. */
+	public static final int BT_PACKETS_PER_SECOND = 80;
 }

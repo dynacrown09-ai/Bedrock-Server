@@ -12,27 +12,39 @@ import java.util.function.LongSupplier;
 public final class PhoneServer {
 	public final MessageBook messages;
 	public final SocialBook social;
+	public final LinkBook link;
 
+	/** Without knowledge of where players are: Bluetooth then reaches everyone who is online. */
 	public PhoneServer(MessageBook.Out out, LongSupplier clock) {
+		this(out, clock, (a, b) -> true);
+	}
+
+	public PhoneServer(MessageBook.Out out, LongSupplier clock, LinkBook.Reach reach) {
 		messages = new MessageBook(out, clock);
 		social = new SocialBook(out, clock);
+		link = new LinkBook(out, clock, reach);
 	}
 
 	public void join(String id, String name) {
 		social.join(id, name);
 		messages.join(id, name);
+		link.join(id);
 	}
 
 	public void leave(String id) {
 		social.leave(id);
 		messages.leave(id);
+		link.leave(id);
 	}
 
 	/** Handles one packet from a client. {@code id} must come from the connection. */
 	public void handle(String id, String json) {
 		if (json == null || json.length() > Protocol.MAX_C2S_CHARS) return;
 		Map<String, Object> p = Json.readObject(json);
-		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {
+		String type = Json.str(p.get("t"), "");
+		if (type.startsWith(Protocol.BT)) {
+			link.handle(id, p);
+		} else if (type.startsWith(Protocol.DB)) {
 			social.handle(id, p);
 		} else {
 			messages.handle(id, json);

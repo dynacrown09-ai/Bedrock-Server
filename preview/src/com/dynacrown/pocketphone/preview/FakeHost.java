@@ -118,7 +118,7 @@ final class FakeHost implements Host {
 
 	FakeHost(Path dir) {
 		this.dir = dir;
-		book = new PhoneServer(this::deliver, () -> nowMillis() + skew);
+		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");
@@ -187,6 +187,10 @@ final class FakeHost implements Host {
 			return;
 		}
 		Map<String, Object> p = Json.readObject(json);
+		if (Json.str(p.get("t"), "").startsWith(Protocol.BT)) {
+			btBot(id, p);
+			return;
+		}
 		if (!seeding) react(id, p);
 		if (!Protocol.MSG.equals(Json.str(p.get("t"), "")) || !ME.equals(Json.str(p.get("f"), ""))) return;
 		if (seeding || id.equals(OLD)) return;
@@ -440,6 +444,165 @@ final class FakeHost implements Host {
 		int g = Math.round((a >> 8 & 255) + ((b >> 8 & 255) - (a >> 8 & 255)) * t);
 		int bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
 		return 0xFF000000 | r << 16 | g << 8 | bl;
+	}
+
+	// ------------------------------------------------------------------ Bluetooth
+	// Alex and Steve stand close by, and answer the way a second phone would: they accept a
+	// request to connect, take the files sent to them, and play their moves. Their side speaks the
+	// same packets through the same server code as a real phone.
+
+	/** How far away the scripted players stand, in blocks. Tests move them. */
+	final Map<String, Double> btDistance = new java.util.HashMap<>(Map.of(ALEX, 4.0, STEVE, 8.5, MINA, 40.0));
+	/** False: the scripted phones stay silent, as phones without the mod would. */
+	boolean btAnswers = true;
+	/** Alex sends a photo back a few seconds after pairing. */
+	boolean btAlexSendsPhoto = true;
+	/** What the scripted phones received: "Alex photo 1234" (name, kind, bytes). */
+	final List<String> btReceived = new ArrayList<>();
+	private final Map<String, Object[]> btFiles = new java.util.HashMap<>();
+	private final Map<String, int[]> btBoards = new java.util.HashMap<>();
+	private int btSeq;
+
+	private boolean btNear(String a, String b) {
+		if (!a.equals(ME) && !b.equals(ME)) return true;
+		return btDistance.getOrDefault(a.equals(ME) ? b : a, 99.0) <= Protocol.BT_REACH;
+	}
+
+	private String btName(String id) {
+		for (Player p : onlinePlayers()) {
+			if (p.id().equals(id)) return p.name();
+		}
+		return "?";
+	}
+
+	@Override
+	public List<Nearby> nearbyPhones(double radius) {
+		List<Nearby> out = new ArrayList<>();
+		for (Map.Entry<String, Double> e : btDistance.entrySet()) {
+			if (e.getValue() <= radius) out.add(new Nearby(e.getKey(), btName(e.getKey()), e.getValue()));
+		}
+		out.sort((a, b) -> Double.compare(a.distance(), b.distance()));
+		return out;
+	}
+
+	private void btLater(int ticks, Runnable run) {
+		later.add(new Later(tick + ticks, run));
+	}
+
+	private void btSay(String bot, String type, Object... more) {
+		Map<String, Object> p = Json.map("t", type, "to", ME);
+		for (int i = 0; i + 1 < more.length; i += 2) p.put((String) more[i], more[i + 1]);
+		book.handle(bot, Json.write(p));
+	}
+
+	private void btBot(String bot, Map<String, Object> p) {
+		if (!btAnswers || !ME.equals(Json.str(p.get("f"), ""))) return;
+		switch (Json.str(p.get("t"), "")) {
+			case Protocol.BT_PAIR -> {
+				btLater(30, () -> btSay(bot, Protocol.BT_OK, "name", btName(bot)));
+				if (bot.equals(ALEX) && btAlexSendsPhoto) btLater(130, () -> btSendPhoto(ALEX, "alex-village-2.png"));
+			}
+			case Protocol.BT_FILE -> btFiles.put(bot, new Object[] {Json.str(p.get("id"), ""), Json.str(p.get("kind"), ""), Json.num(p.get("parts"), 0), Json.num(p.get("size"), 0), 0L, 0L});
+			case Protocol.BT_PART -> {
+				Object[] file = btFiles.get(bot);
+				if (file == null || !file[0].equals(Json.str(p.get("id"), ""))) return;
+				file[4] = (long) file[4] + 1;
+				file[5] = (long) file[5] + java.util.Base64.getDecoder().decode(Json.str(p.get("d"), "")).length;
+				if ((long) file[4] < (long) file[2]) return;
+				btFiles.remove(bot);
+				boolean whole = (long) file[5] == (long) file[3];
+				btReceived.add(btName(bot) + " " + file[1] + " " + file[5]);
+				btLater(4, () -> btSay(bot, Protocol.BT_DONE, "id", file[0], "ok", whole));
+			}
+			case Protocol.BT_GAME -> {
+				String op = Json.str(p.get("op"), "");
+				if (op.equals("invite")) {
+					btBoards.put(bot, new int[9]);
+					btLater(25, () -> btSay(bot, Protocol.BT_GAME, "op", "accept"));
+				} else if (op.equals("quit")) {
+					btBoards.remove(bot);
+				} else if (op.equals("move")) {
+					int[] board = btBoards.get(bot);
+					int cell = (int) Json.num(p.get("cell"), -1);
+					if (board == null || cell < 0 || cell > 8 || board[cell] != 0) return;
+					board[cell] = 2;
+					btLater(20, () -> btMove(bot));
+				}
+			}
+			default -> {
+			}
+		}
+	}
+
+	/** The scripted player's move: win if possible, else stop a win, else the middle, a corner, anything. On its board 1 is its own mark. */
+	private void btMove(String bot) {
+		int[] board = btBoards.get(bot);
+		if (board == null || com.dynacrown.pocketphone.phone.Bluetooth.lineOf(board, 2) != null) return;
+		int choice = -1;
+		for (int who = 1; who <= 2 && choice < 0; who++) {
+			for (int i = 0; i < 9 && choice < 0; i++) {
+				if (board[i] != 0) continue;
+				board[i] = who;
+				if (com.dynacrown.pocketphone.phone.Bluetooth.lineOf(board, who) != null) choice = i;
+				board[i] = 0;
+			}
+		}
+		for (int i : new int[] {4, 0, 2, 6, 8, 1, 3, 5, 7}) {
+			if (choice < 0 && board[i] == 0) choice = i;
+		}
+		if (choice < 0) return;
+		board[choice] = 1;
+		btSay(bot, Protocol.BT_GAME, "op", "move", "cell", choice);
+	}
+
+	/** A scripted player sends one of its pictures, part by part, as a phone does. */
+	void btSendPhoto(String bot, String name) {
+		byte[] data = png(photoPixels(name, SHOT_W, SHOT_H));
+		int per = Protocol.BT_PART_CHARS / 4 * 3, parts = (data.length + per - 1) / per;
+		String id = "bot-" + (++btSeq);
+		btSay(bot, Protocol.BT_FILE, "id", id, "kind", "photo", "size", data.length, "parts", parts);
+		for (int i = 0; i < parts; i++) {
+			int n = i;
+			btLater(1 + i / 2, () -> btSay(bot, Protocol.BT_PART, "id", id, "i", n,
+					"d", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOfRange(data, n * per, Math.min(data.length, (n + 1) * per)))));
+		}
+	}
+
+	private static byte[] png(int[] px) {
+		java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(SHOT_W, SHOT_H, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		img.setRGB(0, 0, SHOT_W, SHOT_H, px, 0, SHOT_W);
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		try {
+			javax.imageio.ImageIO.write(img, "png", out);
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+		return out.toByteArray();
+	}
+
+	@Override
+	public byte[] photoData(String name) {
+		return photos.contains(name) ? png(photoPixels(name, SHOT_W, SHOT_H)) : null;
+	}
+
+	@Override
+	public String savePhoto(String from, byte[] data) {
+		java.awt.image.BufferedImage img;
+		try {
+			img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(data));
+		} catch (java.io.IOException | RuntimeException e) {
+			return null;
+		}
+		if (img == null || img.getWidth() < 1 || img.getHeight() < 1 || img.getWidth() > 4096 || img.getHeight() > 4096) return null;
+		int[] px = new int[SHOT_W * SHOT_H];
+		for (int y = 0; y < SHOT_H; y++) {
+			for (int x = 0; x < SHOT_W; x++) px[y * SHOT_W + x] = 0xFF000000 | img.getRGB(x * img.getWidth() / SHOT_W, y * img.getHeight() / SHOT_H);
+		}
+		photoSeq++;
+		String name = String.format("2026-12-28_10.%02d.00_bt.png", photoSeq);
+		photos.add(0, name);
+		shots.put(name, px);
+		return name;
 	}
 
 	@Override

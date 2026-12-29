@@ -44,6 +44,11 @@ usable phone so far.
   - Munch, a maze chase: steer with W/A/S/D (arrow keys and swipes work too), P pauses
 - Screen Time: time on the phone today and over the last seven days, time per app, how often the
   phone was taken out, alerts received, and an optional daily limit that reminds you once
+- Passcode (Settings, Security): four digits that the phone asks for every time it is taken out.
+  Five wrong tries cost a wait of 30 seconds, every further one a minute. A locked phone shows who
+  wrote, not what. See [Passcode and Bluetooth](#passcode-and-bluetooth) below.
+- Bluetooth (Settings, Connections): finds phones within 10 blocks; paired phones send each other
+  photos and videos and play Three in a Row.
 - Settings
 
 ## Trying the phone without Minecraft
@@ -100,6 +105,39 @@ own computer and there is no such delay.
 
 The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
 is drawn with the game's font.
+
+## Passcode and Bluetooth
+
+**Passcode.** Settings, Security, Passcode. Type four digits twice. From then on the phone asks for
+them whenever it is taken out; with "Lock screen" switched off the number pad comes at once. Changing
+the passcode or turning it off asks for the current one first.
+
+- The phone file (`phone.json`) holds a random salt and a hash of the passcode, never the digits.
+- Five wrong tries in a row cost 30 seconds, each further one 60. The count is saved, so restarting
+  the game does not end the wait.
+- There is no "forgot my passcode". The way back in is to delete the `"passcode"` entry from
+  `phone.json` in the phone's data folder, which anyone with access to the computer can do.
+- What it is and is not: it stops someone who picks up the phone in the game. It does not encrypt
+  anything; notes, photos and videos lie readable in the phone's data folder, and four digits are
+  only ten thousand possibilities.
+
+**Bluetooth.** Settings, Connections, Bluetooth. With the switch on, the phone lists the phones
+within 10 blocks. A tap asks the other phone to pair; its owner sees "wants to connect" with
+Accept and No. Pairing is remembered (up to 12 phones) and can be undone with "Forget this phone".
+
+- Files: from a paired phone's page, "Send a photo" or "Send a video". At most 4 MB, one file at a
+  time. Only paired phones can send, and what arrives is kept only if it really reads as a picture
+  or a video; anything else is thrown away. Received photos go to Photos, videos to its Videos tab.
+- Game: "Play Three in a Row" invites the other phone. Who invites plays X and begins. Leaving the
+  page leaves the game.
+- Walking out of reach ends a transfer or a game on both phones.
+- The server passes the packets on and decides who is in reach (`core/LinkBook.java`), so a phone
+  cannot claim to stand next to someone, and cannot pretend to be another phone. One phone may send
+  80 Bluetooth packets a second.
+- In the preview, Alex (4 blocks away) and Steve (9 blocks) are scripted: they accept pairing, take
+  files, and play their moves; Alex sends a photo a few seconds after pairing. Mina stands too far.
+  In the game this needs the Minecraft side that is not written yet (see Status): the server must
+  tell `PhoneServer` who is near whom, and the client must list the phones nearby.
 
 ## The 100 apps
 
@@ -263,7 +301,8 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 
 ## Layout
 
-- `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores)
+- `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores,
+  the Bluetooth relay)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks
 - `backend/`: the ChatGPT server (Python, FastAPI): `app/` the server, `tests/` its tests

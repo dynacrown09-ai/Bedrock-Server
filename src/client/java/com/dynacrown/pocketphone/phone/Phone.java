@@ -51,6 +51,7 @@ public final class Phone {
 	public final ClockApp.State clock = new ClockApp.State();
 	public final TimersApp.State timers = new TimersApp.State();
 	public final DeathApp.Watch deaths = new DeathApp.Watch();
+	public final Bluetooth bluetooth = new Bluetooth(this);
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
 	public final Installer installer = new Installer();
@@ -61,6 +62,11 @@ public final class Phone {
 	private final App home = new HomeScreen();
 	private final App lock = new LockScreen();
 	private boolean locked = true;
+	/** Wrong passcodes in a row before the phone makes you wait. */
+	public static final int CODE_TRIES = 5;
+	private boolean askCode;
+	private String code = "";
+	private String codeNote = "";
 	private boolean visible;
 	private TextField focus;
 	private Gfx metrics;
@@ -127,7 +133,10 @@ public final class Phone {
 			store.usage.pickup(usageAt);
 		}
 		visible = true;
-		locked = store.lockScreen;
+		locked = store.lockScreen || store.hasPasscode();
+		askCode = store.hasPasscode() && !store.lockScreen;
+		code = "";
+		codeNote = "";
 		pressed = false;
 		if (store.lastError != null) {
 			banner(new Notice("Phone storage", store.lastError, null));
@@ -161,10 +170,80 @@ public final class Phone {
 		}
 	}
 
+	/**
+	 * Shows the phone again after it hid itself for a moment, as it does to take a photo. Unlike
+	 * {@link #open()}, this does not lock: the owner was using it a moment ago.
+	 */
+	public void reopen() {
+		boolean wasLocked = locked, wasAsking = askCode;
+		open();
+		locked = wasLocked;
+		askCode = wasAsking;
+	}
+
+	/** Leaves the lock screen; with a passcode set, this only brings up the number pad. */
 	public void unlock() {
 		if (!locked) return;
+		if (store.hasPasscode()) {
+			if (!askCode) {
+				askCode = true;
+				code = "";
+				codeNote = "";
+				click();
+			}
+			return;
+		}
 		locked = false;
 		click();
+	}
+
+	/** Whether the lock screen shows the number pad. */
+	public boolean askingCode() {
+		return locked && askCode;
+	}
+
+	public int codeLength() {
+		return code.length();
+	}
+
+	/** What the pad says under the dots: nothing, "Wrong passcode", or how long to wait. */
+	public String codeNote() {
+		long left = store.passUntil - host.nowMillis();
+		return left > 0 ? "Try again in " + (left + 999) / 1000 + " s" : codeNote;
+	}
+
+	public void codeErase() {
+		if (askingCode() && !code.isEmpty()) code = code.substring(0, code.length() - 1);
+	}
+
+	/** One digit of the passcode; the last one decides. Five wrong tries in a row cost a wait. */
+	public void codeDigit(int digit) {
+		if (!askingCode() || digit < 0 || digit > 9) return;
+		long now = host.nowMillis();
+		if (now < store.passUntil) {
+			sound(Host.Sound.ERROR);
+			return;
+		}
+		code += digit;
+		click();
+		if (code.length() < Store.CODE_LEN) return;
+		boolean right = store.checkPasscode(code);
+		code = "";
+		if (right) {
+			boolean hadFails = store.passFails > 0;
+			store.passFails = 0;
+			store.passUntil = 0;
+			codeNote = "";
+			askCode = false;
+			locked = false;
+			if (hadFails) save();
+			return;
+		}
+		store.passFails++;
+		codeNote = "Wrong passcode";
+		if (store.passFails >= CODE_TRIES) store.passUntil = now + (store.passFails == CODE_TRIES ? 30_000 : 60_000);
+		sound(Host.Sound.ERROR);
+		save();
 	}
 
 	public void launch(App app) {
@@ -260,6 +339,10 @@ public final class Phone {
 		if (Protocol.ERROR.equals(Json.str(p.get("t"), ""))) {
 			sound(Host.Sound.ERROR);
 			banner(new Notice("Messages", Json.str(p.get("text"), "Something went wrong"), null));
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.BT)) {
+			bluetooth.onPacket(p);
 			return;
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {
@@ -378,6 +461,7 @@ public final class Phone {
 		clock.tick(this);
 		timers.tick(this);
 		deaths.tick(this);
+		bluetooth.tick();
 		for (String id : installer.finished(host.nowMillis())) installed(id);
 		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {
@@ -557,7 +641,8 @@ public final class Phone {
 		boolean wasDrag = dragging;
 		dragging = false;
 		if (locked) {
-			unlock();
+			if (askCode) lock.tap(pressX, pressY);
+			else unlock();
 			return;
 		}
 		if (!wasDrag) tap(pressX, pressY);
@@ -606,7 +691,8 @@ public final class Phone {
 	public boolean key(Key k) {
 		if (locked) {
 			if (k == Key.ESCAPE) host.closePhone();
-			else unlock();
+			else if (!askCode) unlock();
+			else if (k == Key.BACKSPACE) codeErase();
 			return true;
 		}
 		if (k == Key.ESCAPE) {
@@ -628,7 +714,10 @@ public final class Phone {
 	public boolean typed(String s) {
 		if (s == null || s.isEmpty()) return false;
 		if (locked) {
-			unlock();
+			if (!askCode) unlock();
+			for (int i = 0; i < s.length() && askingCode(); i++) {
+				if (Character.isDigit(s.charAt(i))) codeDigit(s.charAt(i) - '0');
+			}
 			return true;
 		}
 		if (focus != null) {

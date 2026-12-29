@@ -108,8 +108,7 @@ final class Sim {
 		if (reopenIn >= 0 && reopenIn-- == 0) {
 			host.addPhoto();
 			open = true;
-			phone.open();
-			phone.unlock();
+			phone.reopen();
 		}
 	}
 

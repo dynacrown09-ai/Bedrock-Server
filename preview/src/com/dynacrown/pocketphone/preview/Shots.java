@@ -20,7 +20,13 @@ import com.dynacrown.pocketphone.phone.Wallpaper;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.apps.BrickApp;
 import com.dynacrown.pocketphone.phone.apps.Catalog;
+import com.dynacrown.pocketphone.phone.Bluetooth;
+import com.dynacrown.pocketphone.phone.apps.BluetoothApp;
 import com.dynacrown.pocketphone.phone.apps.BrewApp;
+import com.dynacrown.pocketphone.phone.apps.BtDeviceApp;
+import com.dynacrown.pocketphone.phone.apps.BtPickApp;
+import com.dynacrown.pocketphone.phone.apps.PasscodeApp;
+import com.dynacrown.pocketphone.phone.apps.TicTacApp;
 import com.dynacrown.pocketphone.phone.apps.ChunkApp;
 import com.dynacrown.pocketphone.phone.apps.ConvertApp;
 import com.dynacrown.pocketphone.phone.apps.DeathApp;
@@ -332,6 +338,7 @@ public final class Shots {
 		wait(sim);
 		shot(sim, "70-chatgpt-offline", "ChatGPT: server not reachable");
 		hundred(sim);
+		link(sim);
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -356,6 +363,73 @@ public final class Shots {
 	}
 
 	/** Lets the ChatGPT app's requests come back. */
+	/** The passcode and Bluetooth. */
+	private static void link(Sim sim) throws IOException {
+		Phone p = sim.phone;
+		p.goHome();
+		SettingsApp settings = new SettingsApp();
+		open(sim, settings);
+		for (int i = 0; i < 60; i++) {
+			p.scroll(60, 120, -1);
+			sim.render(-100, -100);
+		}
+		for (int i = 0; i < 60; i++) sim.render(-100, -100);
+		shot(sim, "92-settings-more", "Settings: Bluetooth and passcode");
+		PasscodeApp code = new PasscodeApp(PasscodeApp.Mode.SET);
+		open(sim, code);
+		p.typed("12");
+		shot(sim, "93-passcode", "Choosing a passcode");
+		p.typed("34");
+		p.typed("1234");
+		for (int i = 0; i < 400; i++) sim.tick();
+		sim.closePhone();
+		sim.openPhone();
+		p.unlock();
+		p.typed("1");
+		shot(sim, "94-lock-pad", "The phone asks for the passcode");
+		p.typed("999");
+		shot(sim, "95-lock-wrong", "A wrong passcode");
+		p.typed("1234");
+		p.store.clearPasscode();
+		for (int i = 0; i < 400; i++) sim.tick();
+
+		p.goHome();
+		open(sim, new BluetoothApp());
+		shot(sim, "96-bluetooth-off", "Bluetooth: off");
+		p.bluetooth.setOn(true);
+		shot(sim, "97-bluetooth", "Bluetooth: phones in reach");
+		p.bluetooth.pair(FakeHost.ALEX);
+		for (int i = 0; i < 400; i++) sim.tick();
+		p.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map("t", "bt.pair", "f", FakeHost.STEVE, "name", "Steve")));
+		for (int i = 0; i < 400; i++) sim.tick();
+		shot(sim, "98-bluetooth-paired", "Bluetooth: paired, a request, a photo that arrived");
+		p.bluetooth.decline(FakeHost.STEVE);
+		open(sim, new BtDeviceApp(FakeHost.ALEX));
+		p.launch(new BtPickApp(FakeHost.ALEX, Bluetooth.Kind.PHOTO));
+		shot(sim, "99-bt-pick", "Bluetooth: choosing a photo to send");
+		p.back();
+		List<String> clips = Clip.list(Clip.dir(sim.host));
+		if (!clips.isEmpty()) {
+			p.bluetooth.send(FakeHost.ALEX, Bluetooth.Kind.VIDEO, clips.get(0));
+			sim.tick();
+		}
+		shot(sim, "9a-bt-device", "Bluetooth: a paired phone");
+		for (int i = 0; i < 400; i++) sim.tick();
+		p.bluetooth.invite(FakeHost.ALEX);
+		open(sim, new TicTacApp());
+		for (int i = 0; i < 30; i++) sim.tick();
+		for (int cell : new int[] {0, 8, 6}) {
+			p.bluetooth.move(cell);
+			for (int i = 0; i < 25; i++) sim.tick();
+		}
+		shot(sim, "9b-three-in-a-row", "Three in a Row over Bluetooth");
+		p.bluetooth.move(7);
+		for (int i = 0; i < 25; i++) sim.tick();
+		shot(sim, "9c-three-end", "Three in a Row: the end");
+		p.goHome();
+		p.bluetooth.setOn(false);
+	}
+
 	/** The list of a hundred apps and the apps added for it. */
 	private static void hundred(Sim sim) throws IOException {
 		Phone p = sim.phone;

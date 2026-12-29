@@ -1,6 +1,5 @@
 package com.dynacrown.pocketphone.phone.apps;
 
-import com.dynacrown.pocketphone.phone.App;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Icons;
@@ -8,7 +7,8 @@ import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
 import com.dynacrown.pocketphone.phone.Wallpaper;
 
-public final class LockScreen extends App {
+/** The lock screen; with a passcode set, a tap turns it into the number pad. */
+public final class LockScreen extends PadApp {
 	@Override
 	public String title() {
 		return "";
@@ -30,6 +30,18 @@ public final class LockScreen extends App {
 		g.gradient(0, 0, Phone.W, 70, 0x70000000, 0x00000000);
 		g.gradient(0, Phone.H - 60, Phone.W, 60, 0x00000000, 0x80000000);
 
+		if (phone.askingCode()) {
+			g.fill(0, 0, Phone.W, Phone.H, 0x9010131A);
+			Icons.drawC(g, "lock", Phone.W / 2, 30, Theme.WHITE);
+			Draw.textC(g, "Enter passcode", Phone.W / 2, 44, Theme.WHITE);
+			dots(g, 64, phone.codeLength(), Theme.WHITE);
+			String note = phone.codeNote();
+			if (!note.isEmpty()) Draw.textC(g, note, Phone.W / 2, 75, 0xFFFF8A80);
+			pad(g, mx, my, 90, 0xC0252A34, phone::codeDigit, phone::codeErase);
+			Draw.round(g, Phone.W / 2 - 17, Phone.H - 5, 34, 2, 1, 0xB0FFFFFF);
+			return;
+		}
+		boolean guarded = phone.store.hasPasscode();
 		Icons.drawC(g, "lock", Phone.W / 2, 22, Theme.WHITE);
 		String time = phone.timeText();
 		int tw = g.textWidth(time) * 3;
@@ -44,7 +56,8 @@ public final class LockScreen extends App {
 			if (shown == 3) break;
 			Draw.round(g, 6, y, Phone.W - 12, 26, 5, 0xB0151820);
 			g.text(Draw.fit(g, n.title(), Phone.W - 24), 11, y + 4, Theme.WHITE);
-			g.text(Draw.fit(g, n.body() == null ? "" : n.body(), Phone.W - 24), 11, y + 14, 0xC0FFFFFF);
+			// A guarded phone shows who wrote, not what.
+			g.text(Draw.fit(g, guarded ? "Unlock to read" : n.body() == null ? "" : n.body(), Phone.W - 24), 11, y + 14, 0xC0FFFFFF);
 			y += 29;
 			shown++;
 		}

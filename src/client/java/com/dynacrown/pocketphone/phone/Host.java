@@ -22,6 +22,25 @@ public interface Host {
 		}
 	}
 
+	/** A phone close by: its owner, and how far away in blocks. */
+	record Nearby(String id, String name, double distance) {
+	}
+
+	/** The players within {@code radius} blocks, nearest first; what Bluetooth can see. */
+	default List<Nearby> nearbyPhones(double radius) {
+		return List.of();
+	}
+
+	/** A photo as a PNG file, for sending it to another phone; null when it cannot be read. */
+	default byte[] photoData(String name) {
+		return null;
+	}
+
+	/** Adds a PNG picture that came from another phone to the photos. The new name, or null when it is no picture. */
+	default String savePhoto(String from, byte[] png) {
+		return null;
+	}
+
 	enum Sound { CLICK, NOTIFY, SHUTTER, ERROR, ALARM }
 
 	String playerName();

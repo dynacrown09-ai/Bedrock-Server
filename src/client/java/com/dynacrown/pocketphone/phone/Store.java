@@ -36,6 +36,53 @@ public final class Store {
 	public int wallpaper = Wallpaper.DEFAULT;
 	public int accent;
 	public boolean lockScreen = true;
+	public boolean bluetooth;
+	/** The passcode is never kept itself: only a salt and what both hash to. Empty = no passcode. */
+	private String passSalt = "";
+	private String passHash = "";
+	/** Wrong tries in a row, and the time before which no further try is taken. */
+	public int passFails;
+	public long passUntil;
+	public static final int CODE_LEN = 4;
+
+	public boolean hasPasscode() {
+		return !passHash.isEmpty();
+	}
+
+	/** Sets the passcode; anything but {@link #CODE_LEN} digits is refused. */
+	public boolean setPasscode(String code) {
+		if (code == null || !code.matches("[0-9]{" + CODE_LEN + "}")) return false;
+		byte[] salt = new byte[12];
+		new java.security.SecureRandom().nextBytes(salt);
+		passSalt = java.util.HexFormat.of().formatHex(salt);
+		passHash = hash(passSalt, code);
+		passFails = 0;
+		passUntil = 0;
+		return true;
+	}
+
+	public void clearPasscode() {
+		passSalt = "";
+		passHash = "";
+		passFails = 0;
+		passUntil = 0;
+	}
+
+	public boolean checkPasscode(String code) {
+		if (!hasPasscode() || code == null) return false;
+		return java.security.MessageDigest.isEqual(hash(passSalt, code).getBytes(StandardCharsets.UTF_8), passHash.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String hash(String salt, String code) {
+		try {
+			java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+			byte[] d = (salt + ":" + code).getBytes(StandardCharsets.UTF_8);
+			for (int i = 0; i < 20_000; i++) d = md.digest(d);
+			return java.util.HexFormat.of().formatHex(d);
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
 	public boolean sounds = true;
 	public boolean clock24 = true;
 	public boolean notifications = true;
@@ -134,6 +181,15 @@ public final class Store {
 			s.wallpaper = (int) Json.num(set.get("wallpaper"), Wallpaper.DEFAULT);
 			s.accent = (int) Json.num(set.get("accent"), 0);
 			s.lockScreen = Json.bool(set.get("lockScreen"), true);
+			s.bluetooth = Json.bool(set.get("bluetooth"), false);
+			Map<String, Object> pass = Json.obj(root.get("passcode"));
+			String salt = Json.str(pass.get("salt"), ""), hashed = Json.str(pass.get("hash"), "");
+			if (salt.matches("[0-9a-f]{24}") && hashed.matches("[0-9a-f]{64}")) {
+				s.passSalt = salt;
+				s.passHash = hashed;
+				s.passFails = (int) Math.max(0, Math.min(1000, Json.num(pass.get("fails"), 0)));
+				s.passUntil = Json.num(pass.get("until"), 0);
+			}
 			s.sounds = Json.bool(set.get("sounds"), true);
 			s.clock24 = Json.bool(set.get("clock24"), true);
 			s.notifications = Json.bool(set.get("notifications"), true);
@@ -194,7 +250,8 @@ public final class Store {
 		Map<String, Object> root = new LinkedHashMap<>();
 		root.put("settings", Json.map("wallpaper", wallpaper, "accent", accent, "lockScreen", lockScreen,
 				"sounds", sounds, "clock24", clock24, "notifications", notifications,
-				"mobAlarm", mobAlarm, "radarRange", radarRange));
+				"mobAlarm", mobAlarm, "radarRange", radarRange, "bluetooth", bluetooth));
+		if (hasPasscode()) root.put("passcode", Json.map("salt", passSalt, "hash", passHash, "fails", passFails, "until", passUntil));
 		root.put("apps", new ArrayList<Object>(apps));
 		root.put("assistant", Json.map("url", aiUrl, "code", aiCode, "share", aiShare, "chat", aiChat));
 		List<Object> ns = new ArrayList<>();

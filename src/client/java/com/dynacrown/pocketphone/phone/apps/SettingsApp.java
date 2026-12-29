@@ -80,6 +80,21 @@ public final class SettingsApp extends App {
 		y = toggle(g, mx, my, y, "Pop-up alerts", s.notifications, () -> s.notifications = !s.notifications);
 		y += 6;
 
+		g.text("CONNECTIONS", 8, y, Theme.DIM);
+		y += 11;
+		y = row(g, mx, my, y, "Bluetooth", phone.bluetooth.on() ? "On" : "Off", () -> phone.launch(new BluetoothApp()));
+		y += 6;
+
+		g.text("SECURITY", 8, y, Theme.DIM);
+		y += 11;
+		if (s.hasPasscode()) {
+			y = row(g, mx, my, y, "Change passcode", "", () -> phone.launch(new PasscodeApp(PasscodeApp.Mode.CHANGE)));
+			y = row(g, mx, my, y, "Passcode off", "", () -> phone.launch(new PasscodeApp(PasscodeApp.Mode.OFF)));
+		} else {
+			y = row(g, mx, my, y, "Passcode", "Off", () -> phone.launch(new PasscodeApp(PasscodeApp.Mode.SET)));
+		}
+		y += 6;
+
 		g.text("ABOUT", 8, y, Theme.DIM);
 		y += 11;
 		Draw.round(g, 5, y, Phone.W - 10, 48, 6, Theme.CARD);
@@ -95,6 +110,19 @@ public final class SettingsApp extends App {
 		unclip(g);
 		scroll.content(y - start + 6);
 		scroll.bar(g, Phone.W);
+	}
+
+	/** A row that leads to another page: a label, its present value, and an arrow. */
+	private int row(Gfx g, int mx, int my, int y, String label, String value, Runnable open) {
+		boolean hot = over(mx, my, 5, y, Phone.W - 10, 16);
+		Draw.round(g, 5, y, Phone.W - 10, 16, 4, hot ? Theme.CARD_HI : Theme.CARD);
+		g.text(label, 11, y + 5, Theme.TEXT);
+		Draw.textR(g, value.isEmpty() ? ">" : value + " >", Phone.W - 11, y + 5, Theme.SUB);
+		hit(5, y, Phone.W - 10, 16, () -> {
+			phone.click();
+			open.run();
+		});
+		return y + 18;
 	}
 
 	private int toggle(Gfx g, int mx, int my, int y, String label, boolean on, Runnable flip) {
