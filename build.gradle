@@ -29,6 +29,8 @@ fabricApi {
 		enableGameTests = false
 		enableClientGameTests = true
 		eula = true
+		// GitHub writes the game's options there before the game starts.
+		clearRunDirectory = false
 	}
 }
 

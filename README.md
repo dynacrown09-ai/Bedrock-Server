@@ -2,16 +2,40 @@
 
 A phone you can carry in Minecraft: Java Edition (Fabric). Original code and artwork, MIT licence.
 
+**by Dynacrown👑**
+
+**Download:** [the latest jars](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/pocket-phone),
+one for each supported version of the game. See [In the game](#in-the-game).
+
 ![The phone in the preview world](docs/world.png)
 
 ![Every screen of the phone](docs/preview.png)
 
-## Status
+## In the game
 
-Work in progress. The phone itself (all screens and apps, the message server logic, saving) is written
-and can be tried in the preview below. The part that puts it into the game (the item, the key to open
-it, networking, photos) is not written yet, so the jars built from this branch do not contain a
-usable phone so far.
+1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for your version of the game
+   (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
+   `mods` folder.
+2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
+   ends in your version, for example `pocketphone-0.2.0+mc26.4.1.jar`.
+3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
+   **Hold it and right click** to take it out; the key **O** does the same from anywhere (it can be
+   changed in the game's controls under Miscellaneous).
+4. The first time, the phone asks for a Dyna Cloud password: make one up, type it twice.
+
+Inside the phone, click, drag and scroll as on a real one. Escape goes back a page, and puts the
+phone away from its first page. The game goes on behind the phone.
+
+- The phone comes back when you respawn. If you lose it, type `/phone`.
+- On a server, the server needs the mod too: it carries messages, calls, DynaBook, DynaTok and
+  Bluetooth between the players. Without it the phone still opens, with the apps that need nobody
+  else.
+- The phone's files (photos, videos, notes, settings) are kept in `.minecraft/pocketphone`; what
+  the server keeps is in the world's folder under `pocketphone`.
+
+GitHub starts the real game for every change, enters a world, right clicks with the phone, sets it
+up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the item, the
+right click and the screen are checked, on each of the three versions.
 
 ## What the phone has
 
@@ -52,7 +76,7 @@ usable phone so far.
   Five wrong tries cost a wait of 30 seconds, every further one a minute. A locked phone shows who
   wrote, not what. See [Passcode and Bluetooth](#passcode-and-bluetooth) below.
 - Bluetooth (Settings, Connections): finds phones within 10 blocks; paired phones send each other
-  photos and videos and play three games: Three in a Row, Four in a Row and Sea Battle.
+  photos and videos and play four games: Three in a Row, Four in a Row, Sea Battle and Phone Pong.
 - DynaTok (from the store): the videos players filmed with their phones, one after the other. Like,
   comment, save a video to the phone, post your own, and send a video as a link that opens it. See
   [DynaTok](#dynatok) below.
@@ -182,6 +206,12 @@ is drawn with the game's font.
   (190 ms; `Phone.motion`).
 - The Camera's viewfinder and its videos run at 20 pictures a second, one for every tick of the
   game, twice what they did.
+- In the game the phone is drawn anew with every picture the game draws: at 60 pictures a second
+  the phone moves at 60, and faster if the game is faster.
+- Lists glide: a turn of the wheel eases to its place instead of jumping there, and a list that is
+  let go while it is being dragged coasts on and slows down (`Scroller`).
+- Movement is measured in time, not in ticks of the game, so it is as fast and as even at any
+  number of pictures a second.
 
 ## Passcode and Bluetooth
 
@@ -205,7 +235,7 @@ Accept and No. Pairing is remembered (up to 12 phones) and can be undone with "F
 - Files: from a paired phone's page, "Send a photo" or "Send a video". At most 21 MB, one file at a
   time. Only paired phones can send, and what arrives is kept only if it really reads as a picture
   or a video; anything else is thrown away. Received photos go to Photos, videos to its Videos tab.
-- Games: "Play a game" lists three, and a tap invites the other phone. Who invites begins.
+- Games: "Play a game" lists four, and a tap invites the other phone. Who invites begins.
   Leaving the page leaves the game.
   - Three in a Row: noughts and crosses.
   - Four in a Row: seven columns, six rows. A tap on a column drops your disc; four in a line,
@@ -214,6 +244,10 @@ Accept and No. Pairing is remembered (up to 12 phones) and can be undone with "F
     touch) in a sea of 6 by 6. You take turns shooting at a square of the other sea; the first
     to hit all eight squares wins. Each phone keeps its own fleet and only answers "hit" or
     "water", so the other phone never holds the places of your ships.
+  - Phone Pong: a ball between two paddles, yours at the bottom. Move it with the pointer or with
+    the arrow keys (A and D work too). Who misses the ball gives the other a point; seven points
+    win. The phone the ball flies towards decides whether it was hit, so each player sees their
+    own paddle without delay.
 
   ![Bluetooth games](docs/bluetooth-games.png)
 
@@ -423,14 +457,23 @@ The server and the app were laid out so these can be added without rebuilding wh
 
 ## Building the mod
 
-GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every push.
-Open the latest run under the Actions tab and download the artifact `pocketphone-mc<version>`.
+GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every
+push, tries it in the real game, and puts the three jars on the
+[download page](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/pocket-phone).
+
+On your own computer: `./gradlew build` (Java 25) makes `build/libs/pocketphone-<version>.jar`;
+`./gradlew runClientGameTest` starts the game and tries the phone in it.
 
 ## Layout
 
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores,
   the Bluetooth relay, the DynaTok videos)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
+- `src/main/java/...` (`PocketPhone`, `PhoneItem`, `PhonePackets`, `ServerSide`): the item, the packets,
+  and the server's side: who gets a phone, and the phone server of each world
+- `src/client/java/.../client`: the phone in the game: its screen, its drawing, and everything it asks of
+  the game (`McHost`); `Mc` holds the few calls that differ between versions of the game
+- `src/gametest`: the phone tried in the real game
 - `preview/`: the stand-alone preview and checks
 - `backend/`: the ChatGPT server (Python, FastAPI): `app/` the server, `tests/` its tests
 - `art/dynabook-icon.png`, `art/dynastore-icon.png`, `art/chatgpt-icon.png`: the DynaBook, DynaAPP Store and ChatGPT icons; after

@@ -104,16 +104,24 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("a right click shows the phone", phoneShown(context));
 			picture(context, "2-right-click-lock-screen");
 
+			// A new phone asks for a Dyna Cloud password first; the world's own server keeps the account.
 			tap(context, 63, 186);
 			context.waitTicks(10);
-			picture(context, "3-home-screen");
+			context.getInput().typeChars("lava-bucket9");
+			tap(context, 62, 149);
+			context.getInput().typeChars("lava-bucket9");
+			context.waitTicks(5);
+			picture(context, "3-set-up");
+			tap(context, 62, 179);
+			context.waitTicks(40);
+			picture(context, "4-home-screen");
 
 			tap(context, 62, 144);
 			context.waitTicks(10);
-			picture(context, "4-settings");
+			picture(context, "5-settings");
 			context.getInput().scroll(-3);
 			context.waitTicks(15);
-			picture(context, "5-settings-scrolled");
+			picture(context, "6-settings-scrolled");
 
 			context.getInput().pressKey(KEY_ESCAPE);
 			context.waitTicks(5);
@@ -122,12 +130,12 @@ public class PhoneGameTest implements FabricClientGameTest {
 			int before = photos();
 			tap(context, 77, 195);
 			context.waitTicks(10);
-			picture(context, "6-camera");
+			picture(context, "7-camera");
 			tap(context, 63, 180);
 			context.waitTicks(60);
 			check("the camera keeps a photo", photos() == before + 1);
 			check("the phone is back after the photo", phoneShown(context));
-			picture(context, "7-after-the-photo");
+			picture(context, "8-after-the-photo");
 
 			for (int i = 0; i < 4 && phoneShown(context); i++) {
 				context.getInput().pressKey(KEY_ESCAPE);
@@ -138,7 +146,7 @@ public class PhoneGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(KEY_O);
 			context.waitTicks(10);
 			check("the key O shows the phone", phoneShown(context));
-			picture(context, "8-opened-with-the-key");
+			picture(context, "9-opened-with-the-key");
 			for (int i = 0; i < 4 && phoneShown(context); i++) {
 				context.getInput().pressKey(KEY_ESCAPE);
 				context.waitTicks(5);

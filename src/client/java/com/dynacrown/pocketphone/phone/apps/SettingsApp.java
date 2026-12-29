@@ -10,7 +10,7 @@ import com.dynacrown.pocketphone.phone.Theme;
 import com.dynacrown.pocketphone.phone.Wallpaper;
 
 public final class SettingsApp extends App {
-	public static final String VERSION = "0.1.0";
+	public static final String VERSION = "0.2.0";
 	private final Scroller scroll = new Scroller();
 
 	@Override
