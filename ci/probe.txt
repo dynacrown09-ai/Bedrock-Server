@@ -1,39 +1,39 @@
--p -c|net.minecraft.client.renderer.GameRenderer|^  [a-z].*\(|renderLevel|extract|Screen|gui/Gui\.|GuiRenderer|Overlay|blur|Blur|LevelRenderer\.|mainRenderTarget|MainTarget|hideGui|ItemInHand
--p|net.minecraft.client.Screenshot|.
--p|net.minecraft.client.Options|hideGui|CameraType|gamma|public
--p|net.minecraft.client.CameraType|.
--p|net.minecraft.client.renderer.texture.DynamicTexture|.
--p|net.minecraft.client.renderer.texture.AbstractTexture|.
--p|net.minecraft.client.renderer.texture.TextureManager|.
--p|com.mojang.blaze3d.platform.NativeImage|public
--p|net.minecraft.client.gui.GuiGraphicsExtractor|public
--p|net.minecraft.client.renderer.RenderPipelines|GUI
--p|com.mojang.blaze3d.pipeline.RenderTarget|.
--p|com.mojang.blaze3d.pipeline.MainTarget|.
--p|com.mojang.blaze3d.systems.CommandEncoder|.
--p|com.mojang.blaze3d.systems.GpuDevice|.
--p|com.mojang.blaze3d.systems.RenderSystem|getDevice|Sampler|sampler|public static .*Texture
--p|com.mojang.blaze3d.textures.GpuTexture|.
--p|com.mojang.blaze3d.textures.GpuTextureView|.
--p|com.mojang.blaze3d.textures.TextureFormat|.
--p|com.mojang.blaze3d.textures.FilterMode|.
--p|com.mojang.blaze3d.textures.GpuSampler|.
--p|net.minecraft.client.gui.screens.Screen|Background|isPauseScreen|extract|render|tick|public void added|public void removed|init
--p|net.minecraft.client.gui.Gui|public
--p|net.minecraft.client.Minecraft|public .*(Target|Texture|Camera|gui|options|pause|Pause)
--p|net.minecraft.world.level.block.LightBlock|.
--p|net.minecraft.world.level.block.Blocks| LIGHT;| AIR;| WATER;| CAVE_AIR;| VOID_AIR;
--p|net.minecraft.world.level.block.Block|UPDATE_|defaultBlockState
--p|net.minecraft.world.level.Level|setBlock|getBlockState|isLoaded|hasChunk|isInWorldBounds|isOutsideBuildHeight|dimension|getFluidState
--p|net.minecraft.server.level.ServerLevel|setBlock|getBlockState|isLoaded|hasChunk|isPositionEntityTicking|players|getServer
--p|net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase|isAir|public boolean is\(|getFluidState|getLightEmission|getBlock
--p|net.minecraft.world.level.block.state.BlockState|.
--p|net.minecraft.world.level.block.state.StateHolder|setValue|getValue|hasProperty
--p|net.minecraft.world.level.material.FluidState|isSource|public boolean is\(|getType
--p|net.minecraft.world.level.material.Fluids|.
--p|net.minecraft.world.entity.Entity|getEye|getLookAngle|blockPosition|level\(|getViewVector|isSpectator|isAlive|isRemoved
--p|net.minecraft.core.BlockPos|containing|public static|public net.minecraft.core.BlockPos (above|offset|immutable)|asLong|public static .* of\(
--p|net.minecraft.server.level.ServerPlayer|level\(|serverLevel|hasDisconnected|isSpectator|gameMode
--p|net.minecraft.server.MinecraftServer|getAllLevels|getLevel|overworld|getPlayerList
--p|net.minecraft.client.player.LocalPlayer|getInventory|public
--p|net.minecraft.world.item.ItemStack|public .* (isEmpty|getCount|getItem|is)\(|ItemStack\(
+-p|net.minecraft.network.protocol.PacketUtils|.
+-p|net.minecraft.server.RunningOnDifferentThreadException|.
+-p|net.minecraft.server.network.ServerGamePacketListenerImpl|^  public|perform|tryHandle|Chat
+-p|net.minecraft.server.network.ServerCommonPacketListenerImpl|^  public|player|server
+-p|net.minecraft.network.protocol.game.ServerboundChatCommandPacket|.
+-p|net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket|public
+-p|net.minecraft.network.protocol.game.ServerboundChatPacket|public
+-p|net.minecraft.server.level.ServerPlayer|public .*(teleport|nvulnerable|connection|disconnect|getIpAddress|displayClientMessage|sendSystemMessage|gameMode|setGameMode|isCreative|getGameProfile|level\(|sendTitle|closeContainer|stopRiding|getName)
+-p|net.minecraft.world.entity.Entity|public .*(nvulnerable|getYRot|getXRot|teleportTo|setDeltaMovement|getX\(|getY\(|getZ\(|getUUID|getName|stopRiding|isPassenger|setNoGravity|snapTo|moveTo|absSnapTo)
+-p|net.minecraft.world.entity.player.Player|public .*(nvulnerable|getGameProfile|displayClientMessage|getAbilities|closeContainer)
+-p|net.minecraft.commands.CommandSourceStack|^  public
+-p|net.minecraft.commands.Commands|^  public
+-p|net.minecraft.server.MinecraftServer|public .*(isDedicatedServer|isSingleplayer|execute|getServerDirectory|getWorldPath|usesAuthentication|getPlayerList|getTickCount|isSameThread|getFile)
+-p|net.minecraft.server.players.PlayerList|public .*(getPlayer|getPlayers|broadcastSystemMessage)
+-p|net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket|public
+-p|net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket|public
+-p|net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket|public
+-p|net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket|public
+-p|net.minecraft.network.Connection|public .*(getRemoteAddress|getLoggableAddress|disconnect|send|isMemoryConnection)
+-p|net.fabricmc.fabric.api.message.v1.ServerMessageEvents|.
+-p|net.fabricmc.fabric.api.message.v1.ServerMessageEvents$AllowChatMessage|.
+-p|net.fabricmc.fabric.api.message.v1.ServerMessageEvents$AllowCommandMessage|.
+-p|net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents|.
+-p|net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents$Init|.
+-p|net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents$Join|.
+-p|net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking$Context|.
+-p|net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking$Context|.
+-p|net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents|.
+-p|net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents$AllowDamage|.
+-p|net.minecraft.client.gui.screens.Screen|^  public|^  protected
+-p|net.minecraft.client.gui.components.events.GuiEventListener|.
+-p|net.minecraft.client.Minecraft|public .*(getUser|disconnect|isLocalServer|hasSingleplayerServer|getSingleplayerServer|isSingleplayer|getCurrentServer|getConnection| player;| level;| font;| gui;| screen;|getWindow|setScreen)
+-p|net.minecraft.client.User|public
+-p|net.minecraft.client.gui.Font|public .*(width|lineHeight|plainSubstrByWidth)
+-p|net.minecraft.client.gui.GuiGraphicsExtractor|public .*(blit\(net.minecraft.resources|pose|textWithBackdrop|setColor|item\()
+-p|com.mojang.blaze3d.platform.Window|public .*(getGuiScale|getWidth|getHeight|getGuiScaledWidth|getGuiScaledHeight|handle)
+-p|net.minecraft.client.MouseHandler|public .*(getScaled|xpos|ypos)
+-p|net.minecraft.world.level.GameType|public
+-p|net.minecraft.server.level.ServerPlayerGameMode|public .*(getGameModeForPlayer|changeGameModeForPlayer|isCreative|isSurvival)
