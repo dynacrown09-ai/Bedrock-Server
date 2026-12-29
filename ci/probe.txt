@@ -1,13 +1,39 @@
--p|com.mojang.blaze3d.platform.SDLEventHandler|.
--p|com.mojang.blaze3d.platform.Window|[Tt]ext|[Ii]me|[Ii]nput|handle|Focus|focus
--p|net.minecraft.client.KeyboardHandler|.
--p|net.minecraft.client.input.KeyEvent|.
--p|net.minecraft.client.input.CharacterEvent|.
--p|net.minecraft.client.input.InputWithModifiers|.
--p|net.minecraft.client.gui.components.EditBox|[Tt]ext|[Ii]me|[Ii]nput|[Ff]ocus|preedit|Preedit
--p|net.minecraft.client.gui.screens.Screen|[Tt]ext|[Ii]me|[Ii]nput|[Ff]ocus|preedit|Preedit|charTyped|keyPressed
--p|net.minecraft.client.gui.components.events.GuiEventListener|.
--p|net.minecraft.client.gui.components.events.ContainerEventHandler|.
--p|net.minecraft.client.Minecraft|[Tt]extInput|[Ii]me|keyboardHandler
--p|com.mojang.blaze3d.platform.InputConstants|[Tt]ext|[Ii]me|MOD_|isKeyDown
--p|org.lwjgl.sdl.SDLKeyboard|TextInput|GetModState|GetKeyFromScancode|ScreenKeyboard
+-p -c|net.minecraft.client.renderer.GameRenderer|^  [a-z].*\(|renderLevel|extract|Screen|gui/Gui\.|GuiRenderer|Overlay|blur|Blur|LevelRenderer\.|mainRenderTarget|MainTarget|hideGui|ItemInHand
+-p|net.minecraft.client.Screenshot|.
+-p|net.minecraft.client.Options|hideGui|CameraType|gamma|public
+-p|net.minecraft.client.CameraType|.
+-p|net.minecraft.client.renderer.texture.DynamicTexture|.
+-p|net.minecraft.client.renderer.texture.AbstractTexture|.
+-p|net.minecraft.client.renderer.texture.TextureManager|.
+-p|com.mojang.blaze3d.platform.NativeImage|public
+-p|net.minecraft.client.gui.GuiGraphicsExtractor|public
+-p|net.minecraft.client.renderer.RenderPipelines|GUI
+-p|com.mojang.blaze3d.pipeline.RenderTarget|.
+-p|com.mojang.blaze3d.pipeline.MainTarget|.
+-p|com.mojang.blaze3d.systems.CommandEncoder|.
+-p|com.mojang.blaze3d.systems.GpuDevice|.
+-p|com.mojang.blaze3d.systems.RenderSystem|getDevice|Sampler|sampler|public static .*Texture
+-p|com.mojang.blaze3d.textures.GpuTexture|.
+-p|com.mojang.blaze3d.textures.GpuTextureView|.
+-p|com.mojang.blaze3d.textures.TextureFormat|.
+-p|com.mojang.blaze3d.textures.FilterMode|.
+-p|com.mojang.blaze3d.textures.GpuSampler|.
+-p|net.minecraft.client.gui.screens.Screen|Background|isPauseScreen|extract|render|tick|public void added|public void removed|init
+-p|net.minecraft.client.gui.Gui|public
+-p|net.minecraft.client.Minecraft|public .*(Target|Texture|Camera|gui|options|pause|Pause)
+-p|net.minecraft.world.level.block.LightBlock|.
+-p|net.minecraft.world.level.block.Blocks| LIGHT;| AIR;| WATER;| CAVE_AIR;| VOID_AIR;
+-p|net.minecraft.world.level.block.Block|UPDATE_|defaultBlockState
+-p|net.minecraft.world.level.Level|setBlock|getBlockState|isLoaded|hasChunk|isInWorldBounds|isOutsideBuildHeight|dimension|getFluidState
+-p|net.minecraft.server.level.ServerLevel|setBlock|getBlockState|isLoaded|hasChunk|isPositionEntityTicking|players|getServer
+-p|net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase|isAir|public boolean is\(|getFluidState|getLightEmission|getBlock
+-p|net.minecraft.world.level.block.state.BlockState|.
+-p|net.minecraft.world.level.block.state.StateHolder|setValue|getValue|hasProperty
+-p|net.minecraft.world.level.material.FluidState|isSource|public boolean is\(|getType
+-p|net.minecraft.world.level.material.Fluids|.
+-p|net.minecraft.world.entity.Entity|getEye|getLookAngle|blockPosition|level\(|getViewVector|isSpectator|isAlive|isRemoved
+-p|net.minecraft.core.BlockPos|containing|public static|public net.minecraft.core.BlockPos (above|offset|immutable)|asLong|public static .* of\(
+-p|net.minecraft.server.level.ServerPlayer|level\(|serverLevel|hasDisconnected|isSpectator|gameMode
+-p|net.minecraft.server.MinecraftServer|getAllLevels|getLevel|overworld|getPlayerList
+-p|net.minecraft.client.player.LocalPlayer|getInventory|public
+-p|net.minecraft.world.item.ItemStack|public .* (isEmpty|getCount|getItem|is)\(|ItemStack\(

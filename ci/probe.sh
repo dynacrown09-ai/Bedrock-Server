@@ -8,28 +8,11 @@ while IFS='|' read -r flags c p; do
   echo "@@@@ $c"
   if [ -n "$p" ]; then javap -cp "$CP" $flags "$c" 2>&1 | grep -iE "$p"; else javap -cp "$CP" $flags "$c" 2>&1; fi
 done < ci/probe.txt
-# Who turns the keyboard's text input on and off, and how.
-echo "@@@@ text input: classes that speak of it"
+# Events and classes of the rendering side that carry a name worth knowing.
+echo "@@@@ rendering: classes by name"
 echo "$CP" | tr ':' '\n' | while read -r jar; do
   case "$jar" in *.jar) ;; *) continue ;; esac
-  unzip -l "$jar" 2>/dev/null | grep -q ' net/minecraft/client/Minecraft.class' || continue
-  echo "jar: $(basename "$jar")"
-  tmp=$(mktemp -d)
-  (cd "$tmp" && unzip -q "$jar" 'com/mojang/blaze3d/platform/*' 'net/minecraft/client/*.class' 'net/minecraft/client/gui/*' 'net/minecraft/client/input/*' 2>/dev/null)
-  found=$(grep -rlE "StartTextInput|StopTextInput|SetTextInputArea|TextInputActive" "$tmp" | sed "s#^$tmp/##; s#\.class\$##" | sort)
-  echo "$found"
-  for f in $found; do
-    c=$(echo "$f" | tr '/' '.')
-    echo "---- $c"
-    javap -p -cp "$CP" "$c" 2>&1 | head -150
-    echo "---- $c: where"
-    javap -p -c -cp "$CP" "$c" 2>&1 | grep -nE "^  [a-z].*\(|TextInput|Ime|ime" | grep -B1 -E "TextInput|Ime|ime" | head -120
-  done
-  echo "---- classes whose names speak of text input or IME"
-  unzip -l "$jar" | grep -iE "textinput|/ime|preedit|composition" | awk '{print $4}' | head -40
-  echo "---- who calls them"
-  grep -rlE "startTextInput|stopTextInput|setTextInput|TextInputArea|textInput|TextInputManager|ImeManager|preedit" "$tmp" | sed "s#^$tmp/##" | sort | head -60
-  rm -rf "$tmp"
+  unzip -l "$jar" 2>/dev/null | awk '{print $4}' | grep -E "RenderEvents|RenderCallback|HudElement|rendering/v1/[A-Za-z]*\.class|blaze3d/(systems|textures|pipeline)/[A-Za-z]*\.class|client/renderer/(GameRenderer|ScreenEffectRenderer|PanoramaRenderer|RenderPipelines)[A-Za-z$]*\.class|gui/render/[A-Za-z]*\.class" | sed "s#^#$(basename "$jar"): #" | head -150
 done
 # How the game itself describes a plain item.
 echo "@@@@ resources"
