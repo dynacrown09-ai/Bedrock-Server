@@ -40,7 +40,9 @@ final class ServerSide {
 		ServerLifecycleEvents.SERVER_STARTED.register(ServerSide::started);
 		ServerLifecycleEvents.SERVER_STOPPING.register(s -> stopping());
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
-			if (phones != null && s.getTickCount() % SAVE_EVERY == 0 && phones.dirty()) save();
+			if (phones == null) return;
+			// The bank's books are written within a second of a change: money and the things in the shop are nowhere else.
+			if (s.getTickCount() % SAVE_EVERY == 0 ? phones.dirty() : s.getTickCount() % 20 == 0 && phones.urgent()) save();
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> joined(handler.player));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
@@ -80,7 +82,7 @@ final class ServerSide {
 	private static void started(MinecraftServer s) {
 		server = s;
 		dir = s.getWorldPath(LevelResource.ROOT).resolve("pocketphone");
-		phones = new PhoneServer(ServerSide::send, System::currentTimeMillis, ServerSide::near);
+		phones = new PhoneServer(ServerSide::send, System::currentTimeMillis, ServerSide::near, new McPockets(ServerSide::player));
 		try {
 			phones.load(dir);
 		} catch (Exception e) {

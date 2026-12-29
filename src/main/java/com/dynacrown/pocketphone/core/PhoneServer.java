@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
- * Everything the server does for the phone: routes packets to Messages, DynaBook, DynaTok and
- * Bluetooth, and saves what must be kept.
+ * Everything the server does for the phone: routes packets to Messages, DynaBook, DynaTok,
+ * Bluetooth, DynaBank and the Shop, and saves what must be kept.
  *
  * <p>A player's phone must sign in to Dyna Cloud first ({@link CloudBook}). Until then the other
  * parts do not know the player is there: nothing is sent to them and nothing is taken from them.
@@ -22,13 +22,21 @@ public final class PhoneServer {
 	public final ClipBook clips;
 	public final CallBook calls;
 	public final CloudBook cloud;
+	/** DynaBank and the Shop. */
+	public final BankBook bank;
 
 	/** Without knowledge of where players are: Bluetooth then reaches everyone who is online. */
 	public PhoneServer(MessageBook.Out out, LongSupplier clock) {
 		this(out, clock, (a, b) -> true);
 	}
 
+	/** Without knowledge of inventories: the bank is there, but nothing can be paid in or sold. */
 	public PhoneServer(MessageBook.Out out, LongSupplier clock, LinkBook.Reach reach) {
+		this(out, clock, reach, BankBook.NOTHING);
+	}
+
+	public PhoneServer(MessageBook.Out out, LongSupplier clock, LinkBook.Reach reach, BankBook.Pockets pockets) {
+		bank = new BankBook(out, clock, pockets);
 		messages = new MessageBook(out, clock);
 		social = new SocialBook(out, clock);
 		link = new LinkBook(out, clock, reach);
@@ -42,6 +50,7 @@ public final class PhoneServer {
 				link.join(id);
 				clips.join(id, name);
 				calls.join(id, name);
+				bank.join(id, name);
 			}
 
 			@Override
@@ -51,6 +60,7 @@ public final class PhoneServer {
 				link.leave(id);
 				clips.leave(id);
 				calls.leave(id);
+				bank.leave(id);
 			}
 		});
 	}
@@ -79,6 +89,8 @@ public final class PhoneServer {
 			link.handle(id, p);
 		} else if (type.startsWith(Protocol.TOK)) {
 			clips.handle(id, p);
+		} else if (type.startsWith(Protocol.BANK) || type.startsWith(Protocol.SHOP)) {
+			bank.handle(id, p);
 		} else if (type.startsWith(Protocol.DB)) {
 			social.handle(id, p);
 		} else {
@@ -87,7 +99,15 @@ public final class PhoneServer {
 	}
 
 	public boolean dirty() {
-		return messages.dirty() || social.dirty() || clips.dirty() || cloud.dirty();
+		return messages.dirty() || social.dirty() || clips.dirty() || cloud.dirty() || bank.dirty();
+	}
+
+	/**
+	 * True when something has changed that should not wait for the next regular saving: money and
+	 * the things in the shop exist nowhere but in the bank's file.
+	 */
+	public boolean urgent() {
+		return bank.dirty();
 	}
 
 	/** Loads both stores from a folder. Problems with one file do not stop the other from loading. */
@@ -117,6 +137,11 @@ public final class PhoneServer {
 		} catch (IOException e) {
 			problem = e;
 		}
+		try {
+			bank.load(dir);
+		} catch (IOException e) {
+			problem = e;
+		}
 		if (problem != null) throw problem;
 	}
 
@@ -132,5 +157,6 @@ public final class PhoneServer {
 		}
 		if (clips.dirty()) clips.save(dir);
 		if (cloud.dirty()) cloud.save(dir);
+		if (bank.dirty()) bank.save(dir);
 	}
 }

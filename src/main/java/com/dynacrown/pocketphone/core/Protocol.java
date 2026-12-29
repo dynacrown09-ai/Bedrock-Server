@@ -106,6 +106,59 @@ public final class Protocol {
 	private Protocol() {
 	}
 
+	// ---------------------------------------------------------------- DynaBank and the Shop
+	// Money is of two kinds. Dollars are emeralds paid in, coins are gold nuggets paid in; the one
+	// is never turned into the other. Both can be taken out again as the items they were.
+
+	/** Every DynaBank packet type starts with this. */
+	public static final String BANK = "bank.";
+	// client -> server
+	public static final String BANK_SYNC = "bank.sync";
+	/** Pays in from the inventory: {@code d} emeralds and {@code c} gold nuggets. */
+	public static final String BANK_PUT = "bank.put";
+	/** Takes out, as emeralds and gold nuggets: {@code d}, {@code c}. */
+	public static final String BANK_TAKE = "bank.take";
+	/** Sends money to another player's account: {@code to}, {@code d}, {@code c}. */
+	public static final String BANK_PAY = "bank.pay";
+	// server -> client
+	/** {@code d}, {@code c}: the account; {@code pd}, {@code pc}: emeralds and nuggets carried; {@code log}: the newest lines first. */
+	public static final String BANK_STATE = "bank.state";
+	/** What came of a request, or news: {@code kind} ("ok", "err", "sold", "got"), {@code text}. */
+	public static final String BANK_NOTE = "bank.note";
+
+	/** Every Shop packet type starts with this. */
+	public static final String SHOP = "shop.";
+	// client -> server
+	public static final String SHOP_SYNC = "shop.sync";
+	/** Asks what the player carries that could be sold. */
+	public static final String SHOP_POCKETS = "shop.inv";
+	/** Puts things on sale: {@code slot} and {@code item} (what the phone saw there), {@code n} of them, for {@code d} and {@code c}. */
+	public static final String SHOP_SELL = "shop.sell";
+	public static final String SHOP_BUY = "shop.buy";
+	/** The seller takes an offer back. */
+	public static final String SHOP_DELETE = "shop.del";
+	// server -> client
+	public static final String SHOP_STATE = "shop.state";
+	public static final String SHOP_NEW = "shop.new";
+	public static final String SHOP_GONE = "shop.gone";
+	/** The answer to {@link #SHOP_POCKETS}: {@code slots}. */
+	public static final String SHOP_CARRIED = "shop.has";
+
+	public static final String ITEM_DOLLAR = "minecraft:emerald";
+	public static final String ITEM_COIN = "minecraft:gold_nugget";
+	/** The most of one kind of money an account holds, and the most a thing can cost. */
+	public static final long BANK_MAX = 1_000_000_000L;
+	public static final long PRICE_MAX = 1_000_000L;
+	/** Emeralds or nuggets moved in one go: 36 full slots. */
+	public static final int BANK_MOVE_MAX = 36 * 64;
+	/** Lines of history kept for an account. */
+	public static final int BANK_LOG = 40;
+	/** Offers one player may have in the shop, and all offers together. */
+	public static final int SHOP_PER_PLAYER = 20;
+	public static final int SHOP_KEPT = 400;
+	/** Longest description of an item the shop takes in; a full shulker box of plain things fits. */
+	public static final int SHOP_ITEM_CHARS = 60_000;
+
 	// --- Bluetooth: packets between two phones that are close to each other. The server only passes
 	// them on, and only while the two players are within reach.
 	// ---- Calls, from the Phone app. The server only passes them on; nothing of a call is kept.
