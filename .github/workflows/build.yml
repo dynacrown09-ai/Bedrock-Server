@@ -114,7 +114,7 @@ jobs:
 
           1. Install Fabric Loader for that version and put Fabric API into the `mods` folder.
           2. Put the Pocket Phone jar next to it.
-          3. Enter a world: the phone is in your inventory. Hold it and right click, or press O.
+          3. Enter a world: the phone is in your inventory. Hold it and right click, or press K. Escape or a click beside the phone puts it away.
 
           If you lose the phone, type `/phone`. On a server, the server needs the mod too.
 

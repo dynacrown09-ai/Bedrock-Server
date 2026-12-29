@@ -25,6 +25,8 @@ public class PocketPhoneClient implements ClientModInitializer {
 	private static Phone phone;
 	private static PhoneScreen screen;
 	private static KeyMapping openKey;
+	/** The name of the phone's key in the game's controls. Not the name 0.2.0 used: what was saved under that one was wrong on 26.4. */
+	public static final String OPEN_KEY = "key.pocketphone.phone";
 	/** Ticks until the camera's picture is taken, and until the phone comes back after it; -1 when neither is due. */
 	private static int shotIn = -1, reopenIn = -1;
 	private static boolean told;
@@ -33,11 +35,12 @@ public class PocketPhoneClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		PocketPhone.openOnClient = PocketPhoneClient::open;
 		try {
-			// The letter O: free in the game as it comes. It can be changed in the game's controls.
-			// Its number is asked of the game: it is not the same in every version.
-			int o = McKeys.number("KEY_O");
-			if (o == Integer.MIN_VALUE) o = -1;
-			openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.pocketphone.open", o, KeyMapping.Category.MISC));
+			// The letter K: free in the game as it comes (O, the key before, became the game's own
+			// Friends List in 26.4). It can be changed in the game's controls. Its number is asked
+			// of the game: it is not the same in every version.
+			int k = McKeys.number("KEY_K");
+			if (k == Integer.MIN_VALUE) k = -1;
+			openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(OPEN_KEY, k, KeyMapping.Category.MISC));
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.warn("The phone gets no key of its own: {}", e.toString());
 		}

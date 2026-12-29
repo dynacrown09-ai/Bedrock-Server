@@ -19,7 +19,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
    ends in your version, for example `pocketphone-0.2.1+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
-   **Hold it and right click** to take it out; the key **O** does the same from anywhere (it can be
+   **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
 4. The first time, the phone asks for a Dyna Cloud password: make one up, type it twice.
 
@@ -40,8 +40,8 @@ item, the right click, the clicks and the keys are checked, on each of the three
 
 **0.2.1** mends 0.2.0 on Minecraft 26.4 and 26.4.1, where the phone stayed on its lock screen: it
 heard neither the click nor Escape, because those versions number their keys and mouse buttons
-differently from 26.1. If you ran 0.2.0 there, the phone's key may have been saved as the right
-arrow instead of O: set it back under Options, Controls, Key Binds, Miscellaneous.
+differently from 26.1. The phone's key is now **K**: O, the key before, became the game's own
+Friends List in 26.4.
 
 ## What the phone has
 

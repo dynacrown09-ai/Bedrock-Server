@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -29,7 +30,7 @@ public class PhoneGameTest implements FabricClientGameTest {
 	private static final int W = 126, H = 224, BEZEL = 5;
 	// The game's own numbers for keys and buttons: they are not the same in every version
 	// (26.1 counts as GLFW does, 26.4 as SDL does), and the phone must work with each.
-	private static final int KEY_ESCAPE = number("KEY_ESCAPE", 256), KEY_O = number("KEY_O", 79), KEY_TAB = number("KEY_TAB", 258);
+	private static final int KEY_ESCAPE = number("KEY_ESCAPE", 256), KEY_TAB = number("KEY_TAB", 258);
 	private static final int KEY_ENTER = number("KEY_RETURN", number("KEY_ENTER", 257));
 	private static final int LEFT_BUTTON = number("MOUSE_BUTTON_LEFT", 0), RIGHT_BUTTON = number("MOUSE_BUTTON_RIGHT", 1);
 
@@ -130,7 +131,7 @@ public class PhoneGameTest implements FabricClientGameTest {
 			picture(context, "1-entered-the-world");
 
 			report.add("     the game without the phone: " + pace(context));
-			report.add("     the game's numbers: Escape " + KEY_ESCAPE + ", Enter " + KEY_ENTER + ", Tab " + KEY_TAB + ", O " + KEY_O + ", left button " + LEFT_BUTTON + ", right button " + RIGHT_BUTTON);
+			report.add("     the game's numbers: Escape " + KEY_ESCAPE + ", Enter " + KEY_ENTER + ", Tab " + KEY_TAB + ", left button " + LEFT_BUTTON + ", right button " + RIGHT_BUTTON);
 
 			context.getInput().pressKey(options -> options.keyUse);
 			context.waitTicks(10);
@@ -198,9 +199,25 @@ public class PhoneGameTest implements FabricClientGameTest {
 			}
 			check("Escape puts the phone away", !phoneShown(context));
 
-			context.getInput().pressKey(KEY_O);
+			// The phone's own key, as the game's controls have it; no other key of the game may be the same one.
+			List<String> keys = context.computeOnClient(mc -> {
+				List<String> all = new ArrayList<>();
+				for (KeyMapping k : mc.options.keyMappings) all.add(k.getName() + "=" + k.getDefaultKey().getName());
+				return all;
+			});
+			String mine = "";
+			for (String k : keys) if (k.startsWith(PocketPhoneClient.OPEN_KEY + "=")) mine = k.substring(k.indexOf('=') + 1);
+			List<String> shared = new ArrayList<>();
+			for (String k : keys) if (!mine.isEmpty() && k.endsWith("=" + mine) && !k.startsWith(PocketPhoneClient.OPEN_KEY + "=")) shared.add(k);
+			report.add("     the phone's key: " + mine + "; the game's keys: " + String.join(" ", keys));
+			check("the phone has a key of its own" + (shared.isEmpty() ? "" : " (shared with " + shared + ")"), !mine.isEmpty() && !mine.endsWith("unknown") && shared.isEmpty());
+			KeyMapping phoneKey = context.computeOnClient(mc -> {
+				for (KeyMapping k : mc.options.keyMappings) if (k.getName().equals(PocketPhoneClient.OPEN_KEY)) return k;
+				return null;
+			});
+			if (phoneKey != null) context.getInput().pressKey(phoneKey);
 			context.waitTicks(10);
-			check("the key O shows the phone", phoneShown(context));
+			check("its key shows the phone", phoneShown(context));
 			picture(context, "9-opened-with-the-key");
 			context.getInput().pressKey(KEY_ENTER);
 			context.waitTicks(5);
