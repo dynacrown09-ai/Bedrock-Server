@@ -35,7 +35,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -198,7 +197,8 @@ final class McHost implements Host {
 		LocalPlayer me = player();
 		ClientLevel l = level();
 		if (me == null || l == null) return out;
-		for (Player other : l.players()) {
+		// "Player" alone would mean the phone's own record of a player here; the game's is named in full.
+		for (net.minecraft.world.entity.player.Player other : l.players()) {
 			if (other == me) continue;
 			double d = other.distanceTo(me);
 			if (d <= radius) out.add(new Host.Nearby(other.getUUID().toString(), other.getGameProfile().name(), d));
@@ -525,7 +525,7 @@ final class McHost implements Host {
 		ClientLevel l = level();
 		if (me == null || l == null) return out;
 		for (Entity e : l.entitiesForRendering()) {
-			if (!(e instanceof LivingEntity) || e instanceof Player || !e.isAlive()) continue;
+			if (!(e instanceof LivingEntity) || e instanceof net.minecraft.world.entity.player.Player || !e.isAlive()) continue;
 			if (e.distanceTo(me) > radius) continue;
 			out.add(new Host.Mob(EntityType.getKey(e.getType()).toString(), e.getName().getString(), e.getX(), e.getY(), e.getZ(), e instanceof Enemy));
 		}

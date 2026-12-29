@@ -611,6 +611,19 @@ public final class Shots {
 		}
 		shot(sim, "9f-sea-battle", "Sea Battle over Bluetooth");
 		p.bluetooth.quitGame();
+		// Phone Pong: the clock is moved by hand here, a twentieth of a second with every tick, so that the ball flies.
+		if (sim.host.manualNow >= 0) sim.host.manualNow += 5000;
+		p.bluetooth.invite(FakeHost.ALEX, com.dynacrown.pocketphone.phone.Games.PONG);
+		open(sim, com.dynacrown.pocketphone.phone.apps.BoardGameApp.of(com.dynacrown.pocketphone.phone.Games.PONG));
+		for (int i = 0; i < 30; i++) sim.tick();
+		com.dynacrown.pocketphone.phone.Bluetooth.Game pongGame = p.bluetooth.game();
+		for (int i = 0; i < 187 && pongGame != null && pongGame.pong != null; i++) {
+			if (sim.host.manualNow >= 0) sim.host.manualNow += 50;
+			if (!pongGame.pong.waiting()) pongGame.pong.movePad(pongGame.pong.ballX(sim.host.manualNow) + 7);
+			sim.tick();
+		}
+		shot(sim, "9g-phone-pong", "Phone Pong over Bluetooth");
+		p.bluetooth.quitGame();
 		p.goHome();
 		p.bluetooth.setOn(false);
 	}
