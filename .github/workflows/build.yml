@@ -19,13 +19,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # "backend" is the way the game draws while the phone is tried: 26.4 can do both.
+          # "backend" is the way the game draws while the phone is tried. Without a monitor, 26.4 only
+          # starts with Vulkan (drawn by the processor); the phone draws through the game either way.
           - mc: "26.1.2"
             fapi: "0.155.5+26.1.2"
             backend: ""
           - mc: "26.4"
             fapi: "0.169.4+26.4"
-            backend: "opengl"
+            backend: "vulkan"
           - mc: "26.4.1"
             fapi: "0.170.1+26.4.1"
             backend: "vulkan"
