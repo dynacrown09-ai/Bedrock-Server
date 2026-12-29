@@ -22,6 +22,8 @@ final class McGfx implements Gfx {
 	private int fine = 1;
 	private int inStratum;
 	private boolean afterText;
+	/** Rectangles and texts of the picture being drawn, and of the one before. */
+	private int count, lastCount;
 
 	void begin(GuiGraphicsExtractor g, Font font, int fine) {
 		this.g = g;
@@ -29,15 +31,22 @@ final class McGfx implements Gfx {
 		this.fine = Math.max(1, fine);
 		inStratum = 0;
 		afterText = false;
+		count = 0;
 		g.nextStratum();
 	}
 
+	int shapes() {
+		return lastCount;
+	}
+
 	void end() {
+		lastCount = count;
 		g.nextStratum();
 		g = null;
 	}
 
 	private void shape() {
+		count++;
 		if (afterText || ++inStratum > PER_STRATUM) {
 			g.nextStratum();
 			inStratum = 1;
@@ -63,6 +72,7 @@ final class McGfx implements Gfx {
 	public void text(String s, int x, int y, int argb) {
 		if (s == null || s.isEmpty() || argb >>> 24 == 0) return;
 		g.text(font, s, x, y, argb, false);
+		count++;
 		afterText = true;
 	}
 
@@ -74,6 +84,7 @@ final class McGfx implements Gfx {
 		g.pose().scale(scale, scale);
 		g.text(font, s, 0, 0, argb, false);
 		g.pose().popMatrix();
+		count++;
 		afterText = true;
 	}
 

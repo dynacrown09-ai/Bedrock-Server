@@ -22,6 +22,10 @@ final class PhoneScreen extends Screen {
 	/** Where the phone's display begins on the screen, and how large one of its pixels is there. */
 	private float originX, originY, scale = 1;
 	private boolean failed;
+	private boolean wasLocked = true;
+	/** How long the phone's part of the last pictures took, for the log: nanoseconds and pictures. */
+	private long drawNanos;
+	private int draws;
 
 	PhoneScreen(Phone phone) {
 		super(Component.literal("Pocket Phone"));
@@ -61,12 +65,19 @@ final class PhoneScreen extends Screen {
 			g.pose().pushMatrix();
 			g.pose().translate(originX, originY);
 			g.pose().scale(scale, scale);
+			long began = System.nanoTime();
 			gfx.begin(g, mc.font, fine);
 			try {
 				phone.render(gfx, px(mx), py(my));
 			} finally {
 				gfx.end();
 				g.pose().popMatrix();
+			}
+			drawNanos += System.nanoTime() - began;
+			draws++;
+			if (wasLocked != phone.locked()) {
+				wasLocked = phone.locked();
+				PocketPhone.LOGGER.info(wasLocked ? "The phone is locked" : "The phone is unlocked");
 			}
 		} catch (RuntimeException e) {
 			// Better no phone than no game: say why, once, and put the phone away.
@@ -83,6 +94,18 @@ final class PhoneScreen extends Screen {
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.error("The phone stumbled", e);
 		}
+	}
+
+	/** Thousandths of a second the phone takes to draw itself once, on average since the last asking; and how many shapes. */
+	double drawMillis() {
+		double ms = draws == 0 ? 0 : drawNanos / 1e6 / draws;
+		drawNanos = 0;
+		draws = 0;
+		return ms;
+	}
+
+	int shapes() {
+		return gfx.shapes();
 	}
 
 	// Two shapes of the same two methods: the game calls the one its version knows.
@@ -118,21 +141,32 @@ final class PhoneScreen extends Screen {
 		PocketPhoneClient.screenGone(this);
 	}
 
+	/** Whether a place on the screen is on the phone, its frame included. */
+	private boolean onPhone(double x, double y) {
+		int px = px(x), py = py(y);
+		return px >= -Phone.BEZEL - 2 && py >= -Phone.BEZEL - 2 && px < Phone.W + Phone.BEZEL + 2 && py < Phone.H + Phone.BEZEL + 2;
+	}
+
 	@Override
 	public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
-		if (e.button() == 0) safely(() -> phone.mouseDown(px(e.x()), py(e.y())));
+		// A click beside the phone, with any button, puts it away: a way out that needs no key.
+		if (!onPhone(e.x(), e.y())) {
+			PocketPhoneClient.close();
+			return true;
+		}
+		if (McKeys.left(e)) safely(() -> phone.mouseDown(px(e.x()), py(e.y())));
 		return true;
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent e) {
-		if (e.button() == 0) safely(() -> phone.mouseUp(px(e.x()), py(e.y())));
+		if (McKeys.left(e)) safely(() -> phone.mouseUp(px(e.x()), py(e.y())));
 		return true;
 	}
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
-		if (e.button() == 0) safely(() -> phone.mouseMove(px(e.x()), py(e.y())));
+		if (McKeys.left(e)) safely(() -> phone.mouseMove(px(e.x()), py(e.y())));
 		return true;
 	}
 
@@ -142,40 +176,26 @@ final class PhoneScreen extends Screen {
 		return true;
 	}
 
-	/** The game's key numbers (GLFW's) for the keys the phone knows. */
-	private static Key key(int code) {
-		return switch (code) {
-			case 257, 335 -> Key.ENTER;
-			case 259 -> Key.BACKSPACE;
-			case 261 -> Key.DELETE;
-			case 263 -> Key.LEFT;
-			case 262 -> Key.RIGHT;
-			case 265 -> Key.UP;
-			case 264 -> Key.DOWN;
-			case 268 -> Key.HOME;
-			case 269 -> Key.END;
-			case 256 -> Key.ESCAPE;
-			case 258 -> Key.TAB;
-			case 87 -> Key.W;
-			case 65 -> Key.A;
-			case 83 -> Key.S;
-			case 68 -> Key.D;
-			case 80 -> Key.P;
-			case 32 -> Key.SPACE;
-			default -> null;
-		};
-	}
-
 	@Override
 	public boolean keyPressed(KeyEvent e) {
-		Key k = e.isPaste() ? Key.PASTE : key(e.key());
-		if (k != null) safely(() -> phone.key(k));
+		Key k = e.isPaste() ? Key.PASTE : McKeys.of(e);
+		if (k != null) {
+			safely(() -> phone.key(k));
+			return true;
+		}
+		// A key the phone does not know goes to the game's own handling of screens, which
+		// closes a screen on Escape: so Escape gets out even if the game renames its keys again.
+		try {
+			super.keyPressed(e);
+		} catch (RuntimeException ex) {
+			PocketPhone.LOGGER.error("The phone stumbled", ex);
+		}
 		return true;
 	}
 
 	@Override
 	public boolean keyReleased(KeyEvent e) {
-		Key k = key(e.key());
+		Key k = McKeys.of(e);
 		if (k != null) safely(() -> phone.keyUp(k));
 		return true;
 	}

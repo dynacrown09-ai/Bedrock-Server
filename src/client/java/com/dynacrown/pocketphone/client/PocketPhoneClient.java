@@ -20,8 +20,6 @@ import net.minecraft.client.Minecraft;
  * is shown by a right click with the item or by its key.
  */
 public class PocketPhoneClient implements ClientModInitializer {
-	/** The letter O: free in the game as it comes. It can be changed in the game's controls. */
-	private static final int KEY_O = 79;
 
 	private static McHost host;
 	private static Phone phone;
@@ -35,7 +33,11 @@ public class PocketPhoneClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		PocketPhone.openOnClient = PocketPhoneClient::open;
 		try {
-			openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.pocketphone.open", KEY_O, KeyMapping.Category.MISC));
+			// The letter O: free in the game as it comes. It can be changed in the game's controls.
+			// Its number is asked of the game: it is not the same in every version.
+			int o = McKeys.number("KEY_O");
+			if (o == Integer.MIN_VALUE) o = -1;
+			openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.pocketphone.open", o, KeyMapping.Category.MISC));
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.warn("The phone gets no key of its own: {}", e.toString());
 		}
@@ -120,7 +122,23 @@ public class PocketPhoneClient implements ClientModInitializer {
 		if (!Mc.setScreen(mc, s)) {
 			screen = null;
 			phone.close();
+			return;
 		}
+		PocketPhone.LOGGER.info("The phone is taken out");
+	}
+
+	/** For the test in the game: "away", "locked", "set-up" or "open". */
+	public static String state() {
+		if (phone == null || screen == null) return "away";
+		if (phone.locked()) return "locked";
+		return phone.cloud.ready() ? "open" : "set-up";
+	}
+
+	/** For the test in the game: what drawing the phone costs, as "0.42 ms, 1234 shapes". */
+	public static String drawing() {
+		PhoneScreen s = screen;
+		if (s == null) return "not shown";
+		return String.format(java.util.Locale.ROOT, "%.2f ms, %d shapes", s.drawMillis(), s.shapes());
 	}
 
 	/** The phone asks to be put away. */
@@ -134,6 +152,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 	static void screenGone(PhoneScreen which) {
 		if (which == null || which != screen) return;
 		screen = null;
+		PocketPhone.LOGGER.info("The phone is put away (drawing it took {} ms a picture, {} shapes)", String.format(java.util.Locale.ROOT, "%.2f", which.drawMillis()), which.shapes());
 		if (phone != null) {
 			try {
 				phone.close();

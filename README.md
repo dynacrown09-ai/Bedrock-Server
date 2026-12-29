@@ -17,14 +17,15 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.2.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.2.1+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **O** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
 4. The first time, the phone asks for a Dyna Cloud password: make one up, type it twice.
 
 Inside the phone, click, drag and scroll as on a real one. Escape goes back a page, and puts the
-phone away from its first page. The game goes on behind the phone.
+phone away from its first page; a click beside the phone puts it away at once. The game goes on
+behind the phone.
 
 - The phone comes back when you respawn. If you lose it, type `/phone`.
 - On a server, the server needs the mod too: it carries messages, calls, DynaBook, DynaTok and
@@ -33,9 +34,14 @@ phone away from its first page. The game goes on behind the phone.
 - The phone's files (photos, videos, notes, settings) are kept in `.minecraft/pocketphone`; what
   the server keeps is in the world's folder under `pocketphone`.
 
-GitHub starts the real game for every change, enters a world, right clicks with the phone, sets it
-up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the item, the
-right click and the screen are checked, on each of the three versions.
+GitHub starts the real game for every change, enters a world, right clicks with the phone, unlocks
+it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
+item, the right click, the clicks and the keys are checked, on each of the three versions.
+
+**0.2.1** mends 0.2.0 on Minecraft 26.4 and 26.4.1, where the phone stayed on its lock screen: it
+heard neither the click nor Escape, because those versions number their keys and mouse buttons
+differently from 26.1. If you ran 0.2.0 there, the phone's key may have been saved as the right
+arrow instead of O: set it back under Options, Controls, Key Binds, Miscellaneous.
 
 ## What the phone has
 

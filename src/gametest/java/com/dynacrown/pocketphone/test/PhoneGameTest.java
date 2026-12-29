@@ -8,10 +8,13 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import com.dynacrown.pocketphone.PocketPhone;
+import com.dynacrown.pocketphone.client.PocketPhoneClient;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,7 +27,30 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public class PhoneGameTest implements FabricClientGameTest {
 	private static final int W = 126, H = 224, BEZEL = 5;
-	private static final int KEY_ESCAPE = 256, KEY_O = 79;
+	// The game's own numbers for keys and buttons: they are not the same in every version
+	// (26.1 counts as GLFW does, 26.4 as SDL does), and the phone must work with each.
+	private static final int KEY_ESCAPE = number("KEY_ESCAPE", 256), KEY_O = number("KEY_O", 79), KEY_TAB = number("KEY_TAB", 258);
+	private static final int KEY_ENTER = number("KEY_RETURN", number("KEY_ENTER", 257));
+	private static final int LEFT_BUTTON = number("MOUSE_BUTTON_LEFT", 0), RIGHT_BUTTON = number("MOUSE_BUTTON_RIGHT", 1);
+
+	private static int number(String name, int otherwise) {
+		try {
+			return InputConstants.class.getField(name).getInt(null);
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			return otherwise;
+		}
+	}
+
+	/** How long the game takes for one of its steps (a tick and a picture) just now, as text. */
+	private static String pace(ClientGameTestContext context) {
+		long began = System.nanoTime();
+		context.waitTicks(60);
+		return String.format(java.util.Locale.ROOT, "%.1f ms a step", (System.nanoTime() - began) / 60e6);
+	}
+
+	private static String state(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> PocketPhoneClient.state());
+	}
 
 	private final List<String> report = new ArrayList<>();
 	private int failed;
@@ -55,14 +81,18 @@ public class PhoneGameTest implements FabricClientGameTest {
 		return "PhoneScreen".equals(context.computeOnClient(PhoneGameTest::screenName));
 	}
 
-	/** A click on the phone's display at its own pixel (x, y). */
+	/** A click on the phone's display at its own pixel (x, y); a place off the display is beside the phone. */
 	private static void tap(ClientGameTestContext context, int x, int y) {
+		tap(context, x, y, LEFT_BUTTON);
+	}
+
+	private static void tap(ClientGameTestContext context, int x, int y, int button) {
 		int[] size = context.computeOnClient(mc -> new int[] {mc.getWindow().getWidth(), mc.getWindow().getHeight()});
 		int real = Math.max(1, Math.min((size[1] - 8) / (H + 2 * BEZEL), (size[0] - 8) / (W + 2 * BEZEL)));
 		double left = (size[0] - W * real) / 2.0, top = (size[1] - H * real) / 2.0;
 		context.getInput().setCursorPos(left + (x + 0.5) * real, top + (y + 0.5) * real);
 		context.waitTicks(2);
-		context.getInput().pressMouse(0);
+		context.getInput().pressMouse(button);
 		context.waitTicks(8);
 	}
 
@@ -99,22 +129,47 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("the phone is in the hand", inHand);
 			picture(context, "1-entered-the-world");
 
+			report.add("     the game without the phone: " + pace(context));
+			report.add("     the game's numbers: Escape " + KEY_ESCAPE + ", Enter " + KEY_ENTER + ", Tab " + KEY_TAB + ", O " + KEY_O + ", left button " + LEFT_BUTTON + ", right button " + RIGHT_BUTTON);
+
 			context.getInput().pressKey(options -> options.keyUse);
 			context.waitTicks(10);
 			check("a right click shows the phone", phoneShown(context));
+			check("the phone starts locked", "locked".equals(state(context)));
 			picture(context, "2-right-click-lock-screen");
+			context.computeOnClient(mc -> PocketPhoneClient.drawing());
+			String lockPace = pace(context);
+			report.add("     the lock screen: " + lockPace + "; the phone's own part " + context.computeOnClient(mc -> PocketPhoneClient.drawing()));
+
+			// Every way out of the lock screen, then the way on.
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(5);
+			check("Escape on the lock screen puts the phone away", !phoneShown(context));
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitTicks(10);
+			tap(context, -40, 100, LEFT_BUTTON);
+			check("a click beside the phone puts it away", !phoneShown(context));
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitTicks(10);
+			tap(context, 63, 186, RIGHT_BUTTON);
+			check("the right button does not unlock the phone", "locked".equals(state(context)));
+			tap(context, 63, 186);
+			check("a click on the lock screen unlocks the phone", "set-up".equals(state(context)));
 
 			// A new phone asks for a Dyna Cloud password first; the world's own server keeps the account.
-			tap(context, 63, 186);
 			context.waitTicks(10);
 			context.getInput().typeChars("lava-bucket9");
-			tap(context, 62, 149);
+			context.getInput().pressKey(KEY_TAB);
 			context.getInput().typeChars("lava-bucket9");
 			context.waitTicks(5);
 			picture(context, "3-set-up");
-			tap(context, 62, 179);
+			context.getInput().pressKey(KEY_ENTER);
 			context.waitTicks(40);
+			check("Tab and Enter work on the set-up page", "open".equals(state(context)));
 			picture(context, "4-home-screen");
+			context.computeOnClient(mc -> PocketPhoneClient.drawing());
+			String homePace = pace(context);
+			report.add("     the home screen: " + homePace + "; the phone's own part " + context.computeOnClient(mc -> PocketPhoneClient.drawing()));
 
 			tap(context, 62, 144);
 			context.waitTicks(10);
@@ -147,6 +202,9 @@ public class PhoneGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			check("the key O shows the phone", phoneShown(context));
 			picture(context, "9-opened-with-the-key");
+			context.getInput().pressKey(KEY_ENTER);
+			context.waitTicks(5);
+			check("a key unlocks the phone as well", "open".equals(state(context)));
 			for (int i = 0; i < 4 && phoneShown(context); i++) {
 				context.getInput().pressKey(KEY_ESCAPE);
 				context.waitTicks(5);
