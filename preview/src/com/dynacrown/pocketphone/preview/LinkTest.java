@@ -16,6 +16,8 @@ import com.dynacrown.pocketphone.phone.apps.BtGamesApp;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
+import com.dynacrown.pocketphone.phone.Pong;
+import com.dynacrown.pocketphone.phone.apps.PongApp;
 import com.dynacrown.pocketphone.phone.Store;
 import com.dynacrown.pocketphone.phone.apps.BluetoothApp;
 import com.dynacrown.pocketphone.phone.apps.BtDeviceApp;
@@ -67,6 +69,7 @@ final class LinkTest {
 		hostile(tmp);
 		game(tmp);
 		moreGames(tmp);
+		pong(tmp);
 	}
 
 	// ------------------------------------------------------------------ passcode
@@ -662,6 +665,162 @@ final class LinkTest {
 		eq("games: an invitation to a game this phone does not know is turned down", null, bt.game());
 		p.onPacket(from(ALEX, "op", "invite"));
 		eq("games: a phone that names no game means Three in a Row", true, bt.game() != null && bt.game().kind.equals(Games.TTT) && bt.game().cells.length == 9);
+		bt.quitGame();
+		p.goHome();
+		ticks(sim, 400);
+	}
+
+	/** Two tables wired to each other, as two phones are: what one says the other hears. */
+	private static void both(Pong a, Pong b, long now) {
+		for (java.util.Map<String, Object> e : a.step(now)) b.hear(e, now);
+		for (java.util.Map<String, Object> e : b.step(now)) a.hear(e, now);
+	}
+
+	private static void pong(Path tmp) throws Exception {
+		eq("pong: the fourth game, without a board of cells", "Phone Pong 0 4 true", Games.name(Games.PONG) + " " + Games.cells(Games.PONG) + " " + Games.ALL.length + " " + Games.known(Games.PONG));
+		long now = 1_000_000;
+		Pong a = new Pong(true, now, new java.util.Random(3)), b = new Pong(false, now, new java.util.Random(4));
+		eq("pong: who invited serves, the other waits", "true false", a.myServe() + " " + b.myServe());
+		both(a, b, now + Pong.SERVE_MS - 10);
+		eq("pong: nothing flies before the serve", true, a.waiting() && b.waiting());
+		now += Pong.SERVE_MS;
+		both(a, b, now);
+		eq("pong: the serve leaves the paddle and the other phone hears of it", true, !a.waiting() && !b.waiting());
+		boolean mirrored = true, inside = true;
+		// Their paddle follows the ball, ours too: a rally.
+		for (int i = 0; i < 900; i++) {
+			now += 10;
+			a.movePad(a.ballX(now));
+			b.movePad(b.ballX(now));
+			both(a, b, now);
+			double ax = a.ballX(now), ay = a.ballY(now), bx = b.ballX(now), by = b.ballY(now);
+			mirrored &= Math.abs(ax + bx - Pong.W) < 3 && Math.abs(ay + by - Pong.H) < 6;
+			inside &= ax >= Pong.BALL - 0.01 && ax <= Pong.W - Pong.BALL + 0.01 && bx >= Pong.BALL - 0.01 && bx <= Pong.W - Pong.BALL + 0.01;
+		}
+		eq("pong: each phone sees the same ball from its own end", true, mirrored);
+		eq("pong: the ball stays between the side walls", true, inside);
+		eq("pong: both count the same hits, and nobody has scored", true, a.rally() >= 3 && a.rally() == b.rally() && a.mine() + a.their() + b.mine() + b.their() == 0);
+		eq("pong: each sees the other's paddle where it is, turned around", true, Math.abs(a.theirPad() + b.myPad() - Pong.W) < 1.5 && Math.abs(b.theirPad() + a.myPad() - Pong.W) < 1.5);
+		// Now b lets the ball pass.
+		int before = a.rally();
+		for (int i = 0; i < 600 && a.mine() == 0; i++) {
+			now += 10;
+			a.movePad(a.ballX(now));
+			b.movePad(b.ballX(now) > Pong.W / 2 ? Pong.PAD_W / 2 : Pong.W - Pong.PAD_W / 2);
+			both(a, b, now);
+		}
+		eq("pong: a ball that passes the paddle is a point for the other", "1 0 0 1", a.mine() + " " + a.their() + " " + b.mine() + " " + b.their());
+		eq("pong: who lost the point serves next", "false true", a.myServe() + " " + b.myServe());
+		eq("pong: the rally had gone on meanwhile", true, a.rally() >= before);
+		// What a phone may not say.
+		a.hear(Json.map("e", "miss"), now);
+		eq("pong: no second point from the same ball", 1, a.mine());
+		a.hear(Json.map("e", "hit", "x", 50.0, "vx", 0.0, "vy", 100.0), now);
+		eq("pong: no hit while nothing flies", true, a.waiting());
+		now += Pong.SERVE_MS;
+		both(a, b, now);
+		eq("pong: the next serve comes from them", true, !a.waiting() && !b.waiting() && a.ballY(now) < Pong.H / 2);
+		Pong c = new Pong(false, now, new java.util.Random(1));
+		c.hear(Json.map("e", "serve", "x", 50.0, "vx", 0.0, "vy", 900.0), now);
+		eq("pong: a ball faster than the game allows is not played", true, c.waiting());
+		c.hear(Json.map("e", "serve", "x", 50.0, "vx", 100.0, "vy", 2.0), now);
+		eq("pong: nor one that flies along the net", true, c.waiting());
+		c.hear(Json.map("e", "serve", "x", 500.0, "vx", 0.0, "vy", 90.0), now);
+		c.hear(Json.map("e", "serve", "x", "left", "vy", 90.0), now);
+		c.hear(Json.map("e", "serve"), now);
+		eq("pong: nor one from outside the table, or with no course at all", true, c.waiting());
+		c.hear(Json.map("e", "pad", "x", 9999.0), now);
+		c.hear(Json.map("e", "pad", "x", "there"), now);
+		eq("pong: a paddle cannot be put outside the table", Pong.W / 2, c.theirPad());
+		c.hear(Json.map("e", "serve", "x", 50.0, "vx", 0.0, "vy", 90.0), now);
+		eq("pong: a fair serve is played", false, c.waiting());
+		// To the end: a always returns, b never.
+		for (int i = 0; i < 60_000 && !a.won(); i++) {
+			now += 10;
+			a.movePad(a.ballX(now));
+			b.movePad(b.ballX(now) > Pong.W / 2 ? Pong.PAD_W / 2 : Pong.W - Pong.PAD_W / 2);
+			both(a, b, now);
+		}
+		eq("pong: seven points win", "7:0 true true", a.mine() + ":" + a.their() + " " + a.won() + " " + b.lost());
+		long end = now;
+		for (int i = 0; i < 300; i++) both(a, b, now += 10);
+		eq("pong: and then the table rests", true, a.step(now).isEmpty() && b.step(now).isEmpty() && a.mine() == 7 && now > end);
+
+		// On the phone, against Alex.
+		Sim sim = paired(tmp, "pong");
+		Phone p = sim.phone;
+		Bluetooth bt = p.bluetooth;
+		p.launch(new BtDeviceApp(ALEX));
+		tap(sim, 60, Phone.TOP + 6 + 24 + 44 + 9);
+		eq("pong: the list of games has four rows", true, sim.textDrawn("Phone Pong") && sim.textDrawn("First to 7 points") && sim.textDrawn("Sea Battle"));
+		tap(sim, 60, BtGamesApp.FIRST + 3 * BtGamesApp.ROW + 10);
+		eq("pong: the fourth row invites to it", true, p.current() instanceof PongApp && bt.game().kind.equals(Games.PONG) && bt.game().state == Bluetooth.GameState.INVITING && bt.game().pong == null);
+		sim.renderPixels(-100, -100);
+		eq("pong: waiting is said", true, sim.textDrawn("You serve first"));
+		ticks(sim, 30);
+		Bluetooth.Game g = bt.game();
+		eq("pong: Alex is in and the table is laid", true, g.state == Bluetooth.GameState.PLAYING && g.pong != null && g.pong.myServe());
+		sim.renderPixels(-100, -100);
+		eq("pong: the score and whose serve it is are shown", true, sim.textDrawn("You 0 : 0 Alex") && sim.textDrawn("You serve"));
+		// The pointer moves the paddle.
+		sim.renderPixels(PongApp.X0 + 20, 150);
+		eq("pong: the paddle goes where the pointer is", true, Math.abs(g.pong.myPad() - 20 / (PongApp.TW / Pong.W)) < 1);
+		// The arrow keys too, while they are held.
+		p.key(Key.RIGHT);
+		double from = g.pong.myPad();
+		for (int i = 0; i < 4; i++) {
+			sim.host.manualNow += 50;
+			sim.renderPixels(PongApp.X0 + 20, 150);
+		}
+		p.keyUp(Key.RIGHT);
+		double to = g.pong.myPad();
+		sim.host.manualNow += 50;
+		sim.renderPixels(PongApp.X0 + 20, 150);
+		eq("pong: an arrow key moves the paddle while it is held, and not after", true, to > from + 15 && g.pong.myPad() == to);
+		// Alex stands still in a corner; we follow the ball.
+		sim.host.btPongPace = 0;
+		sim.host.btPongs.get(ALEX).movePad(0);
+		for (int i = 0; i < 40_000 && g.state == Bluetooth.GameState.PLAYING; i++) {
+			g.pong.movePad(g.pong.waiting() ? 80 : g.pong.ballX(sim.host.manualNow));
+			sim.host.manualNow += 10;
+			if (i % 5 == 0) sim.tick();
+			else bt.pongStep();
+		}
+		sim.renderPixels(-100, -100);
+		eq("pong: seven points against a paddle that never moves", true, g.state == Bluetooth.GameState.WON && g.pong.mine() == 7 && sim.textDrawn("You won!") && sim.textDrawn("Play again"));
+		eq("pong: and Alex's phone knows it has lost", true, sim.host.btPongs.get(ALEX) == null);
+		tap(sim, 60, PongApp.Y0 + PongApp.TH / 2 + 8 + 9);
+		eq("pong: Play again invites to the same game", true, bt.game() != g && bt.game().kind.equals(Games.PONG) && bt.game().state == Bluetooth.GameState.INVITING);
+		ticks(sim, 30);
+		g = bt.game();
+		// Now we stand still, and Alex is quick.
+		sim.host.btPongPace = 50;
+		for (int i = 0; i < 40_000 && g.state == Bluetooth.GameState.PLAYING; i++) {
+			g.pong.movePad(g.pong.ballX(sim.host.manualNow) > Pong.W / 2 ? 0 : Pong.W);
+			sim.host.manualNow += 10;
+			if (i % 5 == 0) sim.tick();
+			else bt.pongStep();
+		}
+		sim.renderPixels(-100, -100);
+		eq("pong: a paddle that runs from the ball loses", true, g.state == Bluetooth.GameState.LOST && g.pong.their() == 7 && g.pong.mine() == 0 && sim.textDrawn("Alex won"));
+		p.back();
+		eq("pong: leaving the page leaves the game", null, bt.game());
+		// Invited by them, and what a phone that is not in the game says is not heard.
+		p.onPacket(from(ALEX, "op", "invite", "game", Games.PONG));
+		p.launch(BoardGameApp.of(Games.PONG));
+		sim.renderPixels(-100, -100);
+		eq("pong: invited, with a choice", true, p.current() instanceof PongApp && sim.textDrawn("Alex invites you") && sim.textDrawn("They serve first") && sim.textDrawn("Play") && sim.textDrawn("No thanks"));
+		p.onPacket(from(ALEX, "op", "pong", "e", "serve", "x", 50.0, "vx", 0.0, "vy", 90.0));
+		eq("pong: no ball before we said yes", null, bt.game().pong);
+		bt.acceptGame();
+		eq("pong: they serve first", true, bt.game().state == Bluetooth.GameState.PLAYING && bt.game().pong != null && !bt.game().pong.myServe() && bt.game().pong.waiting());
+		p.onPacket(from(STEVE, "op", "pong", "e", "serve", "x", 50.0, "vx", 0.0, "vy", 90.0));
+		eq("pong: a phone that is not in the game cannot serve", true, bt.game().pong.waiting());
+		p.onPacket(from(ALEX, "op", "pong", "e", "serve", "x", 50.0, "vx", 0.0, "vy", 90.0));
+		eq("pong: theirs is played", false, bt.game().pong.waiting());
+		p.onPacket(from(ALEX, "op", "quit"));
+		sim.renderPixels(-100, -100);
+		eq("pong: they leave, and it is said", true, bt.game().state == Bluetooth.GameState.GONE && sim.textDrawn("Alex left the game"));
 		bt.quitGame();
 		p.goHome();
 		ticks(sim, 400);

@@ -3,9 +3,9 @@
 	"id": "pocketphone",
 	"version": "${version}",
 	"name": "Pocket Phone",
-	"description": "A craftable in-game phone with messages, GPS waypoints, notes, calculator, clock, weather and more.",
+	"description": "A phone in your pocket: right click it for messages, calls, camera, GPS, games and more. By Dynacrown👑",
 	"authors": [
-		"dynacrown09-ai"
+		"Dynacrown👑"
 	],
 	"contact": {
 		"sources": "https://github.com/dynacrown09-ai/Bedrock-Server"

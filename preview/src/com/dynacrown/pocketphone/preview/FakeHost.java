@@ -312,6 +312,7 @@ final class FakeHost implements Host {
 		for (int i = 0; i < later.size(); i++) {
 			if (later.get(i).at <= tick) later.remove(i--).run.run();
 		}
+		btPongTick();
 	}
 
 	// ---------------------------------------------------------------- Host
@@ -989,7 +990,28 @@ final class FakeHost implements Host {
 		}
 	}
 
-	private static final String FOUR = com.dynacrown.pocketphone.phone.Games.FOUR, SEA = com.dynacrown.pocketphone.phone.Games.SEA;
+	private static final String FOUR = com.dynacrown.pocketphone.phone.Games.FOUR, SEA = com.dynacrown.pocketphone.phone.Games.SEA, PONG = com.dynacrown.pocketphone.phone.Games.PONG;
+	/** Phone Pong: the scripted player's own table. It plays with the same rules as a phone does. */
+	final Map<String, com.dynacrown.pocketphone.phone.Pong> btPongs = new java.util.HashMap<>();
+	/** How far the scripted player's paddle gets in one tick, in table units. Slow enough to be beaten by a ball sent wide. */
+	double btPongPace = 2.4;
+
+	/** The scripted player follows the ball with its paddle and says what a phone would say. */
+	private void btPongTick() {
+		if (btPongs.isEmpty()) return;
+		long now = nowMillis();
+		for (Map.Entry<String, com.dynacrown.pocketphone.phone.Pong> e : new java.util.ArrayList<>(btPongs.entrySet())) {
+			com.dynacrown.pocketphone.phone.Pong pong = e.getValue();
+			double want = pong.waiting() ? com.dynacrown.pocketphone.phone.Pong.W / 2 : pong.ballX(now), at = pong.myPad();
+			pong.movePad(at + Math.max(-btPongPace, Math.min(btPongPace, want - at)));
+			for (Map<String, Object> said : pong.step(now)) {
+				Map<String, Object> p = Json.map("t", Protocol.BT_GAME, "to", ME, "op", "pong");
+				p.putAll(said);
+				book.handle(e.getKey(), Json.write(p));
+			}
+			if (pong.won() || pong.lost()) btPongs.remove(e.getKey());
+		}
+	}
 	private final Map<String, String> btKinds = new java.util.HashMap<>();
 	/** Sea Battle: the scripted player's own sea (0 water, 1 ship, 2 our shot into water, 3 our hit). Its board is what it knows of ours. */
 	final Map<String, int[]> btFleets = new java.util.HashMap<>();
@@ -1013,9 +1035,21 @@ final class FakeHost implements Host {
 					for (int i = 0; i < own.length; i++) own[i] = fleet[i] ? 1 : 0;
 					btFleets.put(bot, own);
 				}
-				btLater(25, () -> btSay(bot, Protocol.BT_GAME, "op", "accept"));
+				btPongs.remove(bot);
+				btLater(25, () -> {
+					btSay(bot, Protocol.BT_GAME, "op", "accept");
+					// Who is invited receives the first serve.
+					if (game.equals(PONG) && btBoards.containsKey(bot)) btPongs.put(bot, new com.dynacrown.pocketphone.phone.Pong(false, nowMillis(), new java.util.Random(5)));
+				});
 			}
-			case "quit" -> btBoards.remove(bot);
+			case "quit" -> {
+				btBoards.remove(bot);
+				btPongs.remove(bot);
+			}
+			case "pong" -> {
+				com.dynacrown.pocketphone.phone.Pong pong = btPongs.get(bot);
+				if (pong != null) pong.hear(p, nowMillis());
+			}
 			case "move" -> {
 				if (board == null) return;
 				if (kind.equals(SEA)) {

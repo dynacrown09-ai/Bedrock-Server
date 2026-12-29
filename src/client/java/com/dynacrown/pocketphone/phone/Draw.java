@@ -164,6 +164,47 @@ public final class Draw {
 		}
 	}
 
+	// ---------------------------------------------------------------- the maker's mark
+
+	/** Who made this phone. The crown is drawn, not written: no font has to know it. */
+	public static final String MADE_BY = "by Dynacrown";
+	private static final String[] CROWN = {
+		"#...#...#",
+		"#...#...#",
+		"##.###.##",
+		"#########",
+		"#########",
+		"=========",
+		"=========",
+	};
+	public static final int CROWN_W = 9, CROWN_H = 7;
+
+	/** A small golden crown, its top left corner at x, y. */
+	public static void crown(Gfx g, int x, int y, int alpha) {
+		int gold = alpha(0xFFFFCF40, alpha), band = alpha(0xFFE59A12, alpha), gem = alpha(0xFFFF5A5F, alpha);
+		for (int r = 0; r < CROWN.length; r++) {
+			String row = CROWN[r];
+			for (int c = 0; c < row.length(); c++) {
+				char ch = row.charAt(c);
+				if (ch == '.') continue;
+				int from = c;
+				while (c + 1 < row.length() && row.charAt(c + 1) == ch) c++;
+				g.fill(x + from, y + r, c - from + 1, 1, ch == '#' ? gold : band);
+			}
+		}
+		// A jewel on each point.
+		g.fill(x, y, 1, 1, gem);
+		g.fill(x + 4, y, 1, 1, gem);
+		g.fill(x + 8, y, 1, 1, gem);
+	}
+
+	/** "by Dynacrown" and the crown, centred on cx. */
+	public static void madeBy(Gfx g, int cx, int y, int color) {
+		int w = g.textWidth(MADE_BY) + 3 + CROWN_W, x = cx - w / 2;
+		g.text(MADE_BY, x, y, color);
+		crown(g, x + w - CROWN_W, y, color >>> 24);
+	}
+
 	// ---------------------------------------------------------------- text
 
 	public static void textC(Gfx g, String s, int cx, int y, int c) {

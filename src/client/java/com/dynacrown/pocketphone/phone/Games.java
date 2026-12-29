@@ -4,9 +4,9 @@ import java.util.Random;
 
 /** The rules of the games two paired phones can play over Bluetooth. No state: boards go in, answers come out. */
 public final class Games {
-	public static final String TTT = "ttt", FOUR = "four", SEA = "sea";
+	public static final String TTT = "ttt", FOUR = "four", SEA = "sea", PONG = "pong";
 	/** In the order they are offered. */
-	public static final String[] ALL = {TTT, FOUR, SEA};
+	public static final String[] ALL = {TTT, FOUR, SEA, PONG};
 	/** Four in a Row: columns and rows. A cell is row * 7 + column, the top row first. */
 	public static final int FOUR_W = 7, FOUR_H = 6;
 	/** Sea Battle: the side of the square sea, and the lengths of the ships in it. */
@@ -19,20 +19,20 @@ public final class Games {
 	}
 
 	public static boolean known(String kind) {
-		return TTT.equals(kind) || FOUR.equals(kind) || SEA.equals(kind);
+		return TTT.equals(kind) || FOUR.equals(kind) || SEA.equals(kind) || PONG.equals(kind);
 	}
 
 	public static String name(String kind) {
-		return FOUR.equals(kind) ? "Four in a Row" : SEA.equals(kind) ? "Sea Battle" : "Three in a Row";
+		return FOUR.equals(kind) ? "Four in a Row" : SEA.equals(kind) ? "Sea Battle" : PONG.equals(kind) ? "Phone Pong" : "Three in a Row";
 	}
 
 	public static String about(String kind) {
-		return FOUR.equals(kind) ? "Line up four discs" : SEA.equals(kind) ? "Sink the hidden fleet" : "Line up three marks";
+		return FOUR.equals(kind) ? "Line up four discs" : SEA.equals(kind) ? "Sink the hidden fleet" : PONG.equals(kind) ? "First to 7 points" : "Line up three marks";
 	}
 
 	/** How many cells the board of a game has. */
 	public static int cells(String kind) {
-		return FOUR.equals(kind) ? FOUR_W * FOUR_H : SEA.equals(kind) ? SEA_N * SEA_N : 9;
+		return FOUR.equals(kind) ? FOUR_W * FOUR_H : SEA.equals(kind) ? SEA_N * SEA_N : PONG.equals(kind) ? 0 : 9;
 	}
 
 	/** Four in a Row: the cell a disc dropped into this column comes to rest in, or -1 when the column is full or is none. */

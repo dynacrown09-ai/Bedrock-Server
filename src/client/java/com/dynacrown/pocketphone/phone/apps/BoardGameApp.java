@@ -25,7 +25,7 @@ public final class BoardGameApp extends App {
 
 	/** The page a game is played on. */
 	public static App of(String kind) {
-		return Games.TTT.equals(kind) ? new TicTacApp() : new BoardGameApp(kind);
+		return Games.TTT.equals(kind) ? new TicTacApp() : Games.PONG.equals(kind) ? new PongApp() : new BoardGameApp(kind);
 	}
 
 	@Override

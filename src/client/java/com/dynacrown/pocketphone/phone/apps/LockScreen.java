@@ -65,8 +65,10 @@ public final class LockScreen extends PadApp {
 			Draw.textC(g, "+" + (phone.notices.size() - shown) + " more", Phone.W / 2, y + 1, 0xC0FFFFFF);
 		}
 
-		int pulse = (int) (150 + 80 * Math.sin(phone.ticks / 8.0));
-		Draw.textC(g, "Click to unlock", Phone.W / 2, Phone.H - 22, Draw.alpha(Theme.WHITE, pulse));
+		// One breath every 2.4 seconds, by the clock and not by the tick: it swells evenly.
+		int pulse = (int) (150 + 80 * Math.sin(phone.animSeconds() * Math.PI * 2 / 2.4));
+		Draw.textC(g, "Click to unlock", Phone.W / 2, Phone.H - 33, Draw.alpha(Theme.WHITE, pulse));
+		Draw.madeBy(g, Phone.W / 2, Phone.H - 19, 0xB0FFFFFF);
 		Draw.round(g, Phone.W / 2 - 17, Phone.H - 5, 34, 2, 1, 0xB0FFFFFF);
 	}
 }

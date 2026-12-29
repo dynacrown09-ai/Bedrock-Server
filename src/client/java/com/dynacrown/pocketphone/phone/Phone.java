@@ -605,6 +605,8 @@ public final class Phone {
 
 	public void render(Gfx g, int mx, int my) {
 		metrics = g;
+		Scroller.live = motion;
+		Scroller.held = pressed;
 		// Body.
 		Draw.round(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, Theme.BEZEL);
 		Draw.roundOutline(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, 0xFF30343D);

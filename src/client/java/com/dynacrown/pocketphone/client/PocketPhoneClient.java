@@ -1,9 +1,173 @@
 package com.dynacrown.pocketphone.client;
 
-import net.fabricmc.api.ClientModInitializer;
+import com.dynacrown.pocketphone.PhonePackets;
+import com.dynacrown.pocketphone.PocketPhone;
+import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.Phone;
 
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+
+/**
+ * The player's side: the phone itself. One phone for each time a world is entered; it ticks with
+ * the game whether it is in the hand or in the pocket, so that messages and calls arrive, and it
+ * is shown by a right click with the item or by its key.
+ */
 public class PocketPhoneClient implements ClientModInitializer {
+	/** The letter O: free in the game as it comes. It can be changed in the game's controls. */
+	private static final int KEY_O = 79;
+
+	private static McHost host;
+	private static Phone phone;
+	private static PhoneScreen screen;
+	private static KeyMapping openKey;
+	/** Ticks until the camera's picture is taken, and until the phone comes back after it; -1 when neither is due. */
+	private static int shotIn = -1, reopenIn = -1;
+	private static boolean told;
+
 	@Override
 	public void onInitializeClient() {
+		PocketPhone.openOnClient = PocketPhoneClient::open;
+		try {
+			openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.pocketphone.open", KEY_O, KeyMapping.Category.MISC));
+		} catch (RuntimeException e) {
+			PocketPhone.LOGGER.warn("The phone gets no key of its own: {}", e.toString());
+		}
+		ClientPlayNetworking.registerGlobalReceiver(PhonePackets.ToClient.TYPE, (packet, context) -> {
+			if (phone == null) return;
+			try {
+				phone.onPacket(packet.json());
+			} catch (RuntimeException e) {
+				PocketPhone.LOGGER.warn("The phone could not read a packet: {}", e.toString());
+			}
+		});
+		ClientPlayConnectionEvents.JOIN.register((listener, sender, mc) -> entered(mc));
+		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> left());
+		ClientTickEvents.END_CLIENT_TICK.register(PocketPhoneClient::tick);
+	}
+
+	/** A world was entered: a phone for it. */
+	private static void entered(Minecraft mc) {
+		left();
+		try {
+			host = new McHost(mc);
+			phone = new Phone(host);
+			phone.connected();
+		} catch (RuntimeException e) {
+			PocketPhone.LOGGER.error("The phone could not be started", e);
+			phone = null;
+			host = null;
+		}
+	}
+
+	private static void left() {
+		Phone old = phone;
+		phone = null;
+		screen = null;
+		shotIn = reopenIn = -1;
+		if (old != null) {
+			try {
+				old.close();
+			} catch (RuntimeException e) {
+				PocketPhone.LOGGER.error("The phone could not be put away", e);
+			}
+		}
+		if (host != null) host.stop();
+		host = null;
+	}
+
+	private static void tick(Minecraft mc) {
+		if (phone == null || mc.player == null) return;
+		try {
+			if (openKey != null) {
+				while (openKey.consumeClick()) open();
+			}
+			phone.tick();
+			if (shotIn >= 0 && shotIn-- == 0) {
+				// The phone is out of the picture by now. It comes back when the photo is kept, or shortly after if it cannot be.
+				reopenIn = 30;
+				host.shoot(() -> reopenIn = Math.min(reopenIn, 1));
+			}
+			if (reopenIn >= 0 && reopenIn-- == 0) show(true);
+		} catch (RuntimeException e) {
+			if (!told) PocketPhone.LOGGER.error("The phone stumbled", e);
+			told = true;
+		}
+	}
+
+	/** A right click with the phone, or its key. */
+	static void open() {
+		Minecraft mc = Minecraft.getInstance();
+		if (phone == null || mc.player == null || screen != null || shotIn >= 0 || reopenIn >= 0) return;
+		// What the game shows now, before the phone is in front of it, is what the camera will look at.
+		host.look();
+		show(false);
+	}
+
+	private static void show(boolean again) {
+		Minecraft mc = Minecraft.getInstance();
+		if (phone == null || mc.player == null) return;
+		PhoneScreen s = new PhoneScreen(phone);
+		if (again) phone.reopen();
+		else phone.open();
+		screen = s;
+		if (!Mc.setScreen(mc, s)) {
+			screen = null;
+			phone.close();
+		}
+	}
+
+	/** The phone asks to be put away. */
+	static void close() {
+		Minecraft mc = Minecraft.getInstance();
+		if (screen != null && Mc.screen(mc) == screen) Mc.setScreen(mc, null);
+		else screenGone(screen);
+	}
+
+	/** The phone's screen is no longer shown, whoever took it away. */
+	static void screenGone(PhoneScreen which) {
+		if (which == null || which != screen) return;
+		screen = null;
+		if (phone != null) {
+			try {
+				phone.close();
+			} catch (RuntimeException e) {
+				PocketPhone.LOGGER.error("The phone could not be put away", e);
+			}
+		}
+	}
+
+	/** The camera: the phone steps out of the picture, the picture is taken, the phone comes back. */
+	static void photo() {
+		if (shotIn >= 0 || reopenIn >= 0) return;
+		close();
+		shotIn = 3;
+	}
+
+	static boolean serverHasMod() {
+		try {
+			return ClientPlayNetworking.canSend(PhonePackets.ToServer.TYPE);
+		} catch (RuntimeException e) {
+			return false;
+		}
+	}
+
+	static void send(String json) {
+		try {
+			// Longer than the game lets a packet be would cost the connection: such a packet stays here.
+			if (json == null || json.length() > Protocol.MAX_C2S_CHARS || json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32_000) {
+				PocketPhone.LOGGER.warn("A phone packet was too long to send");
+				return;
+			}
+			if (ClientPlayNetworking.canSend(PhonePackets.ToServer.TYPE)) ClientPlayNetworking.send(new PhonePackets.ToServer(json));
+		} catch (RuntimeException e) {
+			PocketPhone.LOGGER.warn("A phone packet could not be sent: {}", e.toString());
+		}
 	}
 }

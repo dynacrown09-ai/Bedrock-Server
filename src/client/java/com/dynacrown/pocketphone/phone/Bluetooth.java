@@ -76,6 +76,8 @@ public final class Bluetooth {
 		public final int[] own;
 		/** Sea Battle: the cell we shot at and have not heard about yet, or -1. */
 		public int shot = -1;
+		/** Phone Pong: the table, from the moment both are in. */
+		public Pong pong;
 		/** The one who invited plays X and starts. */
 		public final boolean iAmX;
 		public boolean myTurn;
@@ -380,6 +382,7 @@ public final class Bluetooth {
 		if (game == null || game.state != GameState.INVITED) return;
 		game.state = GameState.PLAYING;
 		game.myTurn = false;
+		if (game.kind.equals(Games.PONG)) game.pong = new Pong(false, phone.host.nowMillis(), luck);
 		send(game.peer, Protocol.BT_GAME, "op", "accept");
 	}
 
@@ -406,6 +409,20 @@ public final class Bluetooth {
 	}
 
 	/** Leaves the game and tells the other phone. */
+	/**
+	 * Phone Pong: moves the ball on to this moment and tells the other phone what it must hear.
+	 * Called with every tick and every picture, so that a hit is decided when it happens.
+	 */
+	public void pongStep() {
+		if (game == null || game.pong == null || game.state != GameState.PLAYING) return;
+		for (Map<String, Object> e : game.pong.step(phone.host.nowMillis())) {
+			Map<String, Object> p = Json.map("t", Protocol.BT_GAME, "to", game.peer, "op", "pong");
+			p.putAll(e);
+			phone.host.send(Json.write(p));
+		}
+		if (game.pong.lost()) game.state = GameState.LOST;
+	}
+
 	public void quitGame() {
 		if (game == null) return;
 		if (!game.over()) send(game.peer, Protocol.BT_GAME, "op", "quit");
@@ -433,6 +450,7 @@ public final class Bluetooth {
 
 	void tick() {
 		if (!on()) return;
+		pongStep();
 		long now = phone.host.nowMillis();
 		if (asking != null && now - askedAt > ASK_TIMEOUT) {
 			phone.toast(askingName + " did not answer");
@@ -633,6 +651,13 @@ public final class Bluetooth {
 				if (game == null || !game.peer.equals(from) || game.state != GameState.INVITING) return;
 				game.state = GameState.PLAYING;
 				game.myTurn = true;
+				// Who invited serves first.
+				if (game.kind.equals(Games.PONG)) game.pong = new Pong(true, phone.host.nowMillis(), luck);
+			}
+			case "pong" -> {
+				if (game == null || !game.peer.equals(from) || game.state != GameState.PLAYING || game.pong == null) return;
+				game.pong.hear(p, phone.host.nowMillis());
+				if (game.pong.won()) game.state = GameState.WON;
 			}
 			case "move" -> {
 				int cell = (int) Json.num(p.get("cell"), -1);
