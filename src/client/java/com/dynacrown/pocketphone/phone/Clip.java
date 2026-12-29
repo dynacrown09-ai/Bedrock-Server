@@ -25,13 +25,17 @@ import com.dynacrown.pocketphone.core.Protocol;
  * takes two bytes (5 bits red, 6 green, 5 blue). The first picture is stored as it is, each
  * following one as its difference from the one before, so parts that do not move cost nothing.
  *
- * <p>Videos used to be half as wide and half as high. Such files still play: they are read with
- * every pixel doubled, so the rest of the phone only ever sees {@link #W} by {@link #H}.
+ * <p>Videos used to be half, and before that a quarter, as wide and high. Such files still play:
+ * they are read with every pixel repeated, so the rest of the phone only ever sees {@link #PW} by
+ * {@link #PH}.
  */
 public final class Clip {
 	/** As many pixels as the phone's screen shows a video with: one of the video for one of the screen. */
-	public static final int W = Protocol.CLIP_W;
-	public static final int H = Protocol.CLIP_H;
+	public static final int PW = Protocol.CLIP_W;
+	public static final int PH = Protocol.CLIP_H;
+	/** The room a video takes on the phone's screen, which shows two of its pixels in each of its own. */
+	public static final int W = PW / 2;
+	public static final int H = PH / 2;
 	/** Pictures a second: one for every tick of the game. Older videos have 10 and say so in the file. */
 	public static final int FPS = Protocol.CLIP_FPS;
 	public static final int MAX_SECONDS = 20;
@@ -112,17 +116,17 @@ public final class Clip {
 		{
 			DataOutputStream head = new DataOutputStream(raw);
 			head.write(MAGIC);
-			head.writeShort(W);
-			head.writeShort(H);
+			head.writeShort(PW);
+			head.writeShort(PH);
 			head.writeByte(fps);
 			head.writeShort(frames.size());
 			head.writeLong(now);
 			head.flush();
 			DeflaterOutputStream z = new DeflaterOutputStream(raw);
-			byte[] buf = new byte[W * H * 2];
-			int[] before = new int[W * H];
+			byte[] buf = new byte[PW * PH * 2];
+			int[] before = new int[PW * PH];
 			for (int[] f : frames) {
-				for (int i = 0; i < W * H; i++) {
+				for (int i = 0; i < PW * PH; i++) {
 					int v = pack(f[i]);
 					int d = v ^ before[i];
 					before[i] = v;
@@ -178,8 +182,9 @@ public final class Clip {
 			int w = head.readUnsignedShort(), h = head.readUnsignedShort(), fps = head.readUnsignedByte();
 			int count = head.readUnsignedShort();
 			long created = head.readLong();
-			boolean old = w == W / 2 && h == H / 2;
-			if (!old && (w != W || h != H) || fps < 1 || count < 1 || count > 2000) return null;
+			// Videos used to be half, and before that a quarter, as wide and high.
+			int grow = w > 0 && PW % w == 0 ? PW / w : 0;
+			if (grow != 1 && grow != 2 && grow != 4 || h * grow != PH || fps < 1 || count < 1 || count > 2000) return null;
 			DataInputStream z = new DataInputStream(new InflaterInputStream(raw));
 			byte[] buf = new byte[w * h * 2];
 			int[] before = new int[w * h];
@@ -193,10 +198,10 @@ public final class Clip {
 					before[i] = v;
 					f[i] = unpack(v);
 				}
-				frames.add(old ? twice(f, w, h) : f);
+				frames.add(grow == 1 ? f : grown(f, w, h, grow));
 			}
 			// With a limit, the length still tells how long the whole video is.
-			Clip c = new Clip(W, H, fps, created, frames);
+			Clip c = new Clip(PW, PH, fps, created, frames);
 			c.total = count;
 			return c;
 		} catch (IOException | RuntimeException e) {
@@ -232,11 +237,11 @@ public final class Clip {
 		}
 	}
 
-	/** A picture with every pixel doubled in both directions. */
-	private static int[] twice(int[] px, int w, int h) {
-		int[] out = new int[w * h * 4];
-		for (int y = 0; y < h * 2; y++) {
-			for (int x = 0; x < w * 2; x++) out[y * w * 2 + x] = px[(y / 2) * w + x / 2];
+	/** A picture with every pixel repeated {@code k} times in both directions. */
+	private static int[] grown(int[] px, int w, int h, int k) {
+		int[] out = new int[w * h * k * k];
+		for (int y = 0; y < h * k; y++) {
+			for (int x = 0; x < w * k; x++) out[y * w * k + x] = px[(y / k) * w + x / k];
 		}
 		return out;
 	}

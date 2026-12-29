@@ -308,7 +308,7 @@ final class LinkTest {
 		List<int[]> frames = new ArrayList<>();
 		java.util.Random r = new java.util.Random(n);
 		for (int f = 0; f < n; f++) {
-			int[] px = new int[Clip.W * Clip.H];
+			int[] px = new int[Clip.PW * Clip.PH];
 			for (int i = 0; i < px.length; i++) px[i] = 0xFF000000 | r.nextInt(0x1000000);
 			frames.add(px);
 		}
@@ -345,7 +345,7 @@ final class LinkTest {
 		eq("send: said on the page", true, sim.textDrawn("Photo to Alex") && sim.textDrawn("Sent, "));
 
 		// A video of several parts.
-		String clip = Clip.save(Clip.dir(sim.host), sim.host.manualNow, frames(20));
+		String clip = Clip.save(Clip.dir(sim.host), sim.host.manualNow, frames(4));
 		long clipSize = Clip.size(Clip.dir(sim.host), clip);
 		eq("send: the video is big enough to need many parts", true, clipSize > 60_000);
 		eq("send: started", null, bt.send(ALEX, Bluetooth.Kind.VIDEO, clip));
@@ -395,7 +395,7 @@ final class LinkTest {
 		List<String> clips = Clip.list(Clip.dir(other.host));
 		eq("receive: a video arrives as one playable video", 1, clips.size());
 		Clip got = Clip.load(Clip.dir(other.host), clips.get(0));
-		eq("receive: with every frame as filmed", true, got != null && got.frames.size() == 20 && java.util.Arrays.equals(got.frames.get(19), Clip.load(Clip.dir(sim.host), clip).frames.get(19)));
+		eq("receive: with every frame as filmed", true, got != null && got.frames.size() == 4 && java.util.Arrays.equals(got.frames.get(3), Clip.load(Clip.dir(sim.host), clip).frames.get(3)));
 		eq("receive: no temporary file is left behind", false, Files.exists(Clip.dir(other.host).resolve("incoming.tmp")));
 	}
 

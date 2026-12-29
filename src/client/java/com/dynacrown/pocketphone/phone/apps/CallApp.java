@@ -20,8 +20,6 @@ public final class CallApp extends App {
 	public static final int BUTTON_Y = 176, LEFT_X = 34, RIGHT_X = 92, MID_X = Phone.W / 2;
 	public static final int BAR_Y = 199, MUTE_X = 21, CAM_X = 49, FLIP_X = 77, END_X = 105;
 	private static final int FACE_Y = 76;
-	private int[] small;
-	private int[] smallOf;
 
 	@Override
 	public String title() {
@@ -104,7 +102,10 @@ public final class CallApp extends App {
 			case ACTIVE -> {
 				Draw.textC(g, Clip.time(c.seconds() * 1000L), Phone.W / 2, 126, Theme.GREEN);
 				if (c.peerMuted()) Draw.textC(g, "Their mic is off", Phone.W / 2, 138, Theme.DIM);
+				else bars(g, Phone.W / 2 - 13, 146, c.voice().peerLevel(), Theme.GREEN);
 				boolean m = c.muted();
+				if (!c.voice().hasMic()) Draw.textC(g, "No microphone found", Phone.W / 2, 154, Theme.DIM);
+				else if (!m) speaking(g, LEFT_X, BUTTON_Y, 14, c.voice().myLevel());
 				round(g, mx, my, LEFT_X, BUTTON_Y, 14, m ? Theme.WHITE : Theme.CARD_HI, "mic", m ? 0xFF14161B : Theme.WHITE, c::toggleMute);
 				round(g, mx, my, RIGHT_X, BUTTON_Y, 14, Theme.RED, "hangup", Theme.WHITE, c::hangUp);
 				Draw.textC(g, m ? "Muted" : "Mute", LEFT_X, BUTTON_Y + 19, Theme.SUB);
@@ -119,10 +120,9 @@ public final class CallApp extends App {
 
 	private void video(Gfx g, int mx, int my, Calls c) {
 		g.fill(0, 0, Phone.W, Phone.H, 0xFF000000);
-		int top = (Phone.H - Calls.H * 2) / 2;
 		int[] theirs = c.peerView();
 		if (theirs != null && c.peerCam()) {
-			Draw.image(g, theirs, Calls.W, Calls.H, 0, top, 2);
+			g.image(theirs, Calls.W, Calls.H, 0, 0, Phone.W, Phone.H);
 		} else {
 			g.gradient(0, 0, Phone.W, Phone.H, 0xFF1C2638, 0xFF06080C);
 			face(g, c, 92, true);
@@ -135,20 +135,14 @@ public final class CallApp extends App {
 		Draw.round(g, 4, 13, Math.max(g.textWidth(name), g.textWidth(time)) + 7, 23, 4, 0x90000000);
 		g.text(name, 7, 16, Theme.WHITE);
 		g.text(time, 7, 26, Theme.GREEN);
+		if (!c.peerMuted() && c.voice().peerLevel() > 0.02f) bars(g, 7, 46, c.voice().peerLevel(), Theme.GREEN);
 
-		// Our own picture, half the size, in the corner.
-		int sw = Calls.W / 2, sh = Calls.H / 2, sx = Phone.W - sw - 6, sy = 14;
+		// Our own picture, small, in the corner.
+		int sw = 32, sh = 57, sx = Phone.W - sw - 6, sy = 14;
 		Draw.round(g, sx - 1, sy - 1, sw + 2, sh + 2, 2, 0xE0FFFFFF);
 		int[] mine = c.myView();
 		if (mine != null && c.camOn()) {
-			if (mine != smallOf) {
-				if (small == null) small = new int[sw * sh];
-				for (int y = 0; y < sh; y++) {
-					for (int x = 0; x < sw; x++) small[y * sw + x] = mine[y * 2 * Calls.W + x * 2];
-				}
-				smallOf = mine;
-			}
-			Draw.image(g, small, sw, sh, sx, sy, 1);
+			g.image(mine, Calls.W, Calls.H, sx, sy, sw, sh);
 		} else {
 			g.fill(sx, sy, sw, sh, 0xFF14161B);
 			Icons.drawC(g, "person", sx + sw / 2, sy + sh / 2, Theme.DIM);
@@ -156,6 +150,7 @@ public final class CallApp extends App {
 
 		g.gradient(0, 170, Phone.W, Phone.H - 170, 0x00000000, 0xD0000000);
 		boolean m = c.muted(), cam = c.camOn();
+		if (!m && c.voice().hasMic()) speaking(g, MUTE_X, BAR_Y, 11, c.voice().myLevel());
 		round(g, mx, my, MUTE_X, BAR_Y, 11, m ? Theme.WHITE : 0xC0303644, "mic", m ? 0xFF14161B : Theme.WHITE, c::toggleMute);
 		round(g, mx, my, CAM_X, BAR_Y, 11, cam ? 0xC0303644 : Theme.WHITE, "video", cam ? Theme.WHITE : 0xFF14161B, c::toggleCam);
 		round(g, mx, my, FLIP_X, BAR_Y, 11, 0xC0303644, "flip", Theme.WHITE, c::flip);
@@ -170,5 +165,22 @@ public final class CallApp extends App {
 			phone.click();
 			action.run();
 		});
+	}
+
+	/** Seven bars that rise with a voice: how loud the other side is. Their feet stand on {@code y}. */
+	private void bars(Gfx g, int x, int y, float level, int color) {
+		double t = phone.animSeconds();
+		for (int i = 0; i < 7; i++) {
+			// Each bar sways at its own pace, so the row looks like sound, not like a gauge.
+			double sway = 0.55 + 0.45 * Math.sin(t * (9 + i * 2.3) + i * 1.7);
+			int h = 1 + (int) Math.round(level * sway * 9);
+			g.fill(x + i * 4, y - h, 2, h, level > 0.02f ? color : Theme.DIM);
+		}
+	}
+
+	/** A ring round the microphone button that swells while we speak. */
+	private void speaking(Gfx g, int cx, int cy, int r, float level) {
+		if (level < 0.03f) return;
+		Draw.circle(g, cx, cy, r + 1 + Math.round(level * 4), 0x6046C46A);
 	}
 }

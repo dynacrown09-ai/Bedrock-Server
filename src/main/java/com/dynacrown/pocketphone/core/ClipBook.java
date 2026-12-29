@@ -59,7 +59,7 @@ public final class ClipBook {
 	private static final int READ_COUNT = 60;
 	private static final int CHUNK_COUNT = 120;
 	private static final long RATE_WINDOW_MS = 4000;
-	private static final long UPLOAD_PATIENCE_MS = 60_000;
+	private static final long UPLOAD_PATIENCE_MS = 120_000;
 	private static final String FILE = "dynatok.json";
 	private static final String FOLDER = "dynatok";
 
@@ -273,7 +273,9 @@ public final class ClipBook {
 		}
 		int w = (data[4] & 255) << 8 | (data[5] & 255), h = (data[6] & 255) << 8 | (data[7] & 255), fps = data[8] & 255;
 		int count = (data[9] & 255) << 8 | (data[10] & 255);
-		boolean full = w == Protocol.CLIP_W && h == Protocol.CLIP_H, old = w == Protocol.CLIP_W / 2 && h == Protocol.CLIP_H / 2;
+		// The camera's size, or one of the two it had before: half and a quarter as wide and high.
+		boolean full = w == Protocol.CLIP_W && h == Protocol.CLIP_H,
+				old = w == Protocol.CLIP_W / 2 && h == Protocol.CLIP_H / 2 || w == Protocol.CLIP_W / 4 && h == Protocol.CLIP_H / 4;
 		// Twenty seconds at most, at either speed.
 		boolean slow = fps == Protocol.CLIP_FPS_OLD;
 		int most = slow ? Protocol.CLIP_MAX_FRAMES * Protocol.CLIP_FPS_OLD / Protocol.CLIP_FPS : Protocol.CLIP_MAX_FRAMES;

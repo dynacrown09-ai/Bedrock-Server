@@ -122,6 +122,28 @@ final class ImageGfx implements Gfx {
 				raw((x + ox + gx) * scale, (y + oy + gy) * scale, (x + ox + gx + gw) * scale, (y + oy + gy + gh) * scale, argb));
 	}
 
+	/** The picture at the full fineness of this surface: one of its pixels for each of ours where there are enough. */
+	@Override
+	public void image(int[] src, int w, int h, int x, int y, int dw, int dh) {
+		if (src == null || w <= 0 || h <= 0 || src.length < w * h || dw <= 0 || dh <= 0) return;
+		rects++;
+		int x0 = (x + ox) * scale, y0 = (y + oy) * scale, tw = dw * scale, th = dh * scale;
+		int cx0 = 0, cy0 = 0, cx1 = width, cy1 = height;
+		int[] c = clips.peek();
+		if (c != null) {
+			cx0 = Math.max(cx0, c[0]);
+			cy0 = Math.max(cy0, c[1]);
+			cx1 = Math.min(cx1, c[2]);
+			cy1 = Math.min(cy1, c[3]);
+		}
+		for (int ty = Math.max(0, cy0 - y0); ty < th && y0 + ty < cy1; ty++) {
+			int from = (ty * h / th) * w, to = (y0 + ty) * width + x0;
+			for (int tx = Math.max(0, cx0 - x0); tx < tw && x0 + tx < cx1; tx++) {
+				px[to + tx] = src[from + tx * w / tw] | 0xFF000000;
+			}
+		}
+	}
+
 	@Override
 	public int textWidth(String s) {
 		return PixelFont.width(s);

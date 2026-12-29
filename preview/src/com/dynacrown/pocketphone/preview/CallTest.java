@@ -12,6 +12,7 @@ import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.Calls;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
+import com.dynacrown.pocketphone.phone.Voice;
 import com.dynacrown.pocketphone.phone.apps.CallApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
@@ -57,6 +58,7 @@ final class CallTest {
 		exchange();
 		pictures();
 		voice(tmp);
+		sound(tmp);
 		video(tmp);
 		incoming(tmp);
 		edges(tmp);
@@ -118,8 +120,10 @@ final class CallTest {
 		srv.handle("A", say(Protocol.CALL_FRAME, "d", "x".repeat(Protocol.CALL_FRAME_CHARS + 1), "k", true, "n", 2));
 		srv.handle("A", say(Protocol.CALL_FRAME, "d", "", "k", true, "n", 2));
 		eq("call: no pictures from outside, none too large, none empty", 1, out.size());
-		for (int i = 0; i < 100; i++) srv.handle("A", say(Protocol.CALL_FRAME, "d", "AAAA", "k", false, "n", 3 + i));
-		eq("call: no more pictures a second than a phone films", true, count(out, "B", Protocol.CALL_FRAME) <= Protocol.CALL_FPS + 4);
+		for (int i = 0; i < 300; i++) srv.handle("A", say(Protocol.CALL_FRAME, "d", "AAAA", "k", false, "n", 3 + i, "b", i % 4, "c", i));
+		int strips = count(out, "B", Protocol.CALL_FRAME);
+		eq("call: no more strips a second than a phone films", true, strips <= (Protocol.CALL_FPS + 4) * Protocol.CALL_BANDS && strips >= Protocol.CALL_FPS * Protocol.CALL_BANDS);
+		eq("call: strip and count are passed on", true, count(out, "B", "\"b\":3") > 0 && count(out, "B", "\"c\":7}") == 1);
 		now[0] += 1000;
 		out.clear();
 		srv.handle("B", say(Protocol.CALL_SET, "cam", false, "mute", true));
@@ -174,29 +178,206 @@ final class CallTest {
 		int[] px = new int[Calls.W * Calls.H];
 		for (int i = 0; i < px.length; i++) px[i] = 0xFF000000 | (i % Calls.W) * 4 << 16 | (i / Calls.W) * 2 << 8 | 0x40;
 		byte[] a = Calls.raw(px);
-		String whole = Calls.pack(a, null);
-		eq("call: a picture survives packing", true, java.util.Arrays.equals(a, Calls.unpack(whole)));
+		int nb = Calls.BAND_BYTES, off = nb * 2;
+		byte[] strip = java.util.Arrays.copyOfRange(a, off, off + nb);
+		String whole = Calls.pack(a, null, off);
+		eq("call: a strip of a picture survives packing", true, java.util.Arrays.equals(strip, Calls.unpack(whole)));
 		int[] next = px.clone();
 		for (int k = 0; k < 40; k++) next[r.nextInt(next.length)] = 0xFFFFFFFF;
 		byte[] b = Calls.raw(next);
-		String diff = Calls.pack(b, a);
-		eq("call: a picture that hardly changed is far smaller", true, diff.length() * 4 < whole.length());
+		String diff = Calls.pack(b, a, off);
+		eq("call: a strip that hardly changed is far smaller", true, diff.length() * 4 < whole.length());
 		byte[] back = Calls.unpack(diff);
-		for (int i = 0; i < back.length; i++) back[i] ^= a[i];
-		eq("call: and comes back right", true, java.util.Arrays.equals(b, back));
+		for (int i = 0; i < back.length; i++) back[i] ^= a[off + i];
+		eq("call: and comes back right", true, java.util.Arrays.equals(java.util.Arrays.copyOfRange(b, off, off + nb), back));
 		int[] noise = new int[px.length];
 		for (int i = 0; i < noise.length; i++) noise[i] = r.nextInt();
-		eq("call: pure noise does not fit and is known not to", true, Calls.pack(Calls.raw(noise), null).length() > Protocol.CALL_FRAME_CHARS);
-		eq("call: the size of a packet leaves room for a picture", true, Protocol.CALL_FRAME_CHARS + 60 < Protocol.MAX_C2S_CHARS);
+		byte[] wild = Calls.raw(noise);
+		boolean fits = true;
+		for (int band = 0; band < Calls.BANDS; band++) fits &= Calls.pack(wild, null, band * nb).length() <= Protocol.CALL_FRAME_CHARS;
+		eq("call: even pure noise fits, strip by strip", true, fits);
+		eq("call: the strips make up the picture", Calls.W * Calls.H * 2, Calls.BANDS * nb);
+		eq("call: the size of a packet leaves room for a strip", true, Protocol.CALL_FRAME_CHARS + 100 < Protocol.MAX_C2S_CHARS);
 		eq("call: not a picture", true, Calls.unpack("!!") == null && Calls.unpack("") == null && Calls.unpack("AAAA") == null);
-		// Too short, and too long: one picture exactly or nothing.
+
+		// A whole picture through sender and phone: every pixel, as far as two bytes hold a colour.
+		Calls.Sender sender = new Calls.Sender();
+		List<String> first = sender.picture(px);
+		eq("call: the first picture goes whole, in strips", true, first.size() == Calls.BANDS && first.stream().allMatch(x -> x.contains("\"k\":true")));
+		eq("call: a picture that stands still costs nothing", 0, sender.picture(px).size());
+		int[] moved = px.clone();
+		moved[5] = 0xFFFFFFFF;
+		List<String> one = sender.picture(moved);
+		eq("call: one changed corner sends one strip", true, one.size() == 1 && one.get(0).contains("\"b\":0") && one.get(0).length() < 400);
+		int whole2 = 0;
+		for (int k = 0; k < 40; k++) {
+			moved[r.nextInt(moved.length)] ^= 0x808080;
+			for (String x : sender.picture(moved)) if (x.contains("\"k\":true")) whole2++;
+		}
+		eq("call: every strip goes whole about once a second", true, whole2 >= Calls.BANDS * 2 - 1 && whole2 <= Calls.BANDS * 2 + 1);
+		// Too short, and too long: one strip exactly or nothing.
 		java.util.zip.Deflater d = new java.util.zip.Deflater();
-		byte[] big = new byte[a.length + 10], buf = new byte[a.length + 200];
+		byte[] big = new byte[nb + 10], buf = new byte[nb + 200];
 		d.setInput(big);
 		d.finish();
 		String tooLong = java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(buf, d.deflate(buf)));
 		d.end();
 		eq("call: a picture with something after it is refused", null, Calls.unpack(tooLong));
+	}
+
+	private static short[] tone(int samples, double hz, int loud) {
+		short[] out = new short[samples];
+		for (int i = 0; i < samples; i++) out[i] = (short) Math.round(Math.sin(i * 2 * Math.PI * hz / Voice.RATE) * loud);
+		return out;
+	}
+
+	/** The sound of a call: squeezed, passed on by the server, played; muted when muted. */
+	private static void sound(Path tmp) throws Exception {
+		// Squeezing and back.
+		short[] sine = tone(Voice.FRAME * 6, 440, 8000);
+		int[] state = new int[2];
+		double err = 0, sig = 0;
+		int size = 0;
+		for (int f = 0; f < 6; f++) {
+			byte[] packet = Voice.encode(sine, f * Voice.FRAME, state);
+			size = packet.length;
+			short[] back = Voice.decode(packet);
+			// The first packet is still finding its step.
+			for (int i = 0; f > 0 && i < Voice.FRAME; i++) {
+				double d = back[i] - sine[f * Voice.FRAME + i];
+				err += d * d;
+				sig += (double) sine[f * Voice.FRAME + i] * sine[f * Voice.FRAME + i];
+			}
+		}
+		eq("sound: 40 ms take 323 bytes, 432 characters", "323 432", size + " " + java.util.Base64.getEncoder().encodeToString(new byte[size]).length());
+		eq("sound: a tone comes back as itself, within a hundredth of its power", true, err < sig / 100);
+		eq("sound: a second of talk is about 8 kB", 8075, size * Voice.RATE / Voice.FRAME);
+		byte[] bad = new byte[Voice.PACKET_BYTES];
+		bad[2] = 120;
+		eq("sound: what is not a packet is refused", true, Voice.decode(new byte[10]) == null && Voice.decode(bad) == null && Voice.decode(null) == null);
+		eq("sound: a packet fits its limit", true, Protocol.VOICE_CHARS == (Voice.PACKET_BYTES + 2) / 3 * 4);
+
+		// The server.
+		long[] now = {1_000_000};
+		List<String> out = new ArrayList<>();
+		PhoneServer srv = new PhoneServer((id, json) -> out.add(id + " " + json), () -> now[0]);
+		for (String[] who : new String[][] {{"A", "Ann"}, {"B", "Bob"}, {"C", "Cy"}}) {
+			srv.join(who[0], who[1]);
+			srv.cloud.admit(who[0]);
+		}
+		out.clear();
+		String d = java.util.Base64.getEncoder().encodeToString(Voice.encode(sine, 0, new int[2]));
+		srv.handle("A", say(Protocol.CALL_START, "to", "B"));
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 1));
+		eq("sound: nothing is heard while it rings", 0, count(out, "B", Protocol.CALL_VOICE));
+		srv.handle("B", say(Protocol.CALL_ACCEPT));
+		out.clear();
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 2));
+		eq("sound: passed on to the other side only, as it was", true, out.size() == 1 && count(out, "B", d) == 1 && count(out, "B", "\"n\":2") == 1);
+		srv.handle("B", say(Protocol.CALL_VOICE, "d", d, "n", 1));
+		eq("sound: and the other way", 1, count(out, "A", Protocol.CALL_VOICE));
+		srv.handle("C", say(Protocol.CALL_VOICE, "d", d, "n", 1));
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d + "AAAA", "n", 3));
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", "", "n", 3));
+		eq("sound: none from outside the call, none too long, none empty", 2, out.size());
+		srv.handle("A", say(Protocol.CALL_SET, "cam", true, "mute", true));
+		out.clear();
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 4));
+		eq("sound: a muted phone is not passed on, whatever it sends", 0, out.size());
+		srv.handle("B", say(Protocol.CALL_VOICE, "d", d, "n", 2));
+		eq("sound: the other side still is", 1, count(out, "A", Protocol.CALL_VOICE));
+		srv.handle("A", say(Protocol.CALL_SET, "cam", true, "mute", false));
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 5));
+		eq("sound: unmuted, it is heard again", 1, count(out, "B", Protocol.CALL_VOICE));
+		now[0] += 1000;
+		out.clear();
+		for (int i = 0; i < 100; i++) srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 10 + i));
+		eq("sound: no more packets a second than talk needs", Protocol.VOICE_PACKETS, count(out, "B", Protocol.CALL_VOICE));
+		srv.handle("A", say(Protocol.CALL_END));
+		out.clear();
+		srv.handle("A", say(Protocol.CALL_VOICE, "d", d, "n", 200));
+		eq("sound: none after the call", 0, count(out, "B", Protocol.CALL_VOICE));
+
+		// The phone.
+		Sim sim = phone(tmp, "call-sound");
+		Phone p = sim.phone;
+		eq("sound: the microphone is off outside calls", false, sim.host.micOn);
+		p.calls.start(ALEX, "Alex", false);
+		ticks(sim, 10);
+		eq("sound: and off while it rings", false, sim.host.micOn);
+		ticks(sim, 50);
+		eq("sound: on once the call is", true, p.calls.state() == Calls.State.ACTIVE && sim.host.micOn && p.calls.voice().hasMic());
+		ticks(sim, 40);
+		eq("sound: the other side is heard: their hrmm comes out of the speaker", true, sim.host.speakerSamples >= Voice.RATE / 2 && p.calls.voice().played() == sim.host.speakerSamples);
+		eq("sound: silence is not sent", 0L, p.calls.voice().sent());
+		// Too quiet to be talk: the hum of a room.
+		sim.host.micSay(tone(Voice.RATE / 2, 200, 120));
+		ticks(sim, 14);
+		eq("sound: neither is a quiet hum", 0L, p.calls.voice().sent());
+		sim.host.micSay(tone(Voice.RATE, 330, 7000));
+		ticks(sim, 5);
+		sim.renderPixels(-100, -100);
+		eq("sound: speaking shows", true, p.calls.voice().myLevel() > 0.3f);
+		ticks(sim, 25);
+		// A second of talk is 25 packets; the ends of words get 12 more.
+		long sent = p.calls.voice().sent();
+		eq("sound: a second of talk goes out, and stops", true, sent >= 25 && sent <= 25 + 14);
+		eq("sound: and arrives as loud as it was said", true, sim.host.botHeardPackets == sent && sim.host.botHeardPeak > 6000 && sim.host.botHeardPeak < 8200);
+		long played = sim.host.speakerSamples;
+		ticks(sim, 60);
+		eq("sound: the other side says it back", true, sim.host.speakerSamples - played >= Voice.RATE && p.calls.voice().sent() == sent);
+		eq("sound: their voice shows while it lasts, then not", true, p.calls.voice().peerLevel() < 0.05f);
+
+		// Muted: the microphone is read and thrown away.
+		p.calls.toggleMute();
+		int heard = sim.host.botHeardPackets;
+		sim.host.micSay(tone(Voice.RATE, 330, 7000));
+		ticks(sim, 30);
+		eq("sound: muted, nothing leaves the phone", true, p.calls.voice().sent() == sent && sim.host.botHeardPackets == heard && p.calls.voice().myLevel() == 0);
+		p.calls.toggleMute();
+		sim.host.micSay(tone(Voice.RATE / 2, 330, 7000));
+		ticks(sim, 30);
+		eq("sound: unmuted, it does again", true, sim.host.botHeardPackets > heard);
+		p.calls.hangUp();
+		eq("sound: hanging up switches the microphone off at once", false, sim.host.micOn);
+		sim.host.micSay(tone(Voice.RATE / 2, 330, 7000));
+		heard = sim.host.botHeardPackets;
+		ticks(sim, 60);
+		eq("sound: and nothing is said after", heard, sim.host.botHeardPackets);
+
+		// In a video call too, and when the other side ends it.
+		p.calls.start(STEVE, "Steve", true);
+		ticks(sim, 60);
+		sim.host.micSay(tone(Voice.RATE / 2, 330, 7000));
+		ticks(sim, 20);
+		eq("sound: a video call carries sound too", true, sim.host.micOn && sim.host.botHeardPackets > heard && sim.host.callFramesSeen > 0);
+		sim.host.friendHangsUp();
+		ticks(sim, 3);
+		eq("sound: the other side hangs up, the microphone goes off", false, sim.host.micOn);
+		ticks(sim, 60);
+
+		// A computer without a microphone can still listen.
+		sim.host.hasMic = false;
+		played = sim.host.speakerSamples;
+		p.calls.start(ALEX, "Alex", false);
+		ticks(sim, 100);
+		eq("sound: without a microphone the call still is heard, and says so", true,
+				p.calls.state() == Calls.State.ACTIVE && !p.calls.voice().hasMic() && sim.host.speakerSamples > played && sim.textDrawn("No microphone found"));
+		// One is plugged in during the call.
+		sim.host.hasMic = true;
+		ticks(sim, 2);
+		eq("sound: a microphone that appears is used", true, sim.host.micOn && p.calls.voice().hasMic() && !sim.textDrawn("No microphone found"));
+		p.calls.hangUp();
+		ticks(sim, 60);
+
+		// The computer's own sound: with no sound card (as here) it says no and nothing breaks.
+		com.dynacrown.pocketphone.phone.PhoneAudio audio = new com.dynacrown.pocketphone.phone.PhoneAudio();
+		boolean mic = audio.mic(true);
+		short[] buf = new short[Voice.FRAME];
+		int got = audio.micRead(buf, 0, buf.length);
+		audio.speaker(sine, Voice.FRAME);
+		audio.mic(false);
+		eq("sound: a computer without sound is no trouble", true, mic || got == 0);
 	}
 
 	private static void voice(Path tmp) throws Exception {
@@ -292,15 +473,21 @@ final class CallTest {
 		ticks(sim, 80);
 		eq("call: the video call is on", Calls.State.ACTIVE, p.calls.state());
 		eq("call: their picture arrives, ours goes out", true, p.calls.peerView() != null && p.calls.peerView().length == Calls.W * Calls.H && p.calls.myView() != null && sim.host.callFramesSeen > 20);
-		int[] first = p.calls.peerView();
-		int seen = sim.host.callFramesSeen;
+		int[] first = p.calls.peerView().clone();
+		int seen = sim.host.callFramesSeen, got = p.calls.framesGot();
 		ticks(sim, 20);
-		eq("call: twenty pictures a second each way", true, sim.host.callFramesSeen - seen == 20 && p.calls.peerView() != first);
+		eq("call: twenty pictures a second each way", true, sim.host.callFramesSeen - seen == 20 && p.calls.framesGot() - got == 20 && !java.util.Arrays.equals(first, p.calls.peerView()));
+		// What the phone shows is what the other side filmed, pixel for pixel.
+		int[] filmed = sim.host.callBotView;
+		boolean same = filmed != null;
+		for (int i = 0; same && i < filmed.length; i++) same = (filmed[i] & 0xF8FCF8) == (p.calls.peerView()[i] & 0xF8FCF8);
+		eq("call: every pixel arrives", true, same);
+		eq("call: a picture is as fine as the screen", true, Calls.W == Phone.W && Calls.H == Phone.H);
 		// The picture really is on the screen, at twice its size: compare a pixel.
 		int[] theirs = p.calls.peerView();
 		int[] screen = sim.renderPixels(-100, -100);
 		int sx = 20, sy = 120;
-		eq("call: their picture fills the screen", theirs[sy / 2 * Calls.W + sx / 2] & 0xFFFFFF, screen[(Sim.OY + sy) * Sim.VW + Sim.OX + sx] & 0xFFFFFF);
+		eq("call: their picture fills the screen", theirs[sy * Calls.W + sx] & 0xFFFFFF, screen[(Sim.OY + sy) * Sim.VW + Sim.OX + sx] & 0xFFFFFF);
 		eq("call: name and time lie over it", true, sim.textDrawn("Steve") && sim.textDrawn("0:0"));
 
 		tap(sim, CallApp.CAM_X, CallApp.BAR_Y);
@@ -324,12 +511,20 @@ final class CallTest {
 		// A lost picture: the phone shows nothing wrong, and recovers at the next whole one.
 		app.call(STEVE, "Steve", true);
 		ticks(sim, 80);
-		int[] good = p.calls.peerView();
-		p.onPacket(say(Protocol.CALL_FRAME, "d", Calls.pack(new byte[Calls.W * Calls.H * 2], null), "k", false, "n", 999_999));
-		p.onPacket(say(Protocol.CALL_FRAME, "d", "not a picture", "k", true, "n", 5));
-		eq("call: a picture out of turn is not shown", true, p.calls.peerView() == good);
+		int[] good = p.calls.peerView().clone();
+		int had = p.calls.framesGot();
+		// One strip that claims to follow a packet that never came, and one that is no picture at all.
+		p.onPacket(say(Protocol.CALL_FRAME, "d", Calls.pack(new byte[Calls.W * Calls.H * 2], null, 0), "k", false, "n", 999_999, "b", 1, "c", 999_999));
+		p.onPacket(say(Protocol.CALL_FRAME, "d", "not a picture", "k", true, "n", 5, "b", 0, "c", 1_000_000));
+		p.onPacket(say(Protocol.CALL_FRAME, "d", Calls.pack(new byte[Calls.W * Calls.H * 2], null, 0), "k", true, "n", 6, "b", 9, "c", 1_000_001));
+		eq("call: a picture out of turn is not shown", true, java.util.Arrays.equals(good, p.calls.peerView()));
+		ticks(sim, 4);
+		// Differences cannot be trusted now; strips that have not come whole since stay as they were.
 		ticks(sim, 45);
-		eq("call: the next whole picture puts it right", true, p.calls.peerView() != good);
+		int[] filmed2 = sim.host.callBotView;
+		boolean right = true;
+		for (int i = 0; right && i < filmed2.length; i++) right = (filmed2[i] & 0xF8FCF8) == (p.calls.peerView()[i] & 0xF8FCF8);
+		eq("call: within a second every strip is right again", true, right && p.calls.framesGot() > had);
 		p.calls.hangUp();
 		ticks(sim, 50);
 	}

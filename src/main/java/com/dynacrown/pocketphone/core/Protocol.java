@@ -58,7 +58,7 @@ public final class Protocol {
 	/** Messages per conversation sent to a client when it joins. */
 	public static final int HISTORY_SYNCED = 40;
 	/** Largest packet the server accepts from a client, in characters (a post with a photo fits). */
-	public static final int MAX_C2S_CHARS = 16_000;
+	public static final int MAX_C2S_CHARS = 20_000;
 	/** Largest chat packet the server accepts, in characters. */
 	public static final int MAX_CHAT_PACKET_CHARS = 2048;
 	/** Largest packet the server sends, in characters. */
@@ -117,23 +117,44 @@ public final class Protocol {
 	public static final String CALL_DECLINE = "call.no";
 	/** C2S: hang up, or stop ringing. S2C: {why}: the call is over. */
 	public static final String CALL_END = "call.end";
-	/** Both ways: {d, k, n}: one picture of a video call. See {@code Calls} for how it is packed. */
+	/** Both ways: {d, k, n, b}: one strip of one picture of a video call. See {@code Calls} for how it is packed. */
 	public static final String CALL_FRAME = "call.f";
 	/** C2S: {cam, mute}; passed on to the other side as {@link #CALL_PEER}. */
 	public static final String CALL_SET = "call.set";
 	public static final String CALL_PEER = "call.peer";
+	/**
+	 * Both ways: {d, n}: 40 ms of what one side says, passed on to the other while the call is on
+	 * and the speaker is not muted. {@code d} is base64 of 3 + {@link #VOICE_FRAME} / 2 bytes:
+	 * where the decoding starts (value, 2 bytes; step, 1 byte), then four bits a sample (IMA ADPCM).
+	 */
+	public static final String CALL_VOICE = "call.v";
+	/** Samples a second of the sound of a call; one channel. */
+	public static final int VOICE_RATE = 16_000;
+	/** Samples in one packet of sound: 40 ms. */
+	public static final int VOICE_FRAME = 640;
+	/** Longest {@code d} of {@link #CALL_VOICE}. */
+	public static final int VOICE_CHARS = 432;
+	/** Packets of sound a second that are passed on; a phone sends 25, a few more after a hiccup. */
+	public static final int VOICE_PACKETS = 40;
 	/** S2C: {from, name, video}: somebody is calling. */
 	public static final String CALL_RING = "call.ring";
 	/** S2C: {to, name, video}: it is ringing at the other side. */
 	public static final String CALL_OUT = "call.out";
 	/** S2C: {peer, name, video}: both are in the call now. */
 	public static final String CALL_ON = "call.on";
-	/** A video call's pictures: upright like the phone, and shown at twice the size they fill its screen. */
-	public static final int CALL_W = 63;
-	public static final int CALL_H = 112;
+	/**
+	 * A video call's pictures: upright like the phone and twice as fine as its screen, which they
+	 * fill. A picture travels as {@link #CALL_BANDS} strips, one packet each, so that even a
+	 * strip that does not compress at all fits in a packet.
+	 */
+	public static final int CALL_W = 126;
+	public static final int CALL_H = 224;
+	public static final int CALL_BANDS = 4;
 	public static final int CALL_FPS = 20;
-	/** Longest packed picture, in characters; it has to fit in {@link #MAX_C2S_CHARS} with the rest. */
-	public static final int CALL_FRAME_CHARS = 15_600;
+	/** Longest packed strip, in characters; it has to fit in {@link #MAX_C2S_CHARS} with the rest. */
+	public static final int CALL_FRAME_CHARS = 19_200;
+	/** Most characters of pictures a phone sends in a second; beyond it, it films less often. */
+	public static final int CALL_BUDGET_CHARS = 400_000;
 	/** How long a call rings before it counts as not answered. */
 	public static final long CALL_RING_MS = 30_000;
 
@@ -154,8 +175,8 @@ public final class Protocol {
 	public static final int BT_REACH = 10;
 	/** Base64 characters in one part: 6000 bytes. */
 	public static final int BT_PART_CHARS = 8000;
-	/** Largest file that can be sent. */
-	public static final int BT_MAX_BYTES = 4_000_000;
+	/** Largest file that can be sent: the longest video the camera films. */
+	public static final int BT_MAX_BYTES = 21_000_000;
 	/** Packets one player may send in a second; a transfer sends 40. */
 	public static final int BT_PACKETS_PER_SECOND = 80;
 
@@ -193,19 +214,19 @@ public final class Protocol {
 	/** A video file: these four letters, then picture size, pictures a second and their number. */
 	public static final String CLIP_MAGIC = "PPV1";
 	/** The size of a video's pictures. Videos filmed before it was raised are half as wide and high. */
-	public static final int CLIP_W = 108;
-	public static final int CLIP_H = 60;
+	public static final int CLIP_W = 216;
+	public static final int CLIP_H = 120;
 	/** Pictures a second: one for every tick of the game. Older videos have half as many and still play. */
 	public static final int CLIP_FPS = 20;
 	public static final int CLIP_FPS_OLD = 10;
 	/** Twenty seconds. */
 	public static final int CLIP_MAX_FRAMES = 400;
 	/** No file of {@link #CLIP_MAX_FRAMES} pictures is larger than this. */
-	public static final int TOK_MAX_BYTES = 5_300_000;
+	public static final int TOK_MAX_BYTES = 21_000_000;
 	/** All videos on the server together; beyond it the oldest are dropped, as beyond {@link #TOK_KEPT}. */
-	public static final long TOK_TOTAL_BYTES = 40_000_000L;
-	/** Bytes in one chunk of an upload (8000 characters), and in one part of a download (200 000). */
-	public static final int TOK_CHUNK_BYTES = 6000;
+	public static final long TOK_TOTAL_BYTES = 160_000_000L;
+	/** Bytes in one chunk of an upload (18 400 characters; a multiple of 3, so that base64 fills it exactly), and in one part of a download (200 000). */
+	public static final int TOK_CHUNK_BYTES = 13_800;
 	public static final int TOK_PART_BYTES = 150_000;
 	public static final int TOK_MAX_TEXT = 80;
 	/** Videos kept on the server; the oldest are dropped. And how many one player may have up. */

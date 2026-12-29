@@ -694,6 +694,11 @@ public final class Phone {
 		}
 
 		@Override
+		public void image(int[] px, int w, int h, int x, int y, int dw, int dh) {
+			to.image(px, w, h, x + dx, y + dy, dw, dh);
+		}
+
+		@Override
 		public void pushClip(int x, int y, int w, int h) {
 			to.pushClip(x + dx, y + dy, w, h);
 		}

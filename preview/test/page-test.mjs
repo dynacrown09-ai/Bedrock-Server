@@ -22,7 +22,7 @@ function target(name) {
   return {
     addEventListener(type, fn) { (handlers[name + ':' + type] ||= []).push(fn); },
     setPointerCapture() {}, focus() {}, textContent: '', value: '', dataset: {}, tagName: name.toUpperCase(),
-    getBoundingClientRect() { return { left: 0, top: 0, width: this.width, height: this.height }; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 154, height: 252 }; },
   };
 }
 let image = null;
@@ -38,7 +38,7 @@ const canvas = Object.assign(target('canvas'), {
     };
   },
 });
-const elements = { c: canvas, status: target('status'), kb: target('kb'), snd: target('snd'),
+const elements = { c: canvas, status: target('status'), kb: target('kb'), snd: target('snd'), mic: target('mic'), say: target('say'),
   clip: target('clip'), cliptext: target('cliptext'), clipcopy: target('clipcopy'), clipclose: target('clipclose') };
 const document = Object.assign(target('document'), {
   getElementById: id => elements[id],
@@ -99,7 +99,7 @@ async function rate(ms) {
 
 await sleep(800);
 check('first picture arrives', image !== null, mode);
-check('size is the phone view', image && image.width === 154 && image.height === 252);
+check('size is the phone view', image && image.width === 308 && image.height === 504);
 
 await tap(77, 130);                       // unlock
 // A new phone asks to sign in to Dyna Cloud before anything else: make up a password, twice.

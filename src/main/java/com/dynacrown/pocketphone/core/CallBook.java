@@ -22,6 +22,8 @@ public final class CallBook {
 		/** False while it rings. */
 		boolean on;
 		long at;
+		/** Who has said their microphone is off: nothing they send as sound is passed on. */
+		boolean fromMuted, toMuted;
 	}
 
 	/** Reasons a call ended, as sent to the phones. */
@@ -80,11 +82,12 @@ public final class CallBook {
 
 	/** At most {@code max} packets of one kind in a second; {@code slot} 1 is pictures, 2 everything else. */
 	private boolean allow(String id, long now, int slot, int max) {
-		long[] r = rate.computeIfAbsent(id, k -> new long[3]);
+		long[] r = rate.computeIfAbsent(id, k -> new long[4]);
 		if (now - r[0] >= 1000 || now < r[0]) {
 			r[0] = now;
 			r[1] = 0;
 			r[2] = 0;
+			r[3] = 0;
 		}
 		return ++r[slot] <= max;
 	}
@@ -105,6 +108,10 @@ public final class CallBook {
 		String type = Json.str(p.get("t"), "");
 		if (type.equals(Protocol.CALL_FRAME)) {
 			frame(id, p, now);
+			return;
+		}
+		if (type.equals(Protocol.CALL_VOICE)) {
+			voice(id, p, now);
 			return;
 		}
 		if (!allow(id, now, 2, 10)) return;
@@ -134,8 +141,11 @@ public final class CallBook {
 			case Protocol.CALL_SET -> {
 				Call c = calls.get(id);
 				if (c == null || !c.on) return;
+				boolean mute = Json.bool(p.get("mute"), false);
+				if (c.from.equals(id)) c.fromMuted = mute;
+				else c.toMuted = mute;
 				send(c.from.equals(id) ? c.to : c.from, "t", Protocol.CALL_PEER,
-						"cam", Json.bool(p.get("cam"), true), "mute", Json.bool(p.get("mute"), false));
+						"cam", Json.bool(p.get("cam"), true), "mute", mute);
 			}
 			default -> {
 			}
@@ -171,10 +181,21 @@ public final class CallBook {
 		Call c = calls.get(id);
 		if (c == null || !c.on || !c.video) return;
 		// A little over the speed phones film at; what is over is dropped, and the phones cope with gaps.
-		if (!allow(id, now, 1, Protocol.CALL_FPS + 4)) return;
+		if (!allow(id, now, 1, (Protocol.CALL_FPS + 4) * Protocol.CALL_BANDS)) return;
 		String d = Json.str(p.get("d"), "");
 		if (d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
 		send(c.from.equals(id) ? c.to : c.from, "t", Protocol.CALL_FRAME, "d", d,
-				"k", Json.bool(p.get("k"), false), "n", Json.num(p.get("n"), 0));
+				"k", Json.bool(p.get("k"), false), "n", Json.num(p.get("n"), 0), "b", Json.num(p.get("b"), 0), "c", Json.num(p.get("c"), 0));
+	}
+
+	/** Sound: passed on as it is, in voice and video calls alike, unless the speaker is muted. */
+	private void voice(String id, Map<String, Object> p, long now) {
+		Call c = calls.get(id);
+		if (c == null || !c.on) return;
+		if (c.from.equals(id) ? c.fromMuted : c.toMuted) return;
+		if (!allow(id, now, 3, Protocol.VOICE_PACKETS)) return;
+		String d = Json.str(p.get("d"), "");
+		if (d.isEmpty() || d.length() > Protocol.VOICE_CHARS) return;
+		send(c.from.equals(id) ? c.to : c.from, "t", Protocol.CALL_VOICE, "d", d, "n", Json.num(p.get("n"), 0));
 	}
 }

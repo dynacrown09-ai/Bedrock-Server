@@ -295,6 +295,7 @@ final class FakeHost implements Host {
 		tick++;
 		clock++;
 		callFilm();
+		callVoice();
 		if (signInFirst && book.cloud.dirty()) {
 			try {
 				book.cloud.save(dir.resolve("server"));
@@ -420,8 +421,8 @@ final class FakeHost implements Host {
 	private static byte[] film(World world, int frames, double x, double z, double yaw, double pace, double turn, int dim, long clock, boolean rain) {
 		List<int[]> out = new ArrayList<>();
 		for (int f = 0; f < frames; f++) {
-			int[] px = new int[Clip.W * Clip.H];
-			world.render(px, Clip.W, Clip.H, x, z, yaw, dim, clock + 2L * f, rain);
+			int[] px = new int[Clip.PW * Clip.PH];
+			world.render(px, Clip.PW, Clip.PH, x, z, yaw, dim, clock + 2L * f, rain);
 			for (int i = 0; i < px.length; i++) px[i] |= 0xFF000000;
 			out.add(px);
 			yaw += turn;
@@ -451,10 +452,12 @@ final class FakeHost implements Host {
 	/** The scripted player we are in a call with; null when none. */
 	String callWith;
 	private boolean callVideo;
-	private byte[] callSent;
-	private long callN;
+	private com.dynacrown.pocketphone.phone.Calls.Sender callSender = new com.dynacrown.pocketphone.phone.Calls.Sender();
 	/** Pictures of ours that reached the other side, and what the phone last told the game about voices. */
 	int callFramesSeen;
+	/** The picture the other side of the call filmed last. */
+	int[] callBotView;
+	private long callLastN;
 	String voicePeer;
 	boolean voiceMuted;
 
@@ -462,6 +465,166 @@ final class FakeHost implements Host {
 	public void voice(String peerId, boolean muted) {
 		voicePeer = peerId;
 		voiceMuted = muted;
+	}
+
+	// ---- the sound of calls: a microphone the page (or a test) speaks into, a speaker it listens to
+
+	private static final int RATE = com.dynacrown.pocketphone.phone.Voice.RATE, FRAME = com.dynacrown.pocketphone.phone.Voice.FRAME;
+	/** False: a computer without a microphone. */
+	boolean hasMic = true;
+	boolean micOn;
+	private final short[] micQueue = new short[RATE];
+	private int micHave;
+	/** Sound that is being said into the microphone bit by bit, as a mouth does; see {@link #micSay}. */
+	private short[] micScript;
+	private int micScriptAt;
+	/** What the speaker played and nobody has fetched yet, two bytes a sample, low byte first. */
+	private final java.io.ByteArrayOutputStream speakerOut = new java.io.ByteArrayOutputStream();
+	long speakerSamples;
+	/** What reached the scripted player: packets, and the loudest sample among them. */
+	int botHeardPackets, botHeardPeak;
+	/** The scripted player says "hrmm" when the call begins, and says back what it hears. */
+	boolean botGreets = true, botParrots = true;
+	private final short[] botHeard = new short[RATE * 8];
+	private int botHeardN, botQuiet, botDeaf, botCredit, botSayAt;
+	private short[] botSay;
+	private final int[] botState = new int[2];
+	private long botN;
+
+	@Override
+	public boolean mic(boolean on) {
+		boolean now = on && hasMic;
+		if (now != micOn) events.add("sound:" + (now ? "mic1" : "mic0"));
+		micOn = now;
+		if (!micOn) {
+			micHave = 0;
+			micScript = null;
+		}
+		return micOn;
+	}
+
+	/** Sound arrives at the microphone, now. What does not fit pushes out the oldest. */
+	void micFeed(short[] pcm, int n) {
+		if (!micOn) return;
+		if (n > micQueue.length) return;
+		int over = micHave + n - micQueue.length;
+		if (over > 0) {
+			System.arraycopy(micQueue, over, micQueue, 0, micHave - over);
+			micHave -= over;
+		}
+		System.arraycopy(pcm, 0, micQueue, micHave, n);
+		micHave += n;
+	}
+
+	/** Somebody says this into the microphone, at the speed sound has. */
+	void micSay(short[] pcm) {
+		if (!micOn) return;
+		micScript = pcm;
+		micScriptAt = 0;
+	}
+
+	/** The page's test button: a "hrmm" into our own microphone. */
+	void micSpeak() {
+		micSay(hrmm(170));
+	}
+
+	@Override
+	public int micRead(short[] buf, int at, int max) {
+		int n = Math.min(max, micHave);
+		if (n <= 0) return 0;
+		System.arraycopy(micQueue, 0, buf, at, n);
+		System.arraycopy(micQueue, n, micQueue, 0, micHave - n);
+		micHave -= n;
+		return n;
+	}
+
+	@Override
+	public void speaker(short[] pcm, int n) {
+		speakerSamples += n;
+		// Nobody listening: two seconds are kept, no more.
+		if (speakerOut.size() > RATE * 4) return;
+		for (int i = 0; i < n; i++) {
+			speakerOut.write(pcm[i]);
+			speakerOut.write(pcm[i] >> 8);
+		}
+	}
+
+	/** What the speaker played since the last call. */
+	byte[] speakerTake() {
+		byte[] b = speakerOut.toByteArray();
+		speakerOut.reset();
+		return b;
+	}
+
+	/** A villager's "hrmm": what a scripted player has to say. */
+	static short[] hrmm(double pitch) {
+		int n = RATE * 7 / 10;
+		short[] out = new short[n];
+		double phase = 0, low = 0, band = 0, fc = 2 * Math.sin(Math.PI * 900 / RATE);
+		for (int i = 0; i < n; i++) {
+			double t = i / (double) n;
+			double f = pitch * (1 + 0.25 * Math.sin(t * Math.PI * 1.5) - 0.3 * t);
+			phase += f / RATE;
+			phase -= Math.floor(phase);
+			// A buzz through a nose.
+			low += fc * band;
+			band += fc * (phase * 2 - 1 - low - 0.25 * band);
+			double env = Math.min(1, t * 12) * Math.min(1, (1 - t) * 6);
+			out[i] = (short) (Math.max(-1, Math.min(1, band * 0.6 + low * 0.5)) * env * 9000);
+		}
+		return out;
+	}
+
+	/** Once a tick: our mouth, and the scripted player's. */
+	private void callVoice() {
+		if (micScript != null) {
+			int n = Math.min(RATE / 20, micScript.length - micScriptAt);
+			micFeed(java.util.Arrays.copyOfRange(micScript, micScriptAt, micScriptAt + n), n);
+			micScriptAt += n;
+			if (micScriptAt >= micScript.length) micScript = null;
+		}
+		if (callWith == null) return;
+		if (botDeaf > 0) botDeaf--;
+		// We have stopped talking: it says back what it heard.
+		if (botSay == null && botHeardN > 0 && ++botQuiet >= 14) {
+			botSay = java.util.Arrays.copyOf(botHeard, botHeardN);
+			botSayAt = 0;
+			botHeardN = 0;
+		}
+		if (botSay == null) {
+			botCredit = 0;
+			return;
+		}
+		botCredit += RATE / 20;
+		while (botCredit >= FRAME && botSay != null) {
+			short[] f = new short[FRAME];
+			System.arraycopy(botSay, botSayAt, f, 0, Math.min(FRAME, botSay.length - botSayAt));
+			callSay(callWith, Protocol.CALL_VOICE, "d", java.util.Base64.getEncoder().encodeToString(com.dynacrown.pocketphone.phone.Voice.encode(f, 0, botState)), "n", ++botN);
+			botSayAt += FRAME;
+			botCredit -= FRAME;
+			if (botSayAt >= botSay.length) {
+				botSay = null;
+				// Not to answer its own voice coming back through our speaker and microphone.
+				botDeaf = 20;
+			}
+		}
+	}
+
+	private void botHears(Map<String, Object> p) {
+		short[] pcm;
+		try {
+			pcm = com.dynacrown.pocketphone.phone.Voice.decode(java.util.Base64.getDecoder().decode(Json.str(p.get("d"), "")));
+		} catch (IllegalArgumentException e) {
+			return;
+		}
+		if (pcm == null) return;
+		botHeardPackets++;
+		for (short s : pcm) botHeardPeak = Math.max(botHeardPeak, Math.abs(s));
+		if (!botParrots || botSay != null || botDeaf > 0) return;
+		int n = Math.min(pcm.length, botHeard.length - botHeardN);
+		System.arraycopy(pcm, 0, botHeard, botHeardN, n);
+		botHeardN += n;
+		botQuiet = 0;
 	}
 
 	private void callSay(String bot, String type, Object... kv) {
@@ -481,13 +644,32 @@ final class FakeHost implements Host {
 			case Protocol.CALL_ON -> {
 				callWith = bot;
 				callVideo = Json.bool(p.get("video"), false);
-				callSent = null;
-				callN = 0;
+				callSender = new com.dynacrown.pocketphone.phone.Calls.Sender();
+				botSay = null;
+				botHeardN = 0;
+				botDeaf = 0;
+				if (botGreets) {
+					later.add(new Later(tick + 14, () -> {
+						if (bot.equals(callWith) && botSay == null) {
+							botSay = hrmm(bot.equals(ALEX) ? 215 : 135);
+							botSayAt = 0;
+						}
+					}));
+				}
 			}
+			case Protocol.CALL_VOICE -> botHears(p);
 			case Protocol.CALL_END -> {
-				if (bot.equals(callWith)) callWith = null;
+				if (bot.equals(callWith)) {
+					callWith = null;
+					botSay = null;
+					botHeardN = 0;
+				}
 			}
-			case Protocol.CALL_FRAME -> callFramesSeen++;
+			case Protocol.CALL_FRAME -> {
+				long n = Json.num(p.get("n"), 0);
+				if (n != callLastN) callFramesSeen++;
+				callLastN = n;
+			}
 			default -> {
 			}
 		}
@@ -516,15 +698,8 @@ final class FakeHost implements Host {
 		for (int i = 0; i < out.length; i++) out[i] |= 0xFF000000;
 		int[] face = callWith.equals(ALEX) ? ALEX_FACE : callWith.equals(MINA) ? MINA_FACE : STEVE_FACE;
 		head(out, w, h, face, callWith.equals(ALEX) ? 0xFF6FA83C : 0xFF1FA8A8, (int) Math.round(Math.sin(tick / 9.0) * 1.2));
-		byte[] now = com.dynacrown.pocketphone.phone.Calls.raw(out);
-		boolean key = callSent == null || callN % 20 == 0;
-		String d = com.dynacrown.pocketphone.phone.Calls.pack(now, key ? null : callSent);
-		if (d.length() > Protocol.CALL_FRAME_CHARS) {
-			callSent = null;
-			return;
-		}
-		callSent = now;
-		callSay(callWith, Protocol.CALL_FRAME, "d", d, "k", key, "n", ++callN);
+		callBotView = out;
+		for (String packet : callSender.picture(out)) book.handle(callWith, packet);
 	}
 
 	/** A head with a skin's face, and shoulders, in front of the camera. */

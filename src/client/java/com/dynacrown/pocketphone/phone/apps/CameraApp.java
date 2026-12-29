@@ -57,14 +57,14 @@ public final class CameraApp extends App {
 
 	@Override
 	public void opened() {
-		view = phone.host.viewPixels(Clip.W, Clip.H, selfie);
+		view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
 	}
 
 	@Override
 	public void tick() {
 		// Every tick: the speed of a video, and of the viewfinder.
 		ticks++;
-		view = phone.host.viewPixels(Clip.W, Clip.H, selfie);
+		view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
 		if (filming == null) return;
 		if (view == null) {
 			finish();
@@ -153,7 +153,7 @@ public final class CameraApp extends App {
 		int vw = Clip.W, vh = Clip.H;
 		g.fill(VX - 2, VY - 2, vw + 4, vh + 4, rec ? Theme.RED : 0xFF1B1F27);
 		if (view != null) {
-			Draw.image(g, view, Clip.W, Clip.H, VX, VY, 1);
+			g.image(view, Clip.PW, Clip.PH, VX, VY, Clip.W, Clip.H);
 		} else {
 			g.fill(VX, VY, vw, vh, 0xFF12151A);
 			BigIcon.draw(g, selfie ? "person" : "camera", Phone.W / 2, VY + 16, 2, Theme.DIM);
@@ -234,7 +234,7 @@ public final class CameraApp extends App {
 			if (filming != null) return;
 			phone.click();
 			selfie = !selfie;
-			view = phone.host.viewPixels(Clip.W, Clip.H, selfie);
+			view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
 		});
 		int videos = Clip.list(Clip.dir(phone.host)).size();
 		String count = video ? videos + (videos == 1 ? " video" : " videos") : photos.size() + (photos.size() == 1 ? " photo" : " photos");

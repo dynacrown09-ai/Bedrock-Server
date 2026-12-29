@@ -40,6 +40,8 @@ import com.dynacrown.pocketphone.phone.Key;
  */
 public final class PreviewServer {
 	private static final int FPS = 60;
+	/** Pixels of the page's picture for each pixel the phone counts with: what lets photos and videos show finer than the phone's own drawing. */
+	static final int SCALE = 2;
 	private static final long FRAME_NS = 1_000_000_000L / FPS;
 	/** However bad the line, a browser gets a picture this often. */
 	private static final long SLOWEST_NS = 250_000_000L;
@@ -86,6 +88,8 @@ public final class PreviewServer {
 		/** How many of the phone's copies this browser has been told about. */
 		long hasClip = sim.host.copies;
 		final StringBuilder sounds = new StringBuilder();
+		/** Sound of a call this browser has not been sent yet. */
+		final ByteArrayOutputStream voice = new ByteArrayOutputStream();
 		int inFlight;
 		long lastSeen = System.nanoTime();
 		boolean gone;
@@ -152,7 +156,7 @@ public final class PreviewServer {
 
 		/** Packs what this browser is missing. Call with LOCK held and only when {@link #news()}. */
 		byte[] take() {
-			byte[] out = FrameCodec.encode(latest, has, Sim.VW, Sim.VH, sounds.toString());
+			byte[] out = FrameCodec.encode(latest, has, Sim.VW * SCALE, Sim.VH * SCALE, sounds.toString());
 			if (has == null) has = new int[latest.length];
 			System.arraycopy(latest, 0, has, 0, latest.length);
 			hasVersion = version;
@@ -164,13 +168,13 @@ public final class PreviewServer {
 	public static void main(String[] args) throws IOException {
 		int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
 		Path data = Path.of(args.length > 1 ? args[1] : "preview/out/data-live");
-		sim = new Sim(data, 1, true);
+		sim = new Sim(data, SCALE, true);
 		sim.phone.motion = true;
 		sim.demoData();
 		// The pretend player strolls about. The page draws the world itself from a few numbers
 		// (see world()), so a moving world costs no pictures on the line.
 		sim.openPhone();
-		latest = new int[Sim.VW * Sim.VH];
+		latest = new int[Sim.VW * SCALE * Sim.VH * SCALE];
 		synchronized (LOCK) {
 			publish();
 		}
@@ -210,6 +214,7 @@ public final class PreviewServer {
 					if (now - nextTick > 500_000_000L) nextTick = now;
 					while (now - nextTick >= 0) {
 						sim.tick();
+						voiceOut();
 						nextTick += 50_000_000L;
 						// Five times a second is enough: the page walks on by itself in between.
 						if (++ticks % 4 == 0) world();
@@ -252,6 +257,17 @@ public final class PreviewServer {
 			version++;
 			LOCK.notifyAll();
 		}
+	}
+
+	/** What the phone's speaker played in this tick goes to every browser that can take it. LOCK must be held. */
+	private static void voiceOut() {
+		byte[] pcm = sim.host.speakerTake();
+		if (pcm.length == 0) return;
+		for (Client c : CLIENTS) {
+			// A browser that has stopped listening gets no more than a second piled up.
+			if (c.socket && c.voice.size() < 32_000) c.voice.write(pcm, 0, pcm.length);
+		}
+		LOCK.notifyAll();
 	}
 
 	private static void dropStale(long now) {
@@ -392,15 +408,26 @@ public final class PreviewServer {
 				} catch (NumberFormatException e) {
 					// keep the plain picture
 				}
-				int[] shown = px;
+				BufferedImage img;
 				if (rq.param("w") != null) {
-					synchronized (LOCK) {
-						shown = sim.stage(px, wide);
+					// The world is drawn as coarsely as the phone counts, so the phone's picture is thinned to match.
+					int[] low = new int[Sim.VW * Sim.VH];
+					for (int y = 0; y < Sim.VH; y++) {
+						for (int x = 0; x < Sim.VW; x++) low[y * Sim.VW + x] = px[y * SCALE * Sim.VW * SCALE + x * SCALE];
 					}
-				}
-				BufferedImage img = new BufferedImage(wide * k, Sim.VH * k, BufferedImage.TYPE_INT_RGB);
-				for (int y = 0; y < Sim.VH * k; y++) {
-					for (int x = 0; x < wide * k; x++) img.setRGB(x, y, shown[y / k * wide + x / k]);
+					int[] shown;
+					synchronized (LOCK) {
+						shown = sim.stage(low, wide);
+					}
+					img = new BufferedImage(wide * k, Sim.VH * k, BufferedImage.TYPE_INT_RGB);
+					for (int y = 0; y < Sim.VH * k; y++) {
+						for (int x = 0; x < wide * k; x++) img.setRGB(x, y, shown[y / k * wide + x / k]);
+					}
+				} else {
+					// As fine as it was drawn.
+					int pw = Sim.VW * SCALE, ph = Sim.VH * SCALE;
+					img = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+					img.setRGB(0, 0, pw, ph, px, 0, pw);
 				}
 				ByteArrayOutputStream png = new ByteArrayOutputStream(32 * 1024);
 				ImageIO.write(img, "png", png);
@@ -518,6 +545,8 @@ public final class PreviewServer {
 
 		Client c = new Client("ws", true);
 		synchronized (LOCK) {
+			// Whether the phone is listening right now: the page sends its microphone only then.
+			c.sounds.append(sim.host.micOn ? "mic1" : "mic0");
 			CLIENTS.add(c);
 			publish();
 		}
@@ -526,10 +555,11 @@ public final class PreviewServer {
 				while (true) {
 					byte[] frame = null;
 					byte[] place = null;
+					byte[] sound = null;
 					boolean copied = false;
 					synchronized (LOCK) {
 						while (!c.gone) {
-							if (c.hasWorld != worldVersion || c.hasClip != sim.host.copies) break;
+							if (c.hasWorld != worldVersion || c.hasClip != sim.host.copies || c.voice.size() > 0) break;
 							if (c.news() && c.inFlight < WINDOW) {
 								// Not before this browser's turn comes; a millisecond early is close enough.
 								long wait = (c.lastSent + c.interval - System.nanoTime()) / 1_000_000L;
@@ -540,6 +570,12 @@ public final class PreviewServer {
 							}
 						}
 						if (c.gone) return;
+						if (c.voice.size() > 0) {
+							sound = new byte[c.voice.size() + 1];
+							sound[0] = 5;
+							System.arraycopy(c.voice.toByteArray(), 0, sound, 1, sound.length - 1);
+							c.voice.reset();
+						}
 						if (c.hasWorld != worldVersion) {
 							place = worldBytes;
 							c.hasWorld = worldVersion;
@@ -554,6 +590,7 @@ public final class PreviewServer {
 							c.sent(now);
 						}
 					}
+					if (sound != null) write(out, 2, sound);
 					if (place != null) write(out, 2, place);
 					if (copied) write(out, 2, COPIED);
 					if (frame != null) write(out, 2, frame);
@@ -592,6 +629,13 @@ public final class PreviewServer {
 				if (op == 8) return;
 				if (op == 9) {
 					write(out, 10, data);
+				} else if (op == 2) {
+					// The page's microphone: two bytes a sample, low byte first.
+					short[] pcm = new short[data.length / 2];
+					for (int i = 0; i < pcm.length; i++) pcm[i] = (short) (data[i * 2] & 255 | data[i * 2 + 1] << 8);
+					synchronized (LOCK) {
+						sim.host.micFeed(pcm, pcm.length);
+					}
 				} else if (op == 1) {
 					String text = new String(data, StandardCharsets.UTF_8);
 					if (text.equals("a")) {
@@ -713,6 +757,7 @@ public final class PreviewServer {
 			case "call" -> sim.host.friendCalls(FakeHost.STEVE, false);
 			case "videocall" -> sim.host.friendCalls(FakeHost.ALEX, true);
 			case "hangup" -> sim.host.friendHangsUp();
+			case "say" -> sim.host.micSpeak();
 			case "close" -> {
 				if (sim.open) sim.closePhone();
 				else sim.openPhone();

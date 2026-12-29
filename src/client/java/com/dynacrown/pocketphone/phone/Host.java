@@ -123,9 +123,31 @@ public interface Host {
 	/**
 	 * A call has begun, changed or ended. {@code peerId} is the player we are talking to, or null
 	 * when no call is on; {@code muted} is true while our own microphone is to stay silent.
-	 * The phone carries the pictures of a call itself; the voices are for the game to carry.
+	 * The phone carries pictures and sound of a call itself; this only tells the game, in case
+	 * it wants to show or do something of its own.
 	 */
 	default void voice(String peerId, boolean muted) {
+	}
+
+	/**
+	 * Switches the computer's microphone on (a call has begun) or off (it is over). True when
+	 * it is on. A game hands this to {@link PhoneAudio#mic}.
+	 */
+	default boolean mic(boolean on) {
+		return false;
+	}
+
+	/**
+	 * What the microphone heard since the last call: at most {@code max} samples into
+	 * {@code buf} from {@code at}; {@link Voice#RATE} samples a second, one channel. Returns how
+	 * many. Never waits.
+	 */
+	default int micRead(short[] buf, int at, int max) {
+		return 0;
+	}
+
+	/** Plays {@code n} samples of the same kind, after those given before. Never waits. */
+	default void speaker(short[] pcm, int n) {
 	}
 
 	default int[] skinFace() {

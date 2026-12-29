@@ -22,12 +22,13 @@ import com.dynacrown.pocketphone.core.Protocol;
  * a video call and unpacks the ones that arrive, and keeps the list of past calls.
  *
  * <p>A picture is {@link Protocol#CALL_W} by {@link Protocol#CALL_H} pixels of two bytes each
- * (5 bits red, 6 green, 5 blue), compressed, in base64. Most pictures are sent as the difference
- * from the one before, so a view that stands still costs next to nothing; every twentieth is
- * whole, and a phone that missed one waits for the next whole one.
+ * (5 bits red, 6 green, 5 blue). It travels as {@link Protocol#CALL_BANDS} strips, each
+ * compressed, in base64, in a packet of its own. Most strips are sent as the difference from
+ * the same strip of the picture before, and not at all when nothing in them changed, so a view
+ * that stands still costs next to nothing; once a second each strip goes whole, and a phone that
+ * missed a packet leaves the strips alone until their next whole one.
  *
- * <p>Sound: the phone tells the game who it is talking to ({@link Host#voice}); carrying the
- * voices is the game's job.
+ * <p>Sound: see {@link Voice}.
  */
 public final class Calls {
 	public enum State { IDLE, CALLING, RINGING, ACTIVE, OVER }
@@ -44,6 +45,7 @@ public final class Calls {
 	}
 
 	public static final int W = Protocol.CALL_W, H = Protocol.CALL_H;
+	public static final int BANDS = Protocol.CALL_BANDS, BAND_BYTES = W * (H / BANDS) * 2;
 	private static final int KEY_EVERY = 20;
 	private static final int LOG_MAX = 40;
 	/** Ticks the last screen of a call stays up. */
@@ -66,14 +68,23 @@ public final class Calls {
 	private boolean muted, camOn = true, selfie = true;
 	private boolean peerCam = true, peerMuted;
 	private int[] myView, peerView;
-	private byte[] sentRaw, gotRaw;
-	private long sentN, gotN;
+	private final Sender sender = new Sender();
+	private final Voice voice;
+	private final byte[] gotRaw = new byte[W * H * 2];
+	private final int[] gotView = new int[W * H];
+	/** Strips that are not to be trusted until they arrive whole: at first, all of them. */
+	private final boolean[] stale = new boolean[BANDS];
+	private int seen;
+	private long gotN, gotC;
+	private int framesGot;
+	private int budgetFrom, budgetChars;
 	private int unseen;
 	private boolean loaded;
 
 	Calls(Phone phone) {
 		this.phone = phone;
 		this.host = phone.host;
+		this.voice = new Voice(host);
 	}
 
 	// ---------------------------------------------------------------- what the screens ask
@@ -133,9 +144,19 @@ public final class Calls {
 		return myView;
 	}
 
-	/** The newest picture from the other side; null before the first. */
+	/** The newest picture from the other side; null before the first whole one. */
 	public int[] peerView() {
 		return peerView;
+	}
+
+	/** The sound of the call: how loud each side is, and whether there is a microphone. */
+	public Voice voice() {
+		return voice;
+	}
+
+	/** How many pictures have arrived in this call. */
+	public int framesGot() {
+		return framesGot;
 	}
 
 	/** Past calls, newest first. */
@@ -213,7 +234,7 @@ public final class Calls {
 		if (state != State.ACTIVE || !video) return;
 		camOn = !camOn;
 		if (!camOn) myView = null;
-		sentRaw = null;
+		sender.reset();
 		tell();
 	}
 
@@ -221,7 +242,7 @@ public final class Calls {
 	public void flip() {
 		if (state != State.ACTIVE || !video) return;
 		selfie = !selfie;
-		sentRaw = null;
+		sender.reset();
 	}
 
 	private void tell() {
@@ -260,18 +281,19 @@ public final class Calls {
 				peerCam = true;
 				peerMuted = false;
 				host.voice(peer, false);
+				voice.start();
 			}
 			case Protocol.CALL_PEER -> {
 				if (state != State.ACTIVE) return;
 				peerCam = Json.bool(p.get("cam"), true);
 				peerMuted = Json.bool(p.get("mute"), false);
-				if (!peerCam) {
-					peerView = null;
-					gotRaw = null;
-				}
+				if (!peerCam) forgetPicture();
 			}
 			case Protocol.CALL_FRAME -> {
 				if (state == State.ACTIVE && video) picture(p);
+			}
+			case Protocol.CALL_VOICE -> {
+				if (state == State.ACTIVE) voice.got(p);
 			}
 			case Protocol.CALL_END -> ended(Json.str(p.get("why"), "ended"));
 			default -> {
@@ -311,6 +333,7 @@ public final class Calls {
 	void reset() {
 		if (state == State.ACTIVE) record(incoming ? "in" : "out", seconds());
 		if (state != State.IDLE) host.voice(null, false);
+		voice.stop();
 		clear();
 		state = State.IDLE;
 	}
@@ -318,11 +341,10 @@ public final class Calls {
 	private void clear() {
 		note = "";
 		myView = null;
-		peerView = null;
-		sentRaw = null;
-		gotRaw = null;
-		sentN = 0;
-		gotN = 0;
+		sender.reset();
+		forgetPicture();
+		framesGot = 0;
+		budgetChars = 0;
 		talked = 0;
 		muted = false;
 		camOn = true;
@@ -333,13 +355,21 @@ public final class Calls {
 
 	private void over(String text) {
 		if (state == State.ACTIVE) host.voice(null, false);
+		voice.stop();
 		state = State.OVER;
 		note = text;
 		ticks = 0;
 		myView = null;
+		sender.reset();
+		forgetPicture();
+	}
+
+	private void forgetPicture() {
 		peerView = null;
-		sentRaw = null;
-		gotRaw = null;
+		seen = 0;
+		gotN = 0;
+		gotC = 0;
+		java.util.Arrays.fill(stale, true);
 	}
 
 	// ---------------------------------------------------------------- every tick
@@ -361,6 +391,7 @@ public final class Calls {
 			}
 			case ACTIVE -> {
 				talked++;
+				voice.tick(muted);
 				if (video && camOn) film();
 			}
 			case OVER -> {
@@ -372,56 +403,87 @@ public final class Calls {
 	}
 
 	private void film() {
+		// Too much sent in this second: film less often rather than swamp the line.
+		if (ticks - budgetFrom >= 20 || ticks < budgetFrom) {
+			budgetFrom = ticks;
+			budgetChars = 0;
+		}
+		if (budgetChars > Protocol.CALL_BUDGET_CHARS) return;
 		int[] px = host.viewPixels(W, H, selfie);
 		if (px == null || px.length < W * H) return;
 		myView = px;
-		byte[] now = raw(px);
-		boolean key = sentRaw == null || sentN % KEY_EVERY == 0;
-		String d = pack(now, key ? null : sentRaw);
-		if (d.length() > Protocol.CALL_FRAME_CHARS) {
-			// Too busy a picture to fit: fewer colours, and whole, so the other side is not left guessing.
-			for (int i = 0; i < now.length; i += 2) {
-				now[i] &= (byte) 0xE7;
-				now[i + 1] &= 0x1C;
-			}
-			key = true;
-			d = pack(now, null);
-			if (d.length() > Protocol.CALL_FRAME_CHARS) {
-				sentRaw = null;
-				return;
-			}
+		for (String packet : sender.picture(px)) {
+			budgetChars += packet.length();
+			host.send(packet);
 		}
-		sentRaw = now;
-		host.send(Json.write(Json.map("t", Protocol.CALL_FRAME, "d", d, "k", key, "n", ++sentN)));
+	}
+
+	/** Turns pictures into the packets that carry them. One for each side of a call. */
+	public static final class Sender {
+		private byte[] sent;
+		private long n, c;
+
+		/** The next picture goes whole. */
+		public void reset() {
+			sent = null;
+		}
+
+		/** The packets for one picture: one for each strip that changed, or is due to go whole. */
+		public List<String> picture(int[] px) {
+			byte[] now = raw(px);
+			List<String> out = new ArrayList<>();
+			n++;
+			for (int b = 0; b < BANDS; b++) {
+				// Each strip goes whole once a second, the strips taking turns.
+				boolean key = sent == null || (n + b * (KEY_EVERY / BANDS)) % KEY_EVERY == 0;
+				int off = b * BAND_BYTES;
+				if (!key && java.util.Arrays.equals(now, off, off + BAND_BYTES, sent, off, off + BAND_BYTES)) continue;
+				String d = pack(now, key ? null : sent, off);
+				if (d.length() > Protocol.CALL_FRAME_CHARS) {
+					key = true;
+					d = pack(now, null, off);
+				}
+				out.add(Json.write(Json.map("t", Protocol.CALL_FRAME, "d", d, "k", key, "n", n, "b", b, "c", ++c)));
+			}
+			sent = now;
+			return out;
+		}
 	}
 
 	private void picture(Map<String, Object> p) {
 		String d = Json.str(p.get("d"), "");
-		if (d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
+		int b = (int) Json.num(p.get("b"), -1);
+		if (b < 0 || b >= BANDS || d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
 		boolean key = Json.bool(p.get("k"), false);
-		long n = Json.num(p.get("n"), 0);
-		if (!key && (gotRaw == null || n != gotN + 1)) {
-			// One was lost on the way: differences mean nothing until the next whole picture.
-			gotRaw = null;
-			return;
-		}
+		long n = Json.num(p.get("n"), 0), count = Json.num(p.get("c"), 0);
+		// A packet was lost on the way: differences mean nothing until a strip comes whole again.
+		if (count != gotC + 1) java.util.Arrays.fill(stale, true);
+		gotC = count;
+		if (!key && stale[b]) return;
 		byte[] body = unpack(d);
 		if (body == null) {
-			gotRaw = null;
+			stale[b] = true;
 			return;
 		}
-		if (!key) {
-			for (int i = 0; i < body.length; i++) body[i] ^= gotRaw[i];
+		int off = b * BAND_BYTES;
+		if (key) {
+			System.arraycopy(body, 0, gotRaw, off, BAND_BYTES);
+			if (stale[b]) seen |= 1 << b;
+			stale[b] = false;
+		} else {
+			for (int i = 0; i < BAND_BYTES; i++) gotRaw[off + i] ^= body[i];
 		}
-		gotRaw = body;
-		gotN = n;
-		int[] px = new int[W * H];
-		for (int i = 0; i < px.length; i++) {
-			int v = (body[i * 2] & 255) << 8 | body[i * 2 + 1] & 255;
-			int r = v >> 11 & 31, g = v >> 5 & 63, b = v & 31;
-			px[i] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | b << 3 | b >> 2;
+		for (int i = off / 2; i < (off + BAND_BYTES) / 2; i++) {
+			int v = (gotRaw[i * 2] & 255) << 8 | gotRaw[i * 2 + 1] & 255;
+			int r = v >> 11 & 31, g = v >> 5 & 63, bl = v & 31;
+			gotView[i] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | bl << 3 | bl >> 2;
 		}
-		peerView = px;
+		if (n != gotN) {
+			gotN = n;
+			framesGot++;
+		}
+		// Shown once every strip has been here.
+		if (seen == (1 << BANDS) - 1) peerView = gotView;
 	}
 
 	/** The pixels as two bytes each. */
@@ -436,18 +498,15 @@ public final class Calls {
 		return b;
 	}
 
-	/** Compresses a picture, as it is or as its difference from {@code before}. */
-	public static String pack(byte[] now, byte[] before) {
-		byte[] body = now;
-		if (before != null) {
-			body = new byte[now.length];
-			for (int i = 0; i < now.length; i++) body[i] = (byte) (now[i] ^ before[i]);
-		}
+	/** Compresses the strip that starts at {@code off}, as it is or as its difference from {@code before}. */
+	public static String pack(byte[] now, byte[] before, int off) {
+		byte[] body = new byte[BAND_BYTES];
+		for (int i = 0; i < BAND_BYTES; i++) body[i] = before == null ? now[off + i] : (byte) (now[off + i] ^ before[off + i]);
 		Deflater def = new Deflater(Deflater.BEST_SPEED);
 		try {
 			def.setInput(body);
 			def.finish();
-			byte[] buf = new byte[body.length + 64];
+			byte[] buf = new byte[body.length + 256];
 			int n = 0;
 			while (!def.finished() && n < buf.length) n += def.deflate(buf, n, buf.length - n);
 			// Did not fit even this buffer: say so with something no limit lets through.
@@ -458,7 +517,7 @@ public final class Calls {
 		}
 	}
 
-	/** The bytes of one picture, or null when the text is not exactly that. */
+	/** The bytes of one strip, or null when the text is not exactly that. */
 	public static byte[] unpack(String d) {
 		byte[] in;
 		try {
@@ -466,7 +525,7 @@ public final class Calls {
 		} catch (IllegalArgumentException e) {
 			return null;
 		}
-		byte[] out = new byte[W * H * 2];
+		byte[] out = new byte[BAND_BYTES];
 		Inflater inf = new Inflater();
 		try {
 			inf.setInput(in);
@@ -476,7 +535,7 @@ public final class Calls {
 				if (got == 0) break;
 				n += got;
 			}
-			// Exactly one picture: not less, and nothing after it.
+			// Exactly one strip: not less, and nothing after it.
 			if (n != out.length) return null;
 			if (!inf.finished() && inf.inflate(new byte[1]) != 0) return null;
 			return inf.finished() ? out : null;

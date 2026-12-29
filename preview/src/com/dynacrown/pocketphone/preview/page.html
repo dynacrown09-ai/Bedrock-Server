@@ -61,6 +61,8 @@
       <button data-cmd="call">A friend calls you</button>
       <button data-cmd="videocall">A friend video-calls you</button>
       <button data-cmd="hangup">The friend hangs up</button>
+      <button id="mic" title="Lets the phone hear you during calls. Nothing is sent outside a call.">Microphone: off</button>
+      <button id="say" title="For when you have no microphone: a test sound is spoken into the phone during a call">Speak a test sound</button>
       <button data-cmd="signal">Server mod on/off</button>
       <button data-cmd="mob">A monster sneaks up</button>
     </div>
@@ -712,6 +714,7 @@
       if (b[0] === 2) { worldState(String.fromCharCode.apply(null, b.subarray(1))); return; }
       if (b[0] === 3) { pong(String.fromCharCode.apply(null, b.subarray(1))); return; }
       if (b[0] === 4) { copied(); return; }
+      if (b[0] === 5) { hear(b); return; }
       applyFrame(b);
       sock.send('a');
     };
@@ -805,8 +808,9 @@
   // ---- pointer
   function pos(e) {
     const r = canvas.getBoundingClientRect();
-    const x = (e.clientX - r.left) * canvas.width / r.width;
-    const y = (e.clientY - r.top) * canvas.height / r.height;
+    // In the phone's own pixels, however finely the picture is drawn.
+    const x = (e.clientX - r.left) * 154 / r.width;
+    const y = (e.clientY - r.top) * 252 / r.height;
     return x.toFixed(1) + ' ' + y.toFixed(1);
   }
 
@@ -907,8 +911,99 @@
     sndBtn.textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
     if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
   });
+  // ---- the sound of calls: the page is the phone's microphone and speaker
+  function ensureAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audio) audio = new AC();
+    if (audio.state === 'suspended' && audio.resume) audio.resume();
+  }
+  function soundIsOn() {
+    if (soundOn) return;
+    soundOn = true;
+    sndBtn.textContent = 'Sound: on';
+    ensureAudio();
+  }
+  let micWanted = false, micOn = false, micStream = null, micNode = null, playAt = 0;
+  const micBtn = document.getElementById('mic');
+  function micLabel(text) { micBtn.textContent = 'Microphone: ' + text; }
+  function micOff() {
+    if (micNode) micNode.disconnect();
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micNode = null; micStream = null; micOn = false;
+    micLabel('off');
+  }
+  micBtn.addEventListener('click', async () => {
+    if (micOn) { micOff(); return; }
+    soundIsOn();
+    if (!audio || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { micLabel('not available here'); return; }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    } catch (err) {
+      micLabel('blocked (allow it, or open this page in its own tab)');
+      return;
+    }
+    const src = audio.createMediaStreamSource(micStream);
+    micNode = audio.createScriptProcessor(2048, 1, 1);
+    // From the speed of this computer's sound down to the phone's 16 000 samples a second.
+    const ratio = audio.sampleRate / 16000;
+    let carry = 0, sum = 0, count = 0;
+    micNode.onaudioprocess = e => {
+      // Only while the phone is in a call and listening.
+      if (!micWanted || !ws || ws.readyState !== 1) return;
+      const inp = e.inputBuffer.getChannelData(0);
+      const out = new Int16Array(Math.ceil(inp.length / ratio) + 1);
+      let n = 0;
+      for (let i = 0; i < inp.length; i++) {
+        sum += inp[i]; count++; carry++;
+        if (carry >= ratio) {
+          carry -= ratio;
+          out[n++] = Math.max(-32768, Math.min(32767, Math.round(sum / count * 32767)));
+          sum = 0; count = 0;
+        }
+      }
+      if (n) ws.send(out.subarray(0, n));
+    };
+    const silent = audio.createGain();
+    silent.gain.value = 0;
+    src.connect(micNode);
+    micNode.connect(silent).connect(audio.destination);
+    micOn = true;
+    micLabel('on');
+  });
+  document.getElementById('say').addEventListener('click', () => { soundIsOn(); send('say'); });
+  // What the phone's speaker plays: 16 000 samples a second, two bytes each.
+  function hear(b) {
+    if (!soundOn || !audio) return;
+    const n = (b.length - 1) >> 1;
+    if (n < 1) return;
+    const buf = audio.createBuffer(1, n, 16000);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      const v = b[1 + i * 2] | b[2 + i * 2] << 8;
+      ch[i] = (v >= 32768 ? v - 65536 : v) / 32768;
+    }
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.connect(audio.destination);
+    const now = audio.currentTime;
+    // Each piece straight after the one before; after a silence, or when too much has piled up, a fresh start a moment from now.
+    if (playAt < now + 0.02 || playAt > now + 0.7) playAt = now + 0.09;
+    src.start(playAt);
+    playAt += n / 16000;
+    heard += n;
+  }
+  let heard = 0;
+  window.pocketPhoneHeard = () => heard;
+
   const TONES = { click: [880, .04], notify: [1320, .18], shutter: [300, .08], error: [180, .2], alarm: [990, .5], ring: [740, .45], dial: [440, .3] };
   function beep(name) {
+    if (name === 'mic1' || name === 'mic0') {
+      // A call has begun or ended. A call is to be heard: the sound goes on with it.
+      micWanted = name === 'mic1';
+      if (micWanted) soundIsOn();
+      return;
+    }
     if (!soundOn || !audio || !TONES[name]) return;
     const [f, d] = TONES[name];
     const o = audio.createOscillator(), g = audio.createGain();

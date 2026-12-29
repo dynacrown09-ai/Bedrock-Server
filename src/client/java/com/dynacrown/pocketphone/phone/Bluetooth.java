@@ -299,7 +299,7 @@ public final class Bluetooth {
 			}
 		}
 		if (data == null || data.length == 0) return "That file cannot be read";
-		if (data.length > Protocol.BT_MAX_BYTES) return "Too big to send (over 4 MB)";
+		if (data.length > Protocol.BT_MAX_BYTES) return "Too big to send (over 20 MB)";
 		outData = data;
 		outPart = 0;
 		outParts = (data.length + partBytes() - 1) / partBytes();

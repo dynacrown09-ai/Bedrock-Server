@@ -268,7 +268,7 @@ public final class TokApp extends App {
 			advance(clip);
 			tok.watched(v);
 			int f = (int) Math.min(clip.frames.size() - 1, pos * clip.fps / 1000);
-			Draw.image(g, clip.frames.get(f), clip.w, clip.h, VX, y, 1);
+			g.image(clip.frames.get(f), clip.w, clip.h, VX, y, VW, VH);
 			if (paused) {
 				Draw.circle(g, Phone.W / 2, y + VH / 2, 11, 0xC0000000);
 				VideoApp.playMark(g, Phone.W / 2 - 3, y + VH / 2 - 5, Theme.WHITE);

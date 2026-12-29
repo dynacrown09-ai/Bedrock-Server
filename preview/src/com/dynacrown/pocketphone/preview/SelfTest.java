@@ -1005,8 +1005,8 @@ public final class SelfTest {
 		}
 		eq("the stage has the world in every gap", "112896 false", staged.length + " " + holes);
 		eq("world state for the page has nine numbers", 9, sim.host.worldState().split(" ").length);
-		int[] view = sim.host.viewPixels(Clip.W, Clip.H, false), self = sim.host.viewPixels(Clip.W, Clip.H, true);
-		eq("the camera sees a picture of the right size", Clip.W * Clip.H, view.length);
+		int[] view = sim.host.viewPixels(Clip.PW, Clip.PH, false), self = sim.host.viewPixels(Clip.PW, Clip.PH, true);
+		eq("the camera sees a picture of the right size", Clip.PW * Clip.PH, view.length);
 		eq("the camera picture is solid", 0xFF, view[0] >>> 24);
 		eq("a selfie is another picture", false, java.util.Arrays.equals(view, self));
 
@@ -1029,7 +1029,7 @@ public final class SelfTest {
 		List<String> names = Clip.list(Clip.dir(sim.host));
 		eq("the video is saved", 1, names.size());
 		Clip clip = Clip.load(Clip.dir(sim.host), names.get(0));
-		eq("the saved video", "108x60, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
+		eq("the saved video", "216x120, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
 		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(29)));
 		Clip poster = Clip.load(Clip.dir(sim.host), names.get(0), 1);
 		eq("the first picture alone can be read, with the full length", "1 1500 true",
@@ -1042,14 +1042,14 @@ public final class SelfTest {
 		for (int i = 0; same && i < clip.frames.size(); i++) same = java.util.Arrays.equals(second.frames.get(i), clip.frames.get(i));
 		eq("a video survives saving and loading", true, same);
 		int worst = 0;
-		int[] live = sim.host.viewPixels(Clip.W, Clip.H, false);
+		int[] live = sim.host.viewPixels(Clip.PW, Clip.PH, false);
 		Clip.save(copy, 6, List.of(live));
 		int[] back = Clip.load(copy, Clip.list(copy).get(0)).frames.get(0);
 		for (int i = 0; i < live.length; i++) {
 			for (int sh = 0; sh <= 16; sh += 8) worst = Math.max(worst, Math.abs((live[i] >> sh & 255) - (back[i] >> sh & 255)));
 		}
 		eq("colours change by 7 at most", true, worst <= 7);
-		eq("a video file is small", true, Clip.size(Clip.dir(sim.host), names.get(0)) < 15 * Clip.W * Clip.H);
+		eq("a video file is small", true, Clip.size(Clip.dir(sim.host), names.get(0)) < 15 * Clip.PW * Clip.PH);
 
 		cam.videoMode(true);
 		cam.shutter();
@@ -1078,7 +1078,7 @@ public final class SelfTest {
 		cam.shutter();
 		for (int i = 0; i < 30; i++) sim.tick();
 		eq("a photo is taken and the phone comes back", (photos + 1) + " true", sim.host.photos().size() + " " + sim.open);
-		eq("the photo has a picture", Clip.W * Clip.H, sim.host.photoPixels(sim.host.photos().get(0), Clip.W, Clip.H).length);
+		eq("the photo has a picture", Clip.PW * Clip.PH, sim.host.photoPixels(sim.host.photos().get(0), Clip.PW, Clip.PH).length);
 
 		// Watching.
 		p.goHome();

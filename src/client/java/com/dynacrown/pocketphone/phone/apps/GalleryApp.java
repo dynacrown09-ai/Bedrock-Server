@@ -123,9 +123,9 @@ public final class GalleryApp extends App {
 			int y = top + gap + (i / 3) * (CELL_H + gap) - scroll.off;
 			if (y + CELL_H <= top || y >= top + h) continue;
 			String name = photos.get(i);
-			int[] px = phone.host.photoPixels(name, TW, TH);
+			int[] px = phone.host.photoPixels(name, TW * 4, TH * 4);
 			if (px != null) {
-				Draw.image(g, px, TW, TH, x, y, 2);
+				g.image(px, TW * 4, TH * 4, x, y, TW * 2, TH * 2);
 			} else {
 				g.fill(x, y, CELL_W, CELL_H, Theme.CARD);
 			}
@@ -185,7 +185,7 @@ public final class GalleryApp extends App {
 			String name = names.get(i);
 			Clip c = posters.computeIfAbsent(name, n -> Clip.load(dir, n, 1));
 			if (c != null) {
-				Draw.image(g, Clip.shrink(c.frames.get(0), c.w, c.h, TW, TH), TW, TH, x, y, 2);
+				g.image(c.frames.get(0), c.w, c.h, x, y, TW * 2, TH * 2);
 				String t = Clip.time(c.totalMillis());
 				int tw = g.textWidth(t);
 				g.fill(x + CELL_W - tw - 3, y + CELL_H - 10, tw + 3, 10, 0xB0000000);
@@ -208,9 +208,9 @@ public final class GalleryApp extends App {
 		int top = Phone.TOP;
 		int x = (Phone.W - VW) / 2;
 		int y = top + 8;
-		int[] px = phone.host.photoPixels(viewing, VW, VH);
+		int[] px = phone.host.photoPixels(viewing, VW * 2, VH * 2);
 		if (px != null) {
-			Draw.image(g, px, VW, VH, x, y, 1);
+			g.image(px, VW * 2, VH * 2, x, y, VW, VH);
 		} else {
 			g.fill(x, y, VW, VH, Theme.CARD);
 			Draw.textC(g, "Loading...", Phone.W / 2, y + VH / 2 - 4, Theme.DIM);

@@ -53,7 +53,7 @@ final class TokTest {
 	private static List<int[]> frames(int n, int seed) {
 		List<int[]> frames = new ArrayList<>();
 		java.util.Random r = new java.util.Random(seed);
-		int[] px = new int[Clip.W * Clip.H];
+		int[] px = new int[Clip.PW * Clip.PH];
 		for (int f = 0; f < n; f++) {
 			px = px.clone();
 			// A picture that changes a little from one to the next, as a filmed one does.
@@ -69,14 +69,17 @@ final class TokTest {
 
 	/** A file as the camera wrote it when pictures were 54 by 30: blue, with one red pixel at (1, 1). */
 	private static byte[] oldVideo(int n) {
-		int w = 54, h = 30;
+		return oldVideo(n, 54, 30, 10);
+	}
+
+	private static byte[] oldVideo(int n, int w, int h, int fps) {
 		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
 		try {
 			java.io.DataOutputStream head = new java.io.DataOutputStream(out);
 			head.writeBytes("PPV1");
 			head.writeShort(w);
 			head.writeShort(h);
-			head.writeByte(10);
+			head.writeByte(fps);
 			head.writeShort(n);
 			head.writeLong(1_600_000_000_000L);
 			java.util.zip.DeflaterOutputStream z = new java.util.zip.DeflaterOutputStream(out);
@@ -125,7 +128,7 @@ final class TokTest {
 		byte[] many = good.clone();
 		many[9] = 0x7F;
 		eq("video: more pictures than the camera can film", -1, ClipBook.frames(many));
-		eq("video: the longest the camera films still fits the limit", true, 19 + Protocol.CLIP_MAX_FRAMES * Clip.W * Clip.H * 2 < Protocol.TOK_MAX_BYTES + 60_000 && ClipBook.frames(video(Protocol.CLIP_MAX_FRAMES, 2)) == 400);
+		eq("video: the longest the camera films still fits the limit", true, 19 + Protocol.CLIP_MAX_FRAMES * Clip.PW * Clip.PH * 2 < Protocol.TOK_MAX_BYTES + 60_000 && ClipBook.frames(video(Protocol.CLIP_MAX_FRAMES, 2)) == 400);
 		// Videos from before the camera got faster: half as many pictures a second, the same twenty seconds.
 		byte[] slow = Clip.bytes(1_700_000_000_000L, frames(200, 3), Protocol.CLIP_FPS_OLD);
 		eq("video: twenty seconds at the old speed are accepted", "200 10", ClipBook.frames(slow) + " " + ClipBook.fps(slow));
@@ -135,14 +138,22 @@ final class TokTest {
 		eq("video: a speed no camera films at", -1, ClipBook.frames(fast));
 		eq("video: the old speed plays at the old speed", 20_000, Clip.read(slow).millis());
 		eq("video: what the server takes, the phone can play", 12, Clip.read(good).frames.size());
-		eq("video: pictures are as large as the phone shows them", "108x60", Clip.W + "x" + Clip.H);
+		eq("video: pictures are twice as fine as the phone's own pixels", "216x120 108x60", Clip.PW + "x" + Clip.PH + " " + Clip.W + "x" + Clip.H);
 
 		// A video from before the pictures grew: half as wide, half as high.
 		byte[] old = oldVideo(3);
 		Clip was = Clip.read(old);
 		eq("video: an old, smaller video is still taken", 3, ClipBook.frames(old));
-		eq("video: and plays, every pixel doubled", true, was != null && was.w == Clip.W && was.h == Clip.H && was.frames.get(2).length == Clip.W * Clip.H
-				&& was.frames.get(2)[0] == was.frames.get(2)[1] && was.frames.get(2)[0] == was.frames.get(2)[Clip.W + 1] && was.frames.get(2)[2 * Clip.W + 2] == 0xFFFF0000 && was.frames.get(2)[0] == 0xFF0000FF);
+		int[] f2 = was == null ? new int[0] : was.frames.get(2);
+		eq("video: and plays, every pixel four wide and four high", true, was != null && was.w == Clip.PW && was.h == Clip.PH && f2.length == Clip.PW * Clip.PH
+				&& f2[0] == 0xFF0000FF && f2[3] == f2[0] && f2[3 * Clip.PW + 3] == f2[0]
+				&& f2[4 * Clip.PW + 4] == 0xFFFF0000 && f2[7 * Clip.PW + 7] == 0xFFFF0000 && f2[8 * Clip.PW + 8] == 0xFF0000FF);
+		// And one from the size in between.
+		byte[] mid = oldVideo(3, 108, 60, 20);
+		Clip midClip = Clip.read(mid);
+		int[] m2 = midClip == null ? new int[0] : midClip.frames.get(1);
+		eq("video: a video of the middle size is taken and plays doubled", true, ClipBook.frames(mid) == 3 && midClip != null && m2.length == Clip.PW * Clip.PH
+				&& m2[2 * Clip.PW + 2] == 0xFFFF0000 && m2[3 * Clip.PW + 3] == 0xFFFF0000 && m2[4 * Clip.PW + 4] == 0xFF0000FF && m2[Clip.PW + 1] == 0xFF0000FF);
 		byte[] odd = old.clone();
 		odd[5] = 55;
 		eq("video: any other size is not", "-1 true", ClipBook.frames(odd) + " " + (Clip.read(odd) == null));
@@ -311,7 +322,7 @@ final class TokTest {
 		s.say("a", Protocol.TOK_CHUNK, "i", 0, "d", d);
 		eq("limits: chunks without an announcement are dropped", "4 0", s.count("a", Protocol.TOK_DONE) + " " + s.book.count());
 
-		s.say("a", Protocol.TOK_UP, "size", 12_000, "parts", 2, "text", "");
+		s.say("a", Protocol.TOK_UP, "size", Protocol.TOK_CHUNK_BYTES + 1, "parts", 2, "text", "");
 		s.say("a", Protocol.TOK_CHUNK, "i", 1, "d", d);
 		eq("limits: chunks out of order end the upload", "false The video arrived damaged", s.last("a", Protocol.TOK_DONE).get("ok") + " " + s.last("a", Protocol.TOK_DONE).get("text"));
 		s.say("a", Protocol.TOK_UP, "size", 10, "parts", 1, "text", "");
