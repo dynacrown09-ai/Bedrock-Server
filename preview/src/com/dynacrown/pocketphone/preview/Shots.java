@@ -278,7 +278,7 @@ public final class Shots {
 		gpt.model = "gpt-5.4-mini";
 		p.assistant.transport(gpt);
 		open(sim, new StoreItemApp(Catalog.find(Catalog.CHATGPT)));
-		shot(sim, "60-chatgpt-store", "ChatGPT in the store");
+		shot(sim, "60-chatgpt-store", "ChatGPT in the store: coming soon");
 		open(sim, new GptApp());
 		if (!p.assistant.configured()) shot(sim, "61-chatgpt-setup", "ChatGPT: no server yet");
 		GptSetupApp gptSetup = new GptSetupApp();

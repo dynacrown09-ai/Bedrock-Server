@@ -36,7 +36,8 @@ public final class StoreItemApp extends App {
 		clip(g, 0, top, Phone.W, vh);
 		int y = top + 6 - scroll.off;
 		int start = y;
-		boolean installed = phone.store.installed(item.id());
+		boolean soon = Catalog.soon(item.id());
+		boolean installed = phone.store.installed(item.id()) && !soon;
 		long now = phone.host.nowMillis();
 		double p = phone.installer.progress(item.id(), now);
 
@@ -49,7 +50,8 @@ public final class StoreItemApp extends App {
 		}
 		g.text(item.category(), 62, ty + 2, Theme.SUB);
 		g.text(Catalog.sizeText(item.sizeKb()), 62, ty + 12, Theme.SUB);
-		if (installed) g.text("Installed", 62, ty + 22, Theme.GREEN);
+		if (soon) g.text("Coming soon", 62, ty + 22, Theme.YELLOW);
+		else if (installed) g.text("Installed", 62, ty + 22, Theme.GREEN);
 		y += 54;
 
 		for (String l : Draw.wrap(g, item.tagline(), Phone.W - 16)) {
@@ -58,8 +60,14 @@ public final class StoreItemApp extends App {
 		}
 		y += 4;
 
-		// Get, the download itself, or open.
-		if (p >= 0 && !installed) {
+		// Get, the download itself, or open; none of them for an app that is held back.
+		if (soon) {
+			Draw.round(g, 6, y, Phone.W - 12, 18, 5, Theme.CARD);
+			Draw.textC(g, "Not available yet", Phone.W / 2, y + 5, Theme.DIM);
+			y += 26;
+			y = section(g, "COMING SOON", "This app is not switched on yet. It comes with a later update of the phone.", y - 4);
+			y -= 4;
+		} else if (p >= 0 && !installed) {
 			Draw.round(g, 6, y, Phone.W - 12, 18, 5, Theme.CARD_HI);
 			int fill = (int) Math.round((Phone.W - 14) * p);
 			if (fill > 0) {

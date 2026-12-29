@@ -31,8 +31,9 @@ usable phone so far.
 - The list of 100 apps: the store's "100 apps" row opens the whole plan, in nine groups, with a
   filter for what is ready and what is coming. 31 of the 100 can be opened or got today; the other 69
   are listed as SOON, and each says what it waits for. See [The 100 apps](#the-100-apps) below.
-- ChatGPT, from the store: a real conversation with OpenAI's models, on the phone. See
-  [ChatGPT](#chatgpt) below; it needs the small server in `backend/`.
+- ChatGPT: **coming soon**. The store lists it, marked SOON, but it cannot be got or opened yet.
+  The app and its small server in `backend/` are written and stay in the code; see
+  [ChatGPT](#chatgpt) below for how it is switched on.
   - Mob Checker: a radar of the creatures around you and a monster alarm that also warns with the phone put away
   - Mob Tracker: pick a kind of creature and follow the arrow to the closest one
   - Light Meter: whether monsters can spawn where you stand
@@ -52,9 +53,9 @@ You need a Java 25 JDK (https://adoptium.net) and Python 3.10 or newer.
 
     python preview/start.py   # compiles when needed and opens the phone in your browser
 
-That works the same on Windows, macOS and Linux (`python3` there). When `backend/.env` exists it
-also starts the ChatGPT server and points the phone's ChatGPT app at it, so the app answers as soon
-as it is installed from the store. Ctrl+C stops both.
+That works the same on Windows, macOS and Linux (`python3` there). Ctrl+C stops it. While ChatGPT is
+"coming soon" the script does not start the ChatGPT server; with `CHATGPT_READY = True` in
+`preview/start.py` it starts the server when `backend/.env` exists and points the phone at it.
 
 The shell scripts do the same in pieces, on macOS and Linux:
 
@@ -145,6 +146,12 @@ Calculator were written from memory of the game's rules and checked for consiste
 running game.
 
 ## ChatGPT
+
+**Coming soon: held back for now.** The store shows ChatGPT with the word SOON; it has no Get
+button, cannot be opened, and is kept off the home screen even on a phone that got it earlier.
+Nothing was removed: the app, its checks and the server are all still here, and everything below
+describes how it works once it is released. To release it, take `CHATGPT` out of the set `SOON` in
+`src/client/java/.../phone/apps/Catalog.java` and set `CHATGPT_READY = True` in `preview/start.py`.
 
 ![ChatGPT on the phone](docs/chatgpt.png)
 

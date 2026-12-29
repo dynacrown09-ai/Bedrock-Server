@@ -26,6 +26,7 @@ public final class StoreApp extends App {
 
 	/** What the button of an app does: open it, or start the download. */
 	static void act(Phone phone, Catalog.Item item) {
+		if (Catalog.soon(item.id())) return;
 		if (phone.store.installed(item.id())) {
 			phone.launch(item.make().get());
 		} else {
@@ -33,10 +34,12 @@ public final class StoreApp extends App {
 		}
 	}
 
-	/** GET, a filling bar with the percentage, or OPEN. */
+	/** GET, a filling bar with the percentage, or OPEN; the plain word SOON for an app that is held back. */
 	static void pill(Gfx g, Phone phone, Catalog.Item item, int x, int y, int w, int h, boolean hot, int accent) {
 		double p = phone.installer.progress(item.id(), phone.host.nowMillis());
-		if (phone.store.installed(item.id())) {
+		if (Catalog.soon(item.id())) {
+			Draw.textC(g, "SOON", x + w / 2 + 1, y + (h - Gfx.FONT_H) / 2 + 1, Theme.DIM);
+		} else if (phone.store.installed(item.id())) {
 			Draw.round(g, x, y, w, h, 5, hot ? Theme.LINE : Theme.CARD_HI);
 			Draw.textC(g, "OPEN", x + w / 2 + 1, y + (h - Gfx.FONT_H) / 2 + 1, accent);
 		} else if (p >= 0) {
@@ -69,9 +72,9 @@ public final class StoreApp extends App {
 		g.text(Draw.fit(g, Catalog.STORE_NAME, Phone.W - 48), 42, y + 8, Theme.WHITE);
 		int have = 0;
 		for (Catalog.Item i : Catalog.ITEMS) {
-			if (phone.store.installed(i.id())) have++;
+			if (phone.store.installed(i.id()) && !Catalog.soon(i.id())) have++;
 		}
-		g.text(Draw.fit(g, have == 0 ? "Apps & games" : have + " of " + Catalog.ITEMS.size() + " installed", Phone.W - 48), 42, y + 19, 0xC8FFFFFF);
+		g.text(Draw.fit(g, have == 0 ? "Apps & games" : have + "/" + Catalog.available() + " installed", Phone.W - 48), 42, y + 19, 0xC8FFFFFF);
 		y += 41;
 
 		// The way to the whole list: what is here, and what is still to come.

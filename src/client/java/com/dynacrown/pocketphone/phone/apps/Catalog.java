@@ -1,6 +1,8 @@
 package com.dynacrown.pocketphone.phone.apps;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.dynacrown.pocketphone.phone.App;
@@ -337,6 +339,37 @@ public final class Catalog {
 	}
 
 	/** The store item with this id, or null (for example an app from a newer version of the mod). */
+	/**
+	 * Apps the store announces but does not hand out yet: they are listed with SOON, cannot be got or
+	 * opened, and are kept off the home screen even on a phone that got them earlier.
+	 * ChatGPT is one for now; the app and its server are finished and stay in the code.
+	 */
+	private static final Set<String> SOON = new HashSet<>(Set.of(CHATGPT));
+	private static int soonStamp;
+
+	public static boolean soon(String id) {
+		return SOON.contains(id);
+	}
+
+	/** Holds an app back, or releases it. Meant for the day an app is ready, and for the checks. */
+	public static void soon(String id, boolean held) {
+		if (held ? SOON.add(id) : SOON.remove(id)) soonStamp++;
+	}
+
+	/** Changes whenever {@link #soon(String, boolean)} changed something. */
+	public static int soonStamp() {
+		return soonStamp;
+	}
+
+	/** The store's apps that can be got today. */
+	public static int available() {
+		int n = 0;
+		for (Item i : ITEMS) {
+			if (!soon(i.id())) n++;
+		}
+		return n;
+	}
+
 	public static Item find(String id) {
 		for (Item i : ITEMS) {
 			if (i.id().equals(id)) return i;

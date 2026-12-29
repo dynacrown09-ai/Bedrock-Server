@@ -63,6 +63,7 @@ public final class HomeScreen extends App {
 	/** Everything after the first page, in order; rebuilt when the installed apps change. */
 	private final List<Entry> more = new ArrayList<>();
 	private List<String> moreFor;
+	private int moreStamp;
 
 	/** Colour of an app by its full name, for lists that show apps; grey when unknown. */
 	public static int colorOf(String name) {
@@ -81,13 +82,14 @@ public final class HomeScreen extends App {
 
 	private List<Entry> more() {
 		List<String> apps = phone.store.apps();
-		if (moreFor == null || !moreFor.equals(apps)) {
+		if (moreFor == null || moreStamp != Catalog.soonStamp() || !moreFor.equals(apps)) {
 			moreFor = new ArrayList<>(apps);
+			moreStamp = Catalog.soonStamp();
 			more.clear();
 			more.addAll(List.of(GAMES));
 			for (String id : apps) {
 				Entry e = STORE.get(id);
-				if (e != null) more.add(e);
+				if (e != null && !Catalog.soon(id)) more.add(e);
 			}
 		}
 		return more;

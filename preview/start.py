@@ -2,9 +2,10 @@
 
     python preview/start.py            (python3 on macOS and Linux)
 
-It compiles the phone when something changed, starts the ChatGPT server from the folder "backend"
-when that has a settings file and is not running yet, and opens the phone in your browser with the
-ChatGPT app already pointed at that server. Stop everything with Ctrl+C.
+It compiles the phone when something changed and opens it in your browser. Stop it with Ctrl+C.
+
+The ChatGPT app is "coming soon" in the phone's store for now, so its server is not started; see
+CHATGPT_READY below for the day it is released.
 
 Needs Python 3.10 or newer and a Java 25 JDK (https://adoptium.net).
 """
@@ -121,6 +122,11 @@ def access_code() -> str:
     return file.read_text(encoding="utf-8").strip() if file.is_file() else ""
 
 
+# The store lists ChatGPT as "coming soon" for now (Catalog.SOON in the phone's code), so there is
+# nothing on the phone that could use the server. Set this to True on the day the app is released.
+CHATGPT_READY = False
+
+
 def chat_server() -> tuple[subprocess.Popen | None, str, str]:
     """(the server we started or None, its address, the access code). Address "" = the phone runs without it."""
     if os.environ.get("POCKETPHONE_AI_URL"):           # the user points the phone somewhere else
@@ -165,7 +171,7 @@ def main() -> None:
         stop(f"Something is already running at {page}; the preview may be open in another window.\nClose that one first, or pick another port: python preview/start.py 8081")
     java, javac = need_java()
     compile_phone(javac)
-    server, address, code = chat_server()
+    server, address, code = chat_server() if CHATGPT_READY else (None, "", "")
 
     env = dict(os.environ)
     if address:

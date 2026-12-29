@@ -1504,7 +1504,10 @@ public final class SelfTest {
 		store(tmp);
 		hundred(tmp);
 		video(tmp);
+		// The store holds ChatGPT back for now. The app itself is checked as before, released for the time of its checks.
+		Catalog.soon(Catalog.CHATGPT, false);
 		gpt(tmp);
+		Catalog.soon(Catalog.CHATGPT, true);
 		System.out.println("random walk finished; open=" + sim.open + ", notes=" + p.store.notes.size() + ", waypoints=" + p.store.waypoints("preview").size());
 
 		System.out.println(passed + " passed, " + failed + " failed");

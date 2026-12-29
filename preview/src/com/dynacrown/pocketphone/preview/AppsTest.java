@@ -21,6 +21,7 @@ import com.dynacrown.pocketphone.phone.apps.DropApp;
 import com.dynacrown.pocketphone.phone.apps.GlideApp;
 import com.dynacrown.pocketphone.phone.apps.PaintApp;
 import com.dynacrown.pocketphone.phone.apps.StoreApp;
+import com.dynacrown.pocketphone.phone.apps.StoreItemApp;
 import com.dynacrown.pocketphone.phone.apps.StoreListApp;
 import com.dynacrown.pocketphone.phone.apps.StoreSoonApp;
 import com.dynacrown.pocketphone.phone.apps.SweeperApp;
@@ -55,6 +56,7 @@ final class AppsTest {
 
 	static void run(Path tmp) throws Exception {
 		list(tmp);
+		heldBack(tmp);
 		tools(tmp);
 		keepers(tmp);
 		games(tmp);
@@ -115,6 +117,72 @@ final class AppsTest {
 		int before = p.store.apps().size();
 		for (int y = Phone.TOP; y < Phone.BOTTOM; y += 6) tap(sim, 63, y);
 		eq("tapping all over it installs nothing and stays there", true, p.store.apps().size() == before && p.current() instanceof StoreSoonApp);
+	}
+
+	/** ChatGPT is announced in the store, but cannot be got or opened for now. */
+	private static void heldBack(Path tmp) throws Exception {
+		Catalog.Item gpt = Catalog.find(Catalog.CHATGPT);
+		eq("soon: ChatGPT is held back, and nothing else", "true 19", Catalog.soon(Catalog.CHATGPT) + " " + Catalog.available());
+		Sim sim = phone(tmp, "soon");
+		Phone p = sim.phone;
+		p.launch(new StoreApp());
+		eq("soon: the store still lists it, marked", true, sim.textDrawn("ChatGPT") && sim.textDrawn("SOON"));
+		// Its row is the first one; the place of the button is where GET is for the others.
+		int rowY = Phone.TOP + 4 + 41 + 20 + 18;
+		tap(sim, 103, rowY + 22);
+		for (int i = 0; i < 50; i++) {
+			sim.host.manualNow += 1000;
+			sim.tick();
+		}
+		eq("soon: tapping where the button would be gets nothing", "false false StoreApp", p.store.installed(Catalog.CHATGPT) + " " + p.installer.busy() + " " + p.current().getClass().getSimpleName());
+		tap(sim, 60, rowY + 10);
+		eq("soon: the row opens its page", true, "ChatGPT".equals(p.current().title()) && sim.textDrawn("Coming soon") && sim.textDrawn("Not available yet"));
+		eq("soon: the page offers nothing to get or open", false, sim.textDrawn("Get") || sim.textDrawn("Open") || sim.textDrawn("Remove"));
+		for (int y = Phone.TOP; y < Phone.BOTTOM; y += 5) tap(sim, 63, y);
+		for (int i = 0; i < 50; i++) {
+			sim.host.manualNow += 1000;
+			sim.tick();
+		}
+		eq("soon: tapping all over the page gets nothing either", "false false", p.store.installed(Catalog.CHATGPT) + " " + p.installer.busy());
+
+		// A phone that got the app before it was held back.
+		p.store.install(Catalog.CHATGPT);
+		p.store.install(Catalog.SNAKE);
+		p.goHome();
+		eq("soon: an earlier download is kept off the home screen", "2 false true", p.home().pages() + " " + homeShows(sim, "ChatGPT") + " " + homeShows(sim, "Snake"));
+		p.launch(new StoreItemApp(gpt));
+		eq("soon: and its page does not open it", false, sim.textDrawn("Open") || sim.textDrawn("Installed") || sim.textDrawn("Remove"));
+		p.launch(new StoreApp());
+		eq("soon: the count leaves it out", true, sim.textDrawn("1/19 installed"));
+		Catalog.soon(Catalog.CHATGPT, false);
+		try {
+			p.goHome();
+			eq("released: it is back on the home screen", true, homeShows(sim, "ChatGPT"));
+			p.launch(new StoreItemApp(gpt));
+			eq("released: and can be opened", true, sim.textDrawn("Open") && sim.textDrawn("Installed") && !sim.textDrawn("Coming soon"));
+		} finally {
+			Catalog.soon(Catalog.CHATGPT, true);
+		}
+		p.goHome();
+		eq("soon: held back again, gone again", false, homeShows(sim, "ChatGPT"));
+	}
+
+	/** Whether the second home page shows an app of that name. */
+	private static boolean homeShows(Sim sim, String label) {
+		Phone p = sim.phone;
+		p.goHome();
+		p.key(Key.RIGHT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		boolean shown = sim.textDrawn(label);
+		p.key(Key.LEFT);
+		for (int i = 0; i < 60; i++) {
+			sim.host.manualNow += 16;
+			sim.renderPixels(-100, -100);
+		}
+		return shown;
 	}
 
 	private static void tools(Path tmp) throws Exception {
