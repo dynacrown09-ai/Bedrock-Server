@@ -783,7 +783,7 @@ public final class Shots {
 		Graphics2D g = sheet.createGraphics();
 		g.setColor(new Color(0x15171C));
 		g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
-		label(sheet, "Pocket Phone 0.2.1 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
+		label(sheet, "Pocket Phone 0.2.2 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
 		label(sheet, "Drawn by the same code that runs in the game. Lettering here is a stand-in for Minecraft's own font.", pad, 66, 2, 0xFF9BA4B5);
 		for (int i = 0; i < IMAGES.size(); i++) {
 			int x = pad + (i % cols) * (cw + pad);

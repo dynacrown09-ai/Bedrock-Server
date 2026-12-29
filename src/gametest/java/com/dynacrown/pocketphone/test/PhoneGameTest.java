@@ -157,9 +157,31 @@ public class PhoneGameTest implements FabricClientGameTest {
 			tap(context, 63, 186);
 			check("a click on the lock screen unlocks the phone", "set-up".equals(state(context)));
 
-			// A new phone asks for a Dyna Cloud password first; the world's own server keeps the account.
+			// Typing. The game hands out text only while it is asked to; the phone has to have asked.
 			context.waitTicks(10);
+			String textInput = context.computeOnClient(mc -> PocketPhoneClient.textInput());
+			check("the game hands out text while the phone is shown (it says: " + textInput + ")", !"off".equals(textInput));
+			// Keys alone, as on a computer where the text does not come: the phone makes the letters itself.
+			boolean fromKeys = context.computeOnClient(mc -> PocketPhoneClient.lettersFromKeys());
+			int keyL = number("KEY_L", -1), keyA = number("KEY_A", -1), key9 = number("KEY_9", -1), back = number("KEY_BACKSPACE", -1);
+			if (keyL >= 0 && keyA >= 0 && key9 >= 0 && back >= 0) {
+				context.getInput().pressKey(keyL);
+				context.getInput().pressKey(keyA);
+				context.getInput().pressKey(key9);
+				context.waitTicks(10);
+				String made = context.computeOnClient(mc -> PocketPhoneClient.typedText());
+				if (fromKeys) check("keys alone type letters when the game's text does not come (typed: " + made + ")", "la9".equals(made));
+				else check("this version sends text with every key; none is made up (typed: " + made + ")", "".equals(made));
+				for (int i = 0; i < 3; i++) context.getInput().pressKey(back);
+				context.waitTicks(3);
+				check("Backspace takes letters away", "".equals(context.computeOnClient(mc -> PocketPhoneClient.typedText())));
+			} else {
+				report.add("     the game has no numbers for the keys L, A, 9 and Backspace: typing by keys was not tried");
+			}
+
+			// A new phone asks for a Dyna Cloud password first; the world's own server keeps the account.
 			context.getInput().typeChars("lava-bucket9");
+			check("text from the game is typed once", "lava-bucket9".equals(context.computeOnClient(mc -> PocketPhoneClient.typedText())));
 			context.getInput().pressKey(KEY_TAB);
 			context.getInput().typeChars("lava-bucket9");
 			context.waitTicks(5);
@@ -198,6 +220,9 @@ public class PhoneGameTest implements FabricClientGameTest {
 				context.waitTicks(5);
 			}
 			check("Escape puts the phone away", !phoneShown(context));
+			context.waitTicks(3);
+			String textAfter = context.computeOnClient(mc -> PocketPhoneClient.textInput());
+			check("the game stops handing out text when the phone is away (it says: " + textAfter + ")", !"on".equals(textAfter));
 
 			// The phone's own key, as the game's controls have it; no other key of the game may be the same one.
 			List<String> keys = context.computeOnClient(mc -> {

@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.2.1+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.2.2+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -37,6 +37,11 @@ behind the phone.
 GitHub starts the real game for every change, enters a world, right clicks with the phone, unlocks
 it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
 item, the right click, the clicks and the keys are checked, on each of the three versions.
+
+**0.2.2** mends typing on Minecraft 26.4 and 26.4.1, where no letter reached the phone's text
+boxes: since 26.4 the game hands out typed text only while it is asked to, and the phone did not
+ask. It asks now for as long as it is shown, and should the text still not come, it makes the
+letters from the keys themselves.
 
 **0.2.1** mends 0.2.0 on Minecraft 26.4 and 26.4.1, where the phone stayed on its lock screen: it
 heard neither the click nor Escape, because those versions number their keys and mouse buttons

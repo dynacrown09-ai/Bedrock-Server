@@ -323,6 +323,11 @@ public final class Phone {
 		focus = f;
 	}
 
+	/** What stands in the text box that is being typed in; null when there is none. */
+	public String focusText() {
+		return focus == null ? null : focus.text();
+	}
+
 	public boolean focused(TextField f) {
 		return focus == f;
 	}

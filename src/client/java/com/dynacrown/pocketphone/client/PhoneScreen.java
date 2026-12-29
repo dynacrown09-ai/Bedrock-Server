@@ -26,6 +26,15 @@ final class PhoneScreen extends Screen {
 	/** How long the phone's part of the last pictures took, for the log: nanoseconds and pictures. */
 	private long drawNanos;
 	private int draws;
+	/** Whether this screen has asked the game for text, and when it last looked whether it still gets it. */
+	private boolean textAsked;
+	private long textLooked;
+	/** True once any text has come from the game since it started: then letters are never made from keys. */
+	private static boolean textCame;
+	/** Letters made from key presses: the letter, the time from which it counts if the game's own text has not come, and whether the phone was locked. */
+	private final java.util.ArrayDeque<Object[]> fromKeys = new java.util.ArrayDeque<>();
+	/** How long the game's text may take to follow its key, in milliseconds. It follows at once where it comes at all. */
+	private static final long TEXT_WAIT_MS = 120;
 
 	PhoneScreen(Phone phone) {
 		super(Component.literal("Pocket Phone"));
@@ -75,6 +84,7 @@ final class PhoneScreen extends Screen {
 			}
 			drawNanos += System.nanoTime() - began;
 			draws++;
+			text(mc);
 			if (wasLocked != phone.locked()) {
 				wasLocked = phone.locked();
 				PocketPhone.LOGGER.info(wasLocked ? "The phone is locked" : "The phone is unlocked");
@@ -85,6 +95,41 @@ final class PhoneScreen extends Screen {
 			PocketPhone.LOGGER.error("The phone could not be drawn", e);
 			Mc.setScreen(mc, null);
 		}
+	}
+
+	/**
+	 * Keeps the game handing out text while the phone is shown, and types the letters made from
+	 * keys whose text never came. Called with every picture.
+	 */
+	private void text(Minecraft mc) {
+		long now = System.currentTimeMillis();
+		if (!textAsked) {
+			textAsked = true;
+			textLooked = now;
+			McText.want(mc, this, true);
+			PocketPhone.LOGGER.info("The phone asked the game for text input (now {})", onOff(McText.active(mc)));
+		} else if (now - textLooked >= 1000) {
+			// Somebody else may have switched it off since: look once a second, and ask again if so.
+			textLooked = now;
+			if (Boolean.FALSE.equals(McText.active(mc))) McText.want(mc, this, true);
+		}
+		while (!fromKeys.isEmpty() && !textCame && now >= (Long) fromKeys.peekFirst()[1]) {
+			Object[] made = fromKeys.pollFirst();
+			String letter = (String) made[0];
+			// A key that woke the phone from its lock screen has done its work: it is not typed as well.
+			if ((Boolean) made[2] && !phone.locked()) continue;
+			safely(() -> phone.typed(letter));
+		}
+		if (textCame) fromKeys.clear();
+	}
+
+	private static String onOff(Boolean b) {
+		return b == null ? "not told" : b ? "on" : "off";
+	}
+
+	/** For the test in the game: "on", "off" or "not told". */
+	static String textInput() {
+		return onOff(McText.active(Minecraft.getInstance()));
 	}
 
 	/** A mistake in an app must not close the game: it is written to the log and the game goes on. */
@@ -138,6 +183,11 @@ final class PhoneScreen extends Screen {
 	@Override
 	public void removed() {
 		super.removed();
+		if (textAsked) {
+			textAsked = false;
+			McText.want(Minecraft.getInstance(), this, false);
+		}
+		fromKeys.clear();
 		PocketPhoneClient.screenGone(this);
 	}
 
@@ -179,6 +229,11 @@ final class PhoneScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyEvent e) {
 		Key k = e.isPaste() ? Key.PASTE : McKeys.of(e);
+		// The game's text for this key follows at once. If it never has, the key's own letter is kept ready.
+		if (!textCame && McText.canMakeLetters()) {
+			String letter = McText.letter(e);
+			if (letter != null) fromKeys.addLast(new Object[] {letter, System.currentTimeMillis() + TEXT_WAIT_MS, phone.locked()});
+		}
 		if (k != null) {
 			safely(() -> phone.key(k));
 			return true;
@@ -203,6 +258,11 @@ final class PhoneScreen extends Screen {
 	@Override
 	public boolean charTyped(CharacterEvent e) {
 		String text = e.codepointAsString();
+		if (!textCame) {
+			textCame = true;
+			PocketPhone.LOGGER.info("Text comes from the game");
+		}
+		fromKeys.clear();
 		safely(() -> phone.typed(text));
 		return true;
 	}

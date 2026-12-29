@@ -137,6 +137,21 @@ public class PocketPhoneClient implements ClientModInitializer {
 		return phone.cloud.ready() ? "open" : "set-up";
 	}
 
+	/** For the test in the game: whether the game hands out text right now: "on", "off" or "not told". */
+	public static String textInput() {
+		return PhoneScreen.textInput();
+	}
+
+	/** For the test in the game: whether letters are made from keys when the game's text does not come. */
+	public static boolean lettersFromKeys() {
+		return McText.canMakeLetters();
+	}
+
+	/** For the test in the game: what stands in the text box that is being typed in; null when there is none. */
+	public static String typedText() {
+		return phone == null ? null : phone.focusText();
+	}
+
 	/** For the test in the game: what drawing the phone costs, as "0.42 ms, 1234 shapes". */
 	public static String drawing() {
 		PhoneScreen s = screen;
