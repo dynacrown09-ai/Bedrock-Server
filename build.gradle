@@ -20,6 +20,18 @@ loom {
 	}
 }
 
+// "./gradlew runClientGameTest" starts the real game, enters a world and uses the phone (src/gametest).
+// It is not part of the jar.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "pocketphone-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"

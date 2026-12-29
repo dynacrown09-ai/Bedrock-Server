@@ -46,6 +46,24 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ci-out"
           set -o pipefail
           ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-out/build.log"
+      # Starts the real game without a monitor, enters a world, right clicks with the phone and uses it.
+      # The pictures it takes are saved next to the build log.
+      - name: Try the phone in the game
+        id: game
+        if: ${{ success() }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          xvfb-run -a ./gradlew runClientGameTest --stacktrace > "$RUNNER_TEMP/ci-out/game.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/ci-out/game.log"; exit 1; }
+          cat build/run/clientGameTest/phone-test.txt
+      - name: Keep what the game showed
+        if: ${{ always() }}
+        run: |
+          cp build/run/clientGameTest/phone-test.txt "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
+          cp build/run/clientGameTest/screenshots/*.png "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
+          cp build/run/clientGameTest/logs/latest.log "$RUNNER_TEMP/ci-out/latest.log" 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/ci-out" || true
       - name: API probe
         if: ${{ always() && hashFiles('ci/probe.sh') != '' }}
         run: ./ci/probe.sh > "$RUNNER_TEMP/ci-out/probe.log" 2>&1 || true
