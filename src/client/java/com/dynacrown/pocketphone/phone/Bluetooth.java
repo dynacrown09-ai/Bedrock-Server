@@ -564,23 +564,7 @@ public final class Bluetooth {
 	/** Saves what arrived, after reading it as what it claims to be. The name it got, or null. */
 	private String keep(Transfer t, byte[] data) {
 		if (t.kind == Kind.PHOTO) return phone.host.savePhoto(t.peerName, data);
-		Path dir = Clip.dir(phone.host);
-		String tmp = "incoming.tmp";
-		try {
-			Files.createDirectories(dir);
-			Files.write(dir.resolve(tmp), data);
-			Clip clip = Clip.load(dir, tmp);
-			if (clip == null || clip.frames.isEmpty() || clip.w != Clip.W || clip.h != Clip.H) return null;
-			return Clip.save(dir, phone.host.nowMillis(), clip.frames);
-		} catch (IOException | RuntimeException e) {
-			return null;
-		} finally {
-			try {
-				Files.deleteIfExists(dir.resolve(tmp));
-			} catch (IOException e) {
-				// A leftover temporary file is not a video and is never listed.
-			}
-		}
+		return Clip.keep(Clip.dir(phone.host), phone.host.nowMillis(), data);
 	}
 
 	private void gamePacket(String from, Map<String, Object> p) {

@@ -82,6 +82,25 @@ public final class Clip {
 		for (int n = 2; Files.exists(dir.resolve(name)); n++) name = String.format("video-%013d-%d%s", now, n, EXT);
 		Path tmp = dir.resolve(name + ".tmp");
 		try (OutputStream raw = Files.newOutputStream(tmp)) {
+			write(raw, now, frames);
+		}
+		Files.move(tmp, dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		return name;
+	}
+
+	/** A video as the bytes of its file, without writing one. */
+	public static byte[] bytes(long now, List<int[]> frames) {
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		try {
+			write(out, now, frames);
+		} catch (IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+		return out.toByteArray();
+	}
+
+	private static void write(OutputStream raw, long now, List<int[]> frames) throws IOException {
+		{
 			DataOutputStream head = new DataOutputStream(raw);
 			head.write(MAGIC);
 			head.writeShort(W);
@@ -105,13 +124,44 @@ public final class Clip {
 			}
 			z.finish();
 		}
-		Files.move(tmp, dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-		return name;
 	}
 
 	/** Reads a whole video, or only its first {@code limit} pictures. Null when the file cannot be read. */
 	public static Clip load(Path dir, String name, int limit) {
 		try (InputStream raw = Files.newInputStream(dir.resolve(name))) {
+			return read(raw, limit);
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** Reads a video from the bytes of a file, as it comes from another phone or from DynaTok. Null when they are no video. */
+	public static Clip read(byte[] data) {
+		return data == null ? null : read(new java.io.ByteArrayInputStream(data), Integer.MAX_VALUE);
+	}
+
+	/**
+	 * Adds a video that came from somewhere else to the videos of this phone, under a name of its
+	 * own. Returns the name, or null when the bytes are no video or cannot be written.
+	 */
+	public static String keep(Path dir, long now, byte[] data) {
+		// Checked before anything is unpacked: exactly the camera's picture size, and no longer than it can film.
+		if (com.dynacrown.pocketphone.core.ClipBook.frames(data) < 0) return null;
+		try {
+			Files.createDirectories(dir);
+			String name = String.format("video-%013d%s", now, EXT);
+			for (int n = 2; Files.exists(dir.resolve(name)); n++) name = String.format("video-%013d-%d%s", now, n, EXT);
+			Path tmp = dir.resolve(name + ".tmp");
+			Files.write(tmp, data);
+			Files.move(tmp, dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			return name;
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	private static Clip read(InputStream raw, int limit) {
+		try {
 			DataInputStream head = new DataInputStream(raw);
 			byte[] magic = new byte[4];
 			head.readFully(magic);

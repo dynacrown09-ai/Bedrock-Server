@@ -8,11 +8,12 @@ import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** Everything the server does for the phone: routes packets to Messages and DynaBook and saves both. */
+/** Everything the server does for the phone: routes packets to Messages, DynaBook, DynaTok and Bluetooth, and saves what must be kept. */
 public final class PhoneServer {
 	public final MessageBook messages;
 	public final SocialBook social;
 	public final LinkBook link;
+	public final ClipBook clips;
 
 	/** Without knowledge of where players are: Bluetooth then reaches everyone who is online. */
 	public PhoneServer(MessageBook.Out out, LongSupplier clock) {
@@ -23,18 +24,21 @@ public final class PhoneServer {
 		messages = new MessageBook(out, clock);
 		social = new SocialBook(out, clock);
 		link = new LinkBook(out, clock, reach);
+		clips = new ClipBook(out, clock);
 	}
 
 	public void join(String id, String name) {
 		social.join(id, name);
 		messages.join(id, name);
 		link.join(id);
+		clips.join(id, name);
 	}
 
 	public void leave(String id) {
 		social.leave(id);
 		messages.leave(id);
 		link.leave(id);
+		clips.leave(id);
 	}
 
 	/** Handles one packet from a client. {@code id} must come from the connection. */
@@ -44,6 +48,8 @@ public final class PhoneServer {
 		String type = Json.str(p.get("t"), "");
 		if (type.startsWith(Protocol.BT)) {
 			link.handle(id, p);
+		} else if (type.startsWith(Protocol.TOK)) {
+			clips.handle(id, p);
 		} else if (type.startsWith(Protocol.DB)) {
 			social.handle(id, p);
 		} else {
@@ -52,7 +58,7 @@ public final class PhoneServer {
 	}
 
 	public boolean dirty() {
-		return messages.dirty() || social.dirty();
+		return messages.dirty() || social.dirty() || clips.dirty();
 	}
 
 	/** Loads both stores from a folder. Problems with one file do not stop the other from loading. */
@@ -72,6 +78,11 @@ public final class PhoneServer {
 				problem = new IOException("saved DynaBook posts were unreadable and have been set aside", e);
 			}
 		}
+		try {
+			clips.load(dir);
+		} catch (IOException e) {
+			problem = e;
+		}
 		if (problem != null) throw problem;
 	}
 
@@ -85,5 +96,6 @@ public final class PhoneServer {
 			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
 			social.saved();
 		}
+		if (clips.dirty()) clips.save(dir);
 	}
 }

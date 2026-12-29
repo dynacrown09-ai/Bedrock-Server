@@ -122,7 +122,7 @@ final class AppsTest {
 	/** ChatGPT is announced in the store, but cannot be got or opened for now. */
 	private static void heldBack(Path tmp) throws Exception {
 		Catalog.Item gpt = Catalog.find(Catalog.CHATGPT);
-		eq("soon: ChatGPT is held back, and nothing else", "true 19", Catalog.soon(Catalog.CHATGPT) + " " + Catalog.available());
+		eq("soon: ChatGPT is held back, and nothing else", "true 20", Catalog.soon(Catalog.CHATGPT) + " " + Catalog.available());
 		Sim sim = phone(tmp, "soon");
 		Phone p = sim.phone;
 		p.launch(new StoreApp());
@@ -153,7 +153,7 @@ final class AppsTest {
 		p.launch(new StoreItemApp(gpt));
 		eq("soon: and its page does not open it", false, sim.textDrawn("Open") || sim.textDrawn("Installed") || sim.textDrawn("Remove"));
 		p.launch(new StoreApp());
-		eq("soon: the count leaves it out", true, sim.textDrawn("1/19 installed"));
+		eq("soon: the count leaves it out", true, sim.textDrawn("1/20 installed"));
 		Catalog.soon(Catalog.CHATGPT, false);
 		try {
 			p.goHome();

@@ -49,6 +49,9 @@ usable phone so far.
   wrote, not what. See [Passcode and Bluetooth](#passcode-and-bluetooth) below.
 - Bluetooth (Settings, Connections): finds phones within 10 blocks; paired phones send each other
   photos and videos and play Three in a Row.
+- DynaTok (from the store): the videos players filmed with their phones, one after the other. Like,
+  comment, save a video to the phone, post your own, and send a video as a link that opens it. See
+  [DynaTok](#dynatok) below.
 - Settings
 
 ## Trying the phone without Minecraft
@@ -138,6 +141,42 @@ Accept and No. Pairing is remembered (up to 12 phones) and can be undone with "F
   files, and play their moves; Alex sends a photo a few seconds after pairing. Mina stands too far.
   In the game this needs the Minecraft side that is not written yet (see Status): the server must
   tell `PhoneServer` who is near whom, and the client must list the phones nearby.
+
+## DynaTok
+
+A place for the videos players film with the phone's Camera. It is in the DynaAPP Store, under
+Social, and is not one of the 100 planned apps.
+
+![DynaTok: a video, its comments, sending the link, the link in a chat](docs/dynatok.png)
+
+- **Watching.** One video fills the page: who posted it, how long ago, the text, likes, comments
+  and views. Down, the wheel, a swipe up or the arrow at the bottom shows the next one; Space or a
+  tap on the picture pauses. Videos repeat. The phone fetches the video on screen and the one after
+  it, in parts of 45 KB, and keeps six in memory.
+- **Like, comment, save.** The heart likes and unlikes. The bubble opens the comments (50 a video,
+  160 characters each). "Save" puts the video among the phone's own videos in Photos, where it
+  plays like one you filmed.
+- **Posting.** "+" lists the videos on the phone; choose one, write up to 80 characters, press
+  Post. The video goes up in the background, a chunk a tick, and the others on the server see it at
+  once. The bin in the header deletes your own video after asking.
+- **Links.** "Send" shows the link (`dynatok://v/<number>`), copies it, or sends it to a contact as
+  a message. In a chat, a message that is only a link shows as a card, "DynaTok video / Tap to
+  watch"; a link inside a sentence makes the whole bubble tappable. The tap opens DynaTok at that
+  video. Without the app, the tap leads to its page in the store. A link to a deleted video says
+  "This video is gone".
+- **Notices.** The author hears when someone likes or comments, and a tap on the notice opens the
+  video.
+- **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
+  700 KB each, in `dynatok.json` and one file per video. It takes only what is a video in the
+  Camera's format (54 x 30 pictures, at most 200 of them, nothing before or after), counts each
+  player once as a viewer and never the author, lets only the author delete, and limits how often
+  a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
+  same way before it shows or saves anything.
+- "Videos" are what the phone's Camera films: the view of the world, 54 x 30 pixels, 10 pictures
+  a second, up to 20 seconds, without sound. It is not a recording of the full game screen.
+- In the preview, Steve, Mina and Alex have four videos up, filmed in the pretend world. They
+  watch, like and comment on what you post, and "A friend sends a video link" makes Steve send
+  one. In the game this needs the Minecraft side that is not written yet (see Status).
 
 ## The 100 apps
 
@@ -302,7 +341,7 @@ Open the latest run under the Actions tab and download the artifact `pocketphone
 ## Layout
 
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores,
-  the Bluetooth relay)
+  the Bluetooth relay, the DynaTok videos)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `preview/`: the stand-alone preview and checks
 - `backend/`: the ChatGPT server (Python, FastAPI): `app/` the server, `tests/` its tests

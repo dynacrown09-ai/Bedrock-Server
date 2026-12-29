@@ -10,6 +10,7 @@ import java.util.Map;
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.PhoneServer;
 import com.dynacrown.pocketphone.core.Protocol;
+import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Host;
 import com.dynacrown.pocketphone.phone.Social;
 
@@ -191,9 +192,20 @@ final class FakeHost implements Host {
 			btBot(id, p);
 			return;
 		}
-		if (!seeding) react(id, p);
+		if (!seeding) {
+			react(id, p);
+			tokReact(id, p);
+		}
 		if (!Protocol.MSG.equals(Json.str(p.get("t"), "")) || !ME.equals(Json.str(p.get("f"), ""))) return;
 		if (seeding || id.equals(OLD)) return;
+		// A link to a video: the friend taps it, which counts as watching, and likes it.
+		long video = com.dynacrown.pocketphone.phone.Tok.linkIn(Json.str(p.get("x"), ""));
+		if (video > 0) {
+			later.add(new Later(tick + 25, () -> tokSay(id, Protocol.TOK_VIEW, "id", video)));
+			later.add(new Later(tick + 60, () -> tokLike(id, video)));
+			later.add(new Later(tick + 70, () -> book.handle(id, Json.write(Json.map("t", Protocol.SEND, "to", ME, "text", "haha, watched it twice")))));
+			return;
+		}
 		String reply = REPLIES[replyIdx++ % REPLIES.length];
 		later.add(new Later(tick + 30, () -> book.handle(id, Json.write(Json.map("t", Protocol.SEND, "to", ME, "text", reply)))));
 	}
@@ -319,7 +331,119 @@ final class FakeHost implements Host {
 
 	@Override
 	public void send(String json) {
-		if (serverMod) book.handle(ME, json);
+		if (!serverMod) return;
+		boolean tok = json.startsWith("{\"t\":\"" + Protocol.TOK);
+		if (tok && tokDeaf) return;
+		if (tok) tokSeed();
+		book.handle(ME, json);
+	}
+
+	// ------------------------------------------------------------------ DynaTok
+	// The scripted players have videos up: flights through the same pretend world, filmed by the
+	// preview itself the first time the app is used, and put up through the same server code a
+	// phone uses. They like, comment on and watch what we post.
+
+	private static List<byte[]> botClips;
+	private boolean tokSeeded;
+	/** False: the scripted players leave our videos alone. */
+	boolean tokReacts = true;
+	/** True: the server swallows everything about DynaTok, as one that hangs would. */
+	boolean tokDeaf;
+
+	/** One flight: where it starts, which way it looks, how it moves and turns per picture. */
+	private static byte[] film(World world, int frames, double x, double z, double yaw, double pace, double turn, int dim, long clock, boolean rain) {
+		List<int[]> out = new ArrayList<>();
+		for (int f = 0; f < frames; f++) {
+			int[] px = new int[Clip.W * Clip.H];
+			world.render(px, Clip.W, Clip.H, x, z, yaw, dim, clock + 2L * f, rain);
+			for (int i = 0; i < px.length; i++) px[i] |= 0xFF000000;
+			out.add(px);
+			yaw += turn;
+			x += -Math.sin(Math.toRadians(yaw)) * pace;
+			z += Math.cos(Math.toRadians(yaw)) * pace;
+		}
+		return Clip.bytes(1_766_000_000_000L, out);
+	}
+
+	private static synchronized List<byte[]> botClips() {
+		if (botClips == null) {
+			World w = new World();
+			botClips = List.of(
+				film(w, 60, 128.5, -342.5, 140, 0.55, 0.0, World.dimOf("minecraft:overworld"), 12_300, false),
+				film(w, 70, 90.5, -300.5, 20, 0.0, 5.2, World.dimOf("minecraft:the_nether"), 6000, false),
+				film(w, 50, 160.5, -380.5, 250, 0.35, -1.1, World.dimOf("minecraft:overworld"), 6000, true),
+				film(w, 80, 128.5, -342.5, 0, 0.25, 2.4, World.dimOf("minecraft:overworld"), 1000, false));
+		}
+		return botClips;
+	}
+
+	private void tokSay(String bot, String type, Object... kv) {
+		Map<String, Object> m = Json.map(kv);
+		m.put("t", type);
+		book.handle(bot, Json.write(m));
+	}
+
+	private final java.util.Set<String> tokLiked = new java.util.HashSet<>();
+
+	/** A like, once: liking twice would take it back. */
+	private void tokLike(String bot, long video) {
+		if (tokLiked.add(bot + video)) tokSay(bot, Protocol.TOK_LIKE, "id", video);
+	}
+
+	/** A scripted player puts a video up, chunk by chunk, as a phone does. */
+	private void tokPost(String bot, byte[] data, String text) {
+		int per = Protocol.TOK_CHUNK_BYTES, parts = (data.length + per - 1) / per;
+		tokSay(bot, Protocol.TOK_UP, "size", data.length, "parts", parts, "text", text);
+		for (int i = 0; i < parts; i++) {
+			tokSay(bot, Protocol.TOK_CHUNK, "i", i, "d", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOfRange(data, i * per, Math.min(data.length, (i + 1) * per))));
+		}
+	}
+
+	/** The videos that are up before we come: four, numbered 1 to 4, oldest first. */
+	void tokSeed() {
+		if (tokSeeded) return;
+		tokSeeded = true;
+		boolean was = seeding;
+		seeding = true;
+		List<byte[]> clips = botClips();
+		String[] who = {STEVE, MINA, ALEX, STEVE};
+		String[] text = {"Sunset run down to the river", "Do NOT go in here without fire resistance", "Rainy day at the base", "Morning lap around spawn"};
+		long[] ago = {-26 * 3600_000L, -7 * 3600_000L, -95 * 60_000L, -8 * 60_000L};
+		for (int i = 0; i < clips.size(); i++) {
+			skew = ago[i];
+			tokPost(who[i], clips.get(i), text[i]);
+		}
+		skew = -6 * 3600_000L;
+		for (String bot : new String[] {ALEX, STEVE, MINA}) {
+			for (long id = 1; id <= 3; id++) tokSay(bot, Protocol.TOK_VIEW, "id", id);
+		}
+		tokLike(ALEX, 1);
+		tokLike(MINA, 1);
+		tokSay(MINA, Protocol.TOK_COMMENT, "id", 1, "text", "the light on the water!");
+		tokLike(STEVE, 2);
+		tokLike(ALEX, 2);
+		skew = -6 * 3600_000L + 5000;
+		tokSay(ALEX, Protocol.TOK_COMMENT, "id", 2, "text", "lost my whole inventory there once");
+		tokSay(STEVE, Protocol.TOK_COMMENT, "id", 2, "text", "worth it for the quartz");
+		tokLike(MINA, 3);
+		skew = 0;
+		seeding = was;
+	}
+
+	/** Steve sends a message with a link to one of the videos, as a friend would. */
+	void friendSendsVideo() {
+		tokSeed();
+		incoming(STEVE, com.dynacrown.pocketphone.phone.Tok.link(2));
+	}
+
+	private void tokReact(String bot, Map<String, Object> p) {
+		if (!tokReacts || !Protocol.TOK_NEW.equals(Json.str(p.get("t"), "")) || !ME.equals(Json.str(p.get("a"), ""))) return;
+		long video = Json.num(p.get("id"), 0);
+		int n = bot.equals(ALEX) ? 0 : bot.equals(STEVE) ? 1 : bot.equals(MINA) ? 2 : -1;
+		if (n < 0) return;
+		later.add(new Later(tick + 20 + n * 20, () -> tokSay(bot, Protocol.TOK_VIEW, "id", video)));
+		if (n != 1) later.add(new Later(tick + 40 + n * 35, () -> tokLike(bot, video)));
+		else later.add(new Later(tick + 90, () -> tokSay(bot, Protocol.TOK_COMMENT, "id", video, "text", "this is so cool")));
 	}
 
 	@Override

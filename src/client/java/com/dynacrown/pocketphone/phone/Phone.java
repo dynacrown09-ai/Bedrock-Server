@@ -18,6 +18,7 @@ import com.dynacrown.pocketphone.phone.apps.PostApp;
 import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 import com.dynacrown.pocketphone.phone.apps.TimersApp;
+import com.dynacrown.pocketphone.phone.apps.TokApp;
 
 /**
  * The phone itself: owns the screen stack, routes input, draws the frame, status bar and
@@ -52,6 +53,7 @@ public final class Phone {
 	public final TimersApp.State timers = new TimersApp.State();
 	public final DeathApp.Watch deaths = new DeathApp.Watch();
 	public final Bluetooth bluetooth = new Bluetooth(this);
+	public final Tok tok;
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
 	public final Installer installer = new Installer();
@@ -87,6 +89,7 @@ public final class Phone {
 		this.store = Store.load(host.dataDir());
 		this.messages = new Messages(host);
 		this.social = new Social(host);
+		this.tok = new Tok(host);
 		this.assistant = new Assistant(host, store);
 		assistant.situation = () -> GptApp.situation(this);
 		assistant.onReply = this::assistantReplied;
@@ -162,6 +165,7 @@ public final class Phone {
 	public void connected() {
 		messages.reset();
 		social.reset();
+		tok.reset();
 		notices.clear();
 		mobAlarm.reset();
 		if (host.serverHasMod()) {
@@ -345,6 +349,11 @@ public final class Phone {
 			bluetooth.onPacket(p);
 			return;
 		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.TOK)) {
+			Tok.Note n = tok.apply(p);
+			if (n != null) tokNote(n);
+			return;
+		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {
 			Social.Note n = social.apply(p);
 			if (n != null) socialNote(n);
@@ -390,6 +399,29 @@ public final class Phone {
 	private void openAssistant() {
 		goHome();
 		launch(new GptApp());
+	}
+
+	private void tokNote(Tok.Note n) {
+		boolean inApp = visible && !locked && Catalog.TOK_NAME.equals(current().usageName());
+		switch (n.kind()) {
+			case "posted" -> {
+				if (inApp) toast("Your video is up");
+				else notify(Catalog.TOK_NAME, "Your video is up", () -> TokApp.open(this, n.id()));
+			}
+			case "failed", "error" -> {
+				sound(Host.Sound.ERROR);
+				if (inApp) toast(n.from());
+				else if (n.kind().equals("failed")) notify(Catalog.TOK_NAME, n.from(), null);
+			}
+			case "like", "comment" -> {
+				// A phone without the app hears nothing about it.
+				if (!store.installed(Catalog.TOK)) return;
+				String who = messages.name(n.from());
+				notify(who, n.kind().equals("like") ? "liked your video" : "commented on your video", () -> TokApp.open(this, n.id()));
+			}
+			default -> {
+			}
+		}
 	}
 
 	private void socialNote(Social.Note n) {
@@ -462,6 +494,7 @@ public final class Phone {
 		timers.tick(this);
 		deaths.tick(this);
 		bluetooth.tick();
+		tok.tick();
 		for (String id : installer.finished(host.nowMillis())) installed(id);
 		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {

@@ -386,7 +386,7 @@ public final class SelfTest {
 	/** Every wallpaper draws at any size and time; the moving ones move and repeat after a minute. */
 	/** The DynaAPP Store and the apps that come from it. */
 	private static void store(Path tmp) throws Exception {
-		eq("store has twenty apps", 20, Catalog.ITEMS.size());
+		eq("store has twenty-one apps", 21, Catalog.ITEMS.size());
 		java.util.Set<String> ids = new java.util.HashSet<>(), names = new java.util.HashSet<>();
 		for (Catalog.Item i : Catalog.ITEMS) {
 			ids.add(i.id());
@@ -394,7 +394,7 @@ public final class SelfTest {
 			eq(i.name() + " can be opened", true, i.make().get() != null);
 			eq(i.name() + " label fits under an icon", true, i.label().length() <= 7);
 		}
-		eq("store ids and names are all different", "20 20", ids.size() + " " + names.size());
+		eq("store ids and names are all different", "21 21", ids.size() + " " + names.size());
 		eq("unknown app is not in the store", null, Catalog.find("nope"));
 		eq("size text", "860 KB|1.2 MB", Catalog.sizeText(860) + "|" + Catalog.sizeText(1200));
 
@@ -1504,6 +1504,7 @@ public final class SelfTest {
 		store(tmp);
 		hundred(tmp);
 		LinkTest.run(tmp);
+		TokTest.run(tmp);
 		video(tmp);
 		// The store holds ChatGPT back for now. The app itself is checked as before, released for the time of its checks.
 		Catalog.soon(Catalog.CHATGPT, false);

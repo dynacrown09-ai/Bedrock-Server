@@ -12,12 +12,20 @@ import com.dynacrown.pocketphone.phone.Theme;
 /** DynaAPP Store: the list of apps and games that can be added to the phone. */
 public final class StoreApp extends App {
 	private static final int ROW = 35;
-	private static final String[] FILTERS = {"All", Catalog.GAMES, Catalog.TOOLS};
+	private static final String[] FILTERS = {"All", Catalog.GAMES, Catalog.TOOLS, Catalog.SOCIAL};
+	/** Where each filter starts and how wide it is: as wide as its word needs. */
+	private static final int[] FILTER_X = {4, 22, 58, 91}, FILTER_W = {16, 34, 31, 31};
 	static final int PILL_W = 34;
 	static final int PILL_H = 13;
 
 	private final Scroller scroll = new Scroller();
 	private int filter;
+
+	/** Shows one group: 0 all, 1 games, 2 tools, 3 social. */
+	public void showFilter(int f) {
+		filter = Math.max(0, Math.min(FILTERS.length - 1, f));
+		scroll.toTop();
+	}
 
 	@Override
 	public String title() {
@@ -89,9 +97,8 @@ public final class StoreApp extends App {
 		y += 20;
 
 		// Filter.
-		int cw = (Phone.W - 10 - 2 * 4) / 3;
 		for (int i = 0; i < FILTERS.length; i++) {
-			int x = 5 + i * (cw + 4);
+			int x = FILTER_X[i], cw = FILTER_W[i];
 			boolean on = filter == i;
 			boolean hot = over(mx, my, x, y, cw, 14);
 			Draw.round(g, x, y, cw, 14, 5, on ? accent() : hot ? Theme.CARD_HI : Theme.CARD);

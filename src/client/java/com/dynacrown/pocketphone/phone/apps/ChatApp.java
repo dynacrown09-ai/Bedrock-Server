@@ -15,6 +15,7 @@ import com.dynacrown.pocketphone.phone.Scroller;
 import com.dynacrown.pocketphone.phone.Store;
 import com.dynacrown.pocketphone.phone.TextField;
 import com.dynacrown.pocketphone.phone.Theme;
+import com.dynacrown.pocketphone.phone.Tok;
 
 public final class ChatApp extends App {
 	/** A location shared in a message. */
@@ -56,7 +57,8 @@ public final class ChatApp extends App {
 	/** One-line summary of a message for lists and notifications. */
 	public static String preview(String text) {
 		Loc l = Loc.parse(text);
-		return l == null ? text : "Location: " + l.name();
+		if (l != null) return "Location: " + l.name();
+		return text.trim().equals(Tok.link(Tok.linkIn(text))) ? Catalog.TOK_NAME + " video" : text;
 	}
 
 	@Override
@@ -123,7 +125,7 @@ public final class ChatApp extends App {
 		for (int i = 0; i < msgs.size(); i++) {
 			Messages.Msg m = msgs.get(i);
 			Loc loc = Loc.parse(m.text);
-			heights[i] = loc != null ? 34 : lines(g, m).size() * 10 + 6;
+			heights[i] = loc != null ? 34 : videoOnly(m) ? 24 : lines(g, m).size() * 10 + 6 + (Tok.linkIn(m.text) > 0 ? 11 : 0);
 			total += heights[i] + 3;
 		}
 		scroll.view(top, h);
@@ -149,15 +151,32 @@ public final class ChatApp extends App {
 					g.text(Draw.fit(g, loc.x() + " " + loc.y() + " " + loc.z(), BUBBLE_W - 10), bx + 5, y + 14, 0xD0FFFFFF);
 					g.text(m.mine ? Ui.dimName(loc.dim()) : "Tap to save", bx + 5, y + 24, 0xA0FFFFFF);
 					if (!m.mine) hit(bx, y, BUBBLE_W, bh, () -> saveLocation(loc));
+				} else if (videoOnly(m)) {
+					// A link to a DynaTok video and nothing else: a card to tap.
+					int cw = 24 + g.textWidth(Catalog.TOK_NAME + " video") + 7;
+					int bx = m.mine ? Phone.W - 5 - cw : 5;
+					long video = Tok.linkIn(m.text);
+					Draw.round(g, bx, y, cw, bh, 5, bg);
+					Draw.circle(g, bx + 12, y + 12, 8, 0x40000000);
+					VideoApp.playMark(g, bx + 10, y + 7, Theme.WHITE);
+					g.text(Catalog.TOK_NAME + " video", bx + 24, y + 4, Theme.WHITE);
+					g.text("Tap to watch", bx + 24, y + 14, 0xC0FFFFFF);
+					hit(bx, y, cw, bh, () -> openVideo(video));
 				} else {
 					List<String> lines = lines(g, m);
-					int bw = 0;
+					long video = Tok.linkIn(m.text);
+					int bw = video > 0 ? g.textWidth("> Tap to watch") : 0;
 					for (String l : lines) bw = Math.max(bw, g.textWidth(l));
 					bw += 10;
 					int bx = m.mine ? Phone.W - 5 - bw : 5;
 					Draw.round(g, bx, y, bw, bh, 5, bg);
 					for (int k = 0; k < lines.size(); k++) {
 						g.text(lines.get(k), bx + 5, y + 4 + k * 10, Theme.WHITE);
+					}
+					if (video > 0) {
+						// A link inside a longer message: the whole bubble opens it.
+						g.text("> Tap to watch", bx + 5, y + 5 + lines.size() * 10, 0xC0FFFFFF);
+						hit(bx, y, bw, bh, () -> openVideo(video));
 					}
 				}
 			}
@@ -180,6 +199,17 @@ public final class ChatApp extends App {
 			phone.click();
 			submit();
 		});
+	}
+
+	/** True for a message that is a link to a video and nothing more. */
+	private static boolean videoOnly(Messages.Msg m) {
+		long video = Tok.linkIn(m.text);
+		return video > 0 && m.text.trim().equals(Tok.link(video));
+	}
+
+	private void openVideo(long video) {
+		phone.click();
+		TokApp.open(phone, video);
 	}
 
 	/** Wrapped lines of a message; worked out once, not every frame. */

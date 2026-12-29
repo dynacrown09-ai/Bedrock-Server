@@ -708,6 +708,7 @@ public final class PreviewServer {
 				default -> "do you have spare iron?";
 			});
 			case "post" -> sim.host.friendPosts();
+			case "video" -> sim.host.friendSendsVideo();
 			case "close" -> {
 				if (sim.open) sim.closePhone();
 				else sim.openPhone();

@@ -93,4 +93,53 @@ public final class Protocol {
 	public static final int BT_MAX_BYTES = 4_000_000;
 	/** Packets one player may send in a second; a transfer sends 40. */
 	public static final int BT_PACKETS_PER_SECOND = 80;
+
+	// --- DynaTok: short videos that every player on the server can watch, like and comment on.
+	public static final String TOK = "tok.";
+	// client -> server
+	public static final String TOK_SYNC = "tok.sync";
+	/** A video is announced ({@code size}, {@code parts}, {@code text}) and then sent in chunks. */
+	public static final String TOK_UP = "tok.up";
+	public static final String TOK_CHUNK = "tok.chunk";
+	public static final String TOK_LIKE = "tok.like";
+	public static final String TOK_COMMENT = "tok.comment";
+	/** Asks for one video's facts and comments; this is what opening a link does. */
+	public static final String TOK_OPEN = "tok.open";
+	/** Asks for one part of a video's pictures. */
+	public static final String TOK_GET = "tok.get";
+	public static final String TOK_DELETE = "tok.del";
+	/** "I watched this one." Counted once for each player. */
+	public static final String TOK_VIEW = "tok.view";
+	// server -> client
+	public static final String TOK_STATE = "tok.state";
+	public static final String TOK_NEW = "tok.new";
+	public static final String TOK_UPDATE = "tok.upd";
+	public static final String TOK_COMMENTED = "tok.cmt";
+	public static final String TOK_DETAIL = "tok.detail";
+	public static final String TOK_PART = "tok.part";
+	public static final String TOK_GONE = "tok.gone";
+	/** The end of an upload: {@code ok} and the new {@code id}, or {@code text} saying what went wrong. */
+	public static final String TOK_DONE = "tok.done";
+	public static final String TOK_NOTE = "tok.note";
+	public static final String TOK_ERROR = "tok.err";
+
+	/** What a link to a video looks like in a message: this, followed by the video's number. */
+	public static final String TOK_LINK = "dynatok://v/";
+	/** A video file: these four letters, then picture size, pictures a second and their number. */
+	public static final String CLIP_MAGIC = "PPV1";
+	public static final int CLIP_FPS = 10;
+	public static final int CLIP_MAX_FRAMES = 200;
+	/** No file of {@link #CLIP_MAX_FRAMES} pictures is larger than this. */
+	public static final int TOK_MAX_BYTES = 700_000;
+	/** Bytes in one chunk of an upload (8000 characters), and in one part of a download (60 000). */
+	public static final int TOK_CHUNK_BYTES = 6000;
+	public static final int TOK_PART_BYTES = 45_000;
+	public static final int TOK_MAX_TEXT = 80;
+	/** Videos kept on the server; the oldest are dropped. And how many one player may have up. */
+	public static final int TOK_KEPT = 60;
+	public static final int TOK_PER_PLAYER = 10;
+	/** Newest videos sent to a client when it opens the app. */
+	public static final int TOK_SYNCED = 30;
+	/** Shortest time between two videos by the same player, in milliseconds. */
+	public static final long TOK_COOLDOWN_MS = 10_000;
 }

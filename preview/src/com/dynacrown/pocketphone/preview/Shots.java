@@ -48,6 +48,10 @@ import com.dynacrown.pocketphone.phone.apps.SnakeApp;
 import com.dynacrown.pocketphone.phone.apps.StoreApp;
 import com.dynacrown.pocketphone.phone.apps.StoreItemApp;
 import com.dynacrown.pocketphone.phone.apps.TorchApp;
+import com.dynacrown.pocketphone.phone.apps.TokApp;
+import com.dynacrown.pocketphone.phone.apps.TokCommentsApp;
+import com.dynacrown.pocketphone.phone.apps.TokPostApp;
+import com.dynacrown.pocketphone.phone.apps.TokShareApp;
 import com.dynacrown.pocketphone.phone.apps.TrackerApp;
 import com.dynacrown.pocketphone.phone.apps.VideoApp;
 import com.dynacrown.pocketphone.phone.apps.MunchApp;
@@ -339,6 +343,7 @@ public final class Shots {
 		shot(sim, "70-chatgpt-offline", "ChatGPT: server not reachable");
 		hundred(sim);
 		link(sim);
+		tok(sim);
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -363,6 +368,69 @@ public final class Shots {
 	}
 
 	/** Lets the ChatGPT app's requests come back. */
+	/** DynaTok: the videos, comments, sharing, posting, and a link in a chat. */
+	private static void tok(Sim sim) throws IOException {
+		Phone p = sim.phone;
+		for (int i = 0; i < 400; i++) sim.tick();
+		StoreApp store = new StoreApp();
+		open(sim, store);
+		store.showFilter(3);
+		shot(sim, "a0-store-social", "Store: Social");
+		p.store.install(Catalog.TOK);
+		TokApp app = new TokApp();
+		open(sim, app);
+		settle(sim);
+		for (int i = 0; i < 31; i++) {
+			sim.host.manualNow += 100;
+			sim.render(-100, -100);
+		}
+		shot(sim, "a1-tok", "DynaTok: a video");
+		app.like();
+		app.step(1);
+		app.step(1);
+		settle(sim);
+		for (int i = 0; i < 24; i++) {
+			sim.host.manualNow += 100;
+			sim.render(-100, -100);
+		}
+		shot(sim, "a2-tok-next", "DynaTok: further down");
+		p.launch(new TokCommentsApp(2));
+		settle(sim);
+		shot(sim, "a3-tok-comments", "DynaTok: comments");
+		p.back();
+		TokShareApp share = new TokShareApp(2);
+		p.launch(share);
+		shot(sim, "a4-tok-share", "DynaTok: send or copy the link");
+		share.sendTo(FakeHost.ALEX);
+		for (int i = 0; i < 400; i++) sim.tick();
+		p.back();
+		List<String> clips = Clip.list(Clip.dir(sim.host));
+		if (!clips.isEmpty()) {
+			TokPostApp post = new TokPostApp();
+			p.launch(post);
+			post.caption("Look what I found");
+			shot(sim, "a5-tok-post", "DynaTok: post a video");
+			post.post();
+			for (int i = 0; i < 400; i++) {
+				sim.host.manualNow += 50;
+				sim.tick();
+				sim.render(-100, -100);
+			}
+			for (int i = 0; i < 8; i++) {
+				sim.host.manualNow += 100;
+				sim.render(-100, -100);
+			}
+			shot(sim, "a6-tok-mine", "DynaTok: my video, liked");
+		}
+		for (int i = 0; i < 400; i++) sim.tick();
+		sim.host.friendSendsVideo();
+		for (int i = 0; i < 3; i++) sim.tick();
+		open(sim, new ChatApp(FakeHost.STEVE));
+		for (int i = 0; i < 400; i++) sim.tick();
+		shot(sim, "a7-tok-link", "A video link in a chat");
+		p.goHome();
+	}
+
 	/** The passcode and Bluetooth. */
 	private static void link(Sim sim) throws IOException {
 		Phone p = sim.phone;
