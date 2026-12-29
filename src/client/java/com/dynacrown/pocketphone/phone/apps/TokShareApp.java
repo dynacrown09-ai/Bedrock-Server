@@ -86,7 +86,7 @@ public final class TokShareApp extends App {
 				boolean done = sent.contains(c.id);
 				boolean hot = !done && over(mx, my, 5, y, Phone.W - 10, 20);
 				Draw.round(g, 5, y, Phone.W - 10, 20, 6, hot ? Theme.CARD_HI : Theme.CARD);
-				Ui.avatar(g, c.name, 16, y + 10, 6);
+				Ui.avatar(g, phone, c.id, c.name, 16, y + 10, 6);
 				g.text(Draw.fit(g, c.name, Phone.W - 64), 27, y + 6, Theme.TEXT);
 				if (done) {
 					Draw.textR(g, "Sent", Phone.W - 12, y + 6, Theme.GREEN);

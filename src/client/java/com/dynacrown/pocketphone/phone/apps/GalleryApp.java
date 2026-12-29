@@ -20,8 +20,9 @@ public final class GalleryApp extends App {
 	private static final int TH = 12;
 	private static final int CELL_W = TW * 2;
 	private static final int CELL_H = TH * 2;
-	private static final int VW = 58;
-	private static final int VH = 36;
+	/** A photo is shown with one of its pixels for one of the screen. */
+	private static final int VW = 116;
+	private static final int VH = 72;
 
 	private final Scroller scroll = new Scroller();
 	private final Consumer<String> onPick;
@@ -205,17 +206,17 @@ public final class GalleryApp extends App {
 
 	private void viewer(Gfx g, int mx, int my, List<String> photos) {
 		int top = Phone.TOP;
-		int x = (Phone.W - VW * 2) / 2;
+		int x = (Phone.W - VW) / 2;
 		int y = top + 8;
 		int[] px = phone.host.photoPixels(viewing, VW, VH);
 		if (px != null) {
-			Draw.image(g, px, VW, VH, x, y, 2);
+			Draw.image(g, px, VW, VH, x, y, 1);
 		} else {
-			g.fill(x, y, VW * 2, VH * 2, Theme.CARD);
-			Draw.textC(g, "Loading...", Phone.W / 2, y + VH - 4, Theme.DIM);
+			g.fill(x, y, VW, VH, Theme.CARD);
+			Draw.textC(g, "Loading...", Phone.W / 2, y + VH / 2 - 4, Theme.DIM);
 		}
 		int idx = photos.indexOf(viewing);
-		y += VH * 2 + 8;
+		y += VH + 8;
 		Draw.textC(g, (idx + 1) + " of " + photos.size(), Phone.W / 2, y, Theme.SUB);
 		y += 12;
 		Draw.textC(g, Draw.fit(g, viewing, Phone.W - 12), Phone.W / 2, y, Theme.DIM);

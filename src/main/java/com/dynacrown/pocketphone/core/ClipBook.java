@@ -246,13 +246,25 @@ public final class ClipBook {
 			m.put("t", Protocol.TOK_NEW);
 			out.send(to, Json.write(m));
 		}
-		while (videos.size() > Protocol.TOK_KEPT) remove(videos.get(0));
+		while (videos.size() > Protocol.TOK_KEPT || videos.size() > 1 && bytes() > Protocol.TOK_TOTAL_BYTES) remove(videos.get(0));
+	}
+
+	/** What all videos take together. */
+	private long bytes() {
+		long sum = 0;
+		for (Video each : videos) sum += each.data.length;
+		return sum;
 	}
 
 	/**
 	 * The number of pictures in a video file, or -1 when the bytes are not a video the phone's camera
 	 * could have made. Unpacks no more than a video of full length can hold, whatever the file claims.
 	 */
+	/** Pictures a second of a video that {@link #frames} accepted. */
+	public static int fps(byte[] data) {
+		return data == null || data.length < 9 ? Protocol.CLIP_FPS_OLD : data[8] & 255;
+	}
+
 	public static int frames(byte[] data) {
 		int head = 19;
 		if (data == null || data.length <= head) return -1;
@@ -261,7 +273,11 @@ public final class ClipBook {
 		}
 		int w = (data[4] & 255) << 8 | (data[5] & 255), h = (data[6] & 255) << 8 | (data[7] & 255), fps = data[8] & 255;
 		int count = (data[9] & 255) << 8 | (data[10] & 255);
-		if (w != Protocol.IMG_W || h != Protocol.IMG_H || fps != Protocol.CLIP_FPS || count < 1 || count > Protocol.CLIP_MAX_FRAMES) return -1;
+		boolean full = w == Protocol.CLIP_W && h == Protocol.CLIP_H, old = w == Protocol.CLIP_W / 2 && h == Protocol.CLIP_H / 2;
+		// Twenty seconds at most, at either speed.
+		boolean slow = fps == Protocol.CLIP_FPS_OLD;
+		int most = slow ? Protocol.CLIP_MAX_FRAMES * Protocol.CLIP_FPS_OLD / Protocol.CLIP_FPS : Protocol.CLIP_MAX_FRAMES;
+		if (!full && !old || !slow && fps != Protocol.CLIP_FPS || count < 1 || count > most) return -1;
 		long want = (long) count * w * h * 2, got = 0;
 		Inflater inf = new Inflater();
 		try {
@@ -387,6 +403,7 @@ public final class ClipBook {
 		m.put("nc", v.comments.size());
 		m.put("views", v.viewers.size());
 		m.put("frames", v.frames);
+		m.put("fps", fps(v.data));
 		m.put("size", v.data.length);
 		return m;
 	}
@@ -472,7 +489,7 @@ public final class ClipBook {
 			}
 			videos.add(v);
 		}
-		while (videos.size() > Protocol.TOK_KEPT) videos.remove(0);
+		while (videos.size() > Protocol.TOK_KEPT || videos.size() > 1 && bytes() > Protocol.TOK_TOTAL_BYTES) videos.remove(0);
 		nextId = Math.max(Json.num(root.get("nextId"), 1), maxId + 1);
 		dirty = false;
 	}

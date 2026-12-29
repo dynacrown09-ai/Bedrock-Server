@@ -164,7 +164,8 @@ public final class PreviewServer {
 	public static void main(String[] args) throws IOException {
 		int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
 		Path data = Path.of(args.length > 1 ? args[1] : "preview/out/data-live");
-		sim = new Sim(data, 1);
+		sim = new Sim(data, 1, true);
+		sim.phone.motion = true;
 		sim.demoData();
 		// The pretend player strolls about. The page draws the world itself from a few numbers
 		// (see world()), so a moving world costs no pictures on the line.
@@ -709,6 +710,9 @@ public final class PreviewServer {
 			});
 			case "post" -> sim.host.friendPosts();
 			case "video" -> sim.host.friendSendsVideo();
+			case "call" -> sim.host.friendCalls(FakeHost.STEVE, false);
+			case "videocall" -> sim.host.friendCalls(FakeHost.ALEX, true);
+			case "hangup" -> sim.host.friendHangsUp();
 			case "close" -> {
 				if (sim.open) sim.closePhone();
 				else sim.openPhone();

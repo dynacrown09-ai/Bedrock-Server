@@ -21,8 +21,9 @@ import com.dynacrown.pocketphone.phone.Theme;
  */
 public final class CameraApp extends App {
 	/** A video shorter than this is thrown away: it was a slip of the finger. */
-	private static final int MIN_FRAMES = 5;
-	private static final int VX = (Phone.W - Clip.W * 2) / 2;
+	/** Half a second. */
+	private static final int MIN_FRAMES = Clip.FPS / 2;
+	private static final int VX = (Phone.W - Clip.W) / 2;
 	private static final int VY = 38;
 
 	private boolean selfie;
@@ -61,8 +62,8 @@ public final class CameraApp extends App {
 
 	@Override
 	public void tick() {
-		// Every second tick: that is the speed of a video, and plenty for a viewfinder.
-		if (++ticks % 2 != 0 && view != null) return;
+		// Every tick: the speed of a video, and of the viewfinder.
+		ticks++;
 		view = phone.host.viewPixels(Clip.W, Clip.H, selfie);
 		if (filming == null) return;
 		if (view == null) {
@@ -149,10 +150,10 @@ public final class CameraApp extends App {
 		}
 
 		// Viewfinder.
-		int vw = Clip.W * 2, vh = Clip.H * 2;
+		int vw = Clip.W, vh = Clip.H;
 		g.fill(VX - 2, VY - 2, vw + 4, vh + 4, rec ? Theme.RED : 0xFF1B1F27);
 		if (view != null) {
-			Draw.image(g, view, Clip.W, Clip.H, VX, VY, 2);
+			Draw.image(g, view, Clip.W, Clip.H, VX, VY, 1);
 		} else {
 			g.fill(VX, VY, vw, vh, 0xFF12151A);
 			BigIcon.draw(g, selfie ? "person" : "camera", Phone.W / 2, VY + 16, 2, Theme.DIM);

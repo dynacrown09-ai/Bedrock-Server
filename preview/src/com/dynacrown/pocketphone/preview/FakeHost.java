@@ -9,6 +9,7 @@ import java.util.Map;
 
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.PhoneServer;
+import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Host;
@@ -117,15 +118,59 @@ final class FakeHost implements Host {
 	String alertBody;
 	int alertTicks;
 
+	/** Faces of 8 by 8 pixels, as on a skin: a letter stands for a colour. */
+	private static int[] faceOf(String art, Object... palette) {
+		int[] px = new int[64];
+		String rows = art.replace(" ", "");
+		for (int i = 0; i < 64; i++) {
+			char c = rows.charAt(i);
+			for (int k = 0; k < palette.length; k += 2) {
+				if ((char) palette[k] == c) px[i] = (int) palette[k + 1];
+			}
+		}
+		return px;
+	}
+
+	/** Our own: the crown on blue. */
+	static final int[] MY_FACE = faceOf("YBYRRYBY YYYYYYYY BBBBBBBB LLLLLLLL LLLLLLLL BBLLLLBB BBBBBBBB BBBBBBBB",
+			'Y', 0xEDB508, 'B', 0x0428FF, 'R', 0xED0808, 'L', 0x0486FF);
+	private static final int[] STEVE_FACE = faceOf("HHHHHHHH HHHHHHHH HSSSSSSH SSSSSSSS SWESSEWS SSSNNSSS SSBMMBSS SSBBBBSS",
+			'H', 0x2F1F0F, 'S', 0xB58D6E, 'W', 0xFFFFFF, 'E', 0x523D89, 'N', 0x6A4030, 'B', 0x41210C, 'M', 0x77422D);
+	private static final int[] ALEX_FACE = faceOf("OOOOOOOO OOOOOOSO OSSSSSSO OSSSSSSS SWGSSGWS SSSSSSSS SSSPPSSS SSSSSSSS",
+			'O', 0xE0863B, 'S', 0xF2D2B4, 'W', 0xFFFFFF, 'G', 0x2E7D32, 'P', 0xD9A08A);
+	private static final int[] MINA_FACE = faceOf("VVVVVVVV VVVVVVVV VSSSSSSV VSSSSSSV SWKSSKWS SSSSSSSS SSSRRSSS VSSSSSSV",
+			'V', 0x7B3FD1, 'S', 0xE8B998, 'W', 0xFFFFFF, 'K', 0x2B2B2B, 'R', 0xC0504D);
+
+	/** False: the phone counts as signed in to Dyna Cloud from the start, as the checks want it. */
+	private final boolean signInFirst;
+	/** The face the game would read from our skin; null while it is not known. */
+	int[] myFace = MY_FACE;
+
+	@Override
+	public int[] skinFace() {
+		return myFace;
+	}
+
 	FakeHost(Path dir) {
+		this(dir, false);
+	}
+
+	/** With {@code signInFirst}, the phone starts as a new one does: it has to sign in to Dyna Cloud. */
+	FakeHost(Path dir, boolean signInFirst) {
 		this.dir = dir;
+		this.signInFirst = signInFirst;
 		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");
 		book.join(MINA, "Mina_Builds");
 		book.join(OLD, "RedstoneRob");
-		book.leave(OLD);
+		// The scripted players need no password: the pretend server speaks for them. We are let in
+		// too while the history is made up; a phone that has to sign in is shown the door again below.
+		for (String who : new String[] {ME, ALEX, STEVE, MINA, OLD}) book.cloud.admit(who);
+		book.cloud.face(ALEX, ALEX_FACE);
+		book.cloud.face(STEVE, STEVE_FACE);
+		book.cloud.face(MINA, MINA_FACE);
 		// Some history, so the app is not empty.
 		seed(ALEX, ME, "hey, are you on?", -3 * 3600_000L);
 		seed(ME, ALEX, "yes! building the bridge", -3 * 3600_000L + 60_000);
@@ -152,6 +197,15 @@ final class FakeHost implements Host {
 		social(MINA, -90 * 60_000L, Protocol.DB_POST, "text", "Looking for builders for a castle project. Bring stone bricks and ideas!");
 		social(ALEX, -12 * 60_000L, Protocol.DB_POST, "text", "Found a village with a blacksmith", "img", Social.encode(photoPixels("alex-village-2.png", Protocol.IMG_W, Protocol.IMG_H)));
 		social(STEVE, -10 * 60_000L, Protocol.DB_LIKE, "id", 5);
+		book.leave(OLD);
+		if (signInFirst) {
+			try {
+				book.cloud.load(dir.resolve("server"));
+			} catch (java.io.IOException e) {
+				System.err.println("Dyna Cloud: " + e.getMessage());
+			}
+			book.cloud.dismiss(ME);
+		}
 		skew = 0;
 		seeding = false;
 		later.clear();
@@ -188,6 +242,10 @@ final class FakeHost implements Host {
 			return;
 		}
 		Map<String, Object> p = Json.readObject(json);
+		if (Json.str(p.get("t"), "").startsWith(Protocol.CALL)) {
+			callBot(id, p);
+			return;
+		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.BT)) {
 			btBot(id, p);
 			return;
@@ -236,6 +294,14 @@ final class FakeHost implements Host {
 	void tick() {
 		tick++;
 		clock++;
+		callFilm();
+		if (signInFirst && book.cloud.dirty()) {
+			try {
+				book.cloud.save(dir.resolve("server"));
+			} catch (java.io.IOException e) {
+				System.err.println("Dyna Cloud: " + e.getMessage());
+			}
+		}
 		if (alertTicks > 0) alertTicks--;
 		if (moving) {
 			yawDeg = (float) ((yawDeg + TURN) % 360);
@@ -362,7 +428,8 @@ final class FakeHost implements Host {
 			x += -Math.sin(Math.toRadians(yaw)) * pace;
 			z += Math.cos(Math.toRadians(yaw)) * pace;
 		}
-		return Clip.bytes(1_766_000_000_000L, out);
+		// Drawn for ten pictures a second, the speed videos had at first: such videos still play.
+		return Clip.bytes(1_766_000_000_000L, out, Protocol.CLIP_FPS_OLD);
 	}
 
 	private static synchronized List<byte[]> botClips() {
@@ -375,6 +442,106 @@ final class FakeHost implements Host {
 				film(w, 80, 128.5, -342.5, 0, 0.25, 2.4, World.dimOf("minecraft:overworld"), 1000, false));
 		}
 		return botClips;
+	}
+
+	// ---------------------------------------------------------------- calls
+
+	/** False: the scripted players let the phone ring. */
+	boolean callAnswers = true;
+	/** The scripted player we are in a call with; null when none. */
+	String callWith;
+	private boolean callVideo;
+	private byte[] callSent;
+	private long callN;
+	/** Pictures of ours that reached the other side, and what the phone last told the game about voices. */
+	int callFramesSeen;
+	String voicePeer;
+	boolean voiceMuted;
+
+	@Override
+	public void voice(String peerId, boolean muted) {
+		voicePeer = peerId;
+		voiceMuted = muted;
+	}
+
+	private void callSay(String bot, String type, Object... kv) {
+		Map<String, Object> m = Json.map(kv);
+		m.put("t", type);
+		book.handle(bot, Json.write(m));
+	}
+
+	/** How the scripted players take a call: Alex and Steve pick up, Mina_Builds is busy building. */
+	private void callBot(String bot, Map<String, Object> p) {
+		switch (Json.str(p.get("t"), "")) {
+			case Protocol.CALL_RING -> {
+				if (!callAnswers) return;
+				if (bot.equals(MINA)) later.add(new Later(tick + 60, () -> callSay(bot, Protocol.CALL_DECLINE)));
+				else later.add(new Later(tick + 45, () -> callSay(bot, Protocol.CALL_ACCEPT)));
+			}
+			case Protocol.CALL_ON -> {
+				callWith = bot;
+				callVideo = Json.bool(p.get("video"), false);
+				callSent = null;
+				callN = 0;
+			}
+			case Protocol.CALL_END -> {
+				if (bot.equals(callWith)) callWith = null;
+			}
+			case Protocol.CALL_FRAME -> callFramesSeen++;
+			default -> {
+			}
+		}
+	}
+
+	/** A scripted player rings us (the page's button). They give up after half a minute. */
+	void friendCalls(String bot, boolean video) {
+		callSay(bot, Protocol.CALL_START, "to", ME, "video", video);
+		later.add(new Later(tick + 600, () -> {
+			if (ME.equals(book.calls.peer(bot)) && !book.calls.talking(bot)) callSay(bot, Protocol.CALL_END);
+		}));
+	}
+
+	/** The scripted player we are talking to hangs up. */
+	void friendHangsUp() {
+		if (callWith != null) callSay(callWith, Protocol.CALL_END);
+	}
+
+	/** The other side of a video call: the scripted player films itself, walking round a little. */
+	private void callFilm() {
+		if (callWith == null || !callVideo) return;
+		int w = Protocol.CALL_W, h = Protocol.CALL_H;
+		int[] out = new int[w * h];
+		double turn = Math.sin(tick / 45.0) * 35 + tick * 0.15;
+		world.render(out, w, h, px + 7, pz - 5, yawDeg + 140 + turn, World.dimOf(dim), clock, raining());
+		for (int i = 0; i < out.length; i++) out[i] |= 0xFF000000;
+		int[] face = callWith.equals(ALEX) ? ALEX_FACE : callWith.equals(MINA) ? MINA_FACE : STEVE_FACE;
+		head(out, w, h, face, callWith.equals(ALEX) ? 0xFF6FA83C : 0xFF1FA8A8, (int) Math.round(Math.sin(tick / 9.0) * 1.2));
+		byte[] now = com.dynacrown.pocketphone.phone.Calls.raw(out);
+		boolean key = callSent == null || callN % 20 == 0;
+		String d = com.dynacrown.pocketphone.phone.Calls.pack(now, key ? null : callSent);
+		if (d.length() > Protocol.CALL_FRAME_CHARS) {
+			callSent = null;
+			return;
+		}
+		callSent = now;
+		callSay(callWith, Protocol.CALL_FRAME, "d", d, "k", key, "n", ++callN);
+	}
+
+	/** A head with a skin's face, and shoulders, in front of the camera. */
+	private static void head(int[] out, int w, int h, int[] face, int shirt, int bob) {
+		int cell = Math.max(2, Math.min(w, h) / 20);
+		int size = cell * 8, x0 = (w - size) / 2, y0 = h * 62 / 100 - size / 2 + bob;
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				int yy = y0 + y, xx = x0 + x;
+				if (yy >= 0 && yy < h && xx >= 0 && xx < w) out[yy * w + xx] = 0xFF000000 | face[y / cell * 8 + x / cell];
+			}
+		}
+		for (int yy = Math.max(0, y0 + size); yy < h; yy++) {
+			for (int xx = Math.max(0, x0 - size / 3); xx < Math.min(w, x0 + size + size / 3); xx++) {
+				out[yy * w + xx] = yy == y0 + size ? 0xFF000000 | Draw.lighten(shirt, -0.25f) & 0xFFFFFF : shirt;
+			}
+		}
 	}
 
 	private void tokSay(String bot, String type, Object... kv) {
@@ -492,7 +659,10 @@ final class FakeHost implements Host {
 		int[] out = new int[w * h];
 		world.render(out, w, h, px, pz, selfie ? yawDeg + 180 : yawDeg, World.dimOf(dim), clock, raining());
 		for (int i = 0; i < out.length; i++) out[i] |= 0xFF000000;
-		if (selfie) {
+		if (selfie && myFace != null && h > w) {
+			// Upright, as a video call films: our own skin's face.
+			head(out, w, h, myFace, 0xFF2B4FD6, 0);
+		} else if (selfie) {
 			for (int y = 0; y < h; y++) {
 				for (int x = 0; x < w; x++) {
 					int c = face(x / (double) w, y / (double) h, w / (double) h);

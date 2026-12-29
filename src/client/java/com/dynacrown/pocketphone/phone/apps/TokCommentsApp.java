@@ -82,7 +82,7 @@ public final class TokCommentsApp extends App {
 				int ch = 11 + lines.size() * 10 + 4;
 				if (y + ch > top && y < top + h) {
 					String name = phone.messages.name(c.author());
-					Ui.avatar(g, name, 12, y + 7, 6);
+					Ui.avatar(g, phone, c.author(), name, 12, y + 7, 6);
 					String when = Ui.ago(now, c.time());
 					Draw.textR(g, when, Phone.W - 7, y, Theme.DIM);
 					g.text(Draw.fit(g, name, Phone.W - 32 - g.textWidth(when)), 22, y, accent());

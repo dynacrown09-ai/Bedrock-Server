@@ -102,6 +102,14 @@ check('first picture arrives', image !== null, mode);
 check('size is the phone view', image && image.width === 154 && image.height === 252);
 
 await tap(77, 130);                       // unlock
+// A new phone asks to sign in to Dyna Cloud before anything else: make up a password, twice.
+for (const part of ['lava-bucket9', 'lava-bucket9']) {
+  for (const ch of part) { key(ch, ''); keyUp(ch, ''); }
+  key('Enter', 'Enter');
+  keyUp('Enter', 'Enter');
+  await sleep(200);
+}
+await sleep(700);
 // The clock on the home screen ticks; compare on a screen where nothing moves.
 key('ArrowRight', 'ArrowRight');
 keyUp('ArrowRight', 'ArrowRight');
@@ -152,11 +160,11 @@ if (mode === 'ws') {
   check('the world of the page is the world the camera films', wrong === 0, wrong + ' pixels differ; slowest picture ' + slowest.toFixed(1) + ' ms');
 }
 
-// ---- the camera: a live viewfinder, ten pictures a second
+// ---- the camera: a live viewfinder, twenty pictures a second
 await tap(81, 208);
 await sleep(400);
 const finder = await rate(2000);
-check('the camera shows the world live', finder.fps >= 7 && finder.fps <= 14, finder.fps + ' frames/s, ' + finder.avg + ' bytes each');
+check('the camera shows the world live', finder.fps >= 15 && finder.fps <= 24, finder.fps + ' frames/s, ' + finder.avg + ' bytes each');
 await tap(102, 152);                      // VIDEO
 key(' ', 'Space');
 keyUp(' ', 'Space');

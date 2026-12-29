@@ -1022,15 +1022,15 @@ public final class SelfTest {
 			sim.tick();
 			sim.renderPixels(-100, -100);
 		}
-		eq("ten pictures a second", 1500, cam.filmedMillis());
+		eq("twenty pictures a second", 1500, cam.filmedMillis());
 		cam.videoMode(false);
 		cam.shutter();
 		eq("the mode cannot change while filming, and the button stops it", false, cam.recording());
 		List<String> names = Clip.list(Clip.dir(sim.host));
 		eq("the video is saved", 1, names.size());
 		Clip clip = Clip.load(Clip.dir(sim.host), names.get(0));
-		eq("the saved video", "54x30, 15 pictures, 10 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
-		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(14)));
+		eq("the saved video", "108x60, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
+		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(29)));
 		Clip poster = Clip.load(Clip.dir(sim.host), names.get(0), 1);
 		eq("the first picture alone can be read, with the full length", "1 1500 true",
 				poster.frames.size() + " " + poster.totalMillis() + " " + java.util.Arrays.equals(poster.frames.get(0), clip.frames.get(0)));
@@ -1091,17 +1091,17 @@ public final class SelfTest {
 		eq("the video starts at the beginning", 0, player.frame());
 		sim.host.manualNow += 520;
 		sim.renderPixels(-100, -100);
-		eq("half a second later it shows the sixth picture", 5, player.frame());
+		eq("half a second later it shows the eleventh picture", 10, player.frame());
 		p.key(Key.SPACE);
 		sim.host.manualNow += 700;
 		sim.renderPixels(-100, -100);
-		eq("space pauses", "true 5", player.paused() + " " + player.frame());
+		eq("space pauses", "true 10", player.paused() + " " + player.frame());
 		p.key(Key.SPACE);
 		for (int i = 0; i < 4; i++) {
 			sim.host.manualNow += 500;
 			sim.renderPixels(-100, -100);
 		}
-		eq("the video starts again at its end", 10, player.frame());
+		eq("the video starts again at its end", 20, player.frame());
 		VideoApp broken = new VideoApp("video-9999999999999.ppv");
 		p.launch(broken);
 		sim.renderPixels(-100, -100);
@@ -1266,6 +1266,8 @@ public final class SelfTest {
 		srv.join("A", "Ann");
 		srv.join("B", "Bob");
 		srv.join("C", "Cy");
+		// They count as signed in to Dyna Cloud; signing in itself is checked in CloudTest.
+		for (String who : new String[] {"A", "B", "C"}) srv.cloud.admit(who);
 		int[] pic = new int[Protocol.IMG_W * Protocol.IMG_H];
 		java.util.Random noise = new java.util.Random(1);
 		for (int i = 0; i < pic.length; i++) pic[i] = 0xFF000000 | noise.nextInt(0x1000000);
@@ -1367,6 +1369,7 @@ public final class SelfTest {
 		srv2.load(sdir);
 		eq("DynaBook reloads identically", srv.social.toJson(), srv2.social.toJson());
 		srv2.join("A", "Ann");
+		srv2.cloud.admit("A");
 		ds.clear();
 		srv2.handle("A", Json.write(Json.map("t", Protocol.DB_DELETE, "id", 1)));
 		eq("author can delete after a restart", true, ds.get(0).contains(Protocol.DB_GONE));
@@ -1505,6 +1508,8 @@ public final class SelfTest {
 		hundred(tmp);
 		LinkTest.run(tmp);
 		TokTest.run(tmp);
+		CloudTest.run(tmp);
+		CallTest.run(tmp);
 		video(tmp);
 		// The store holds ChatGPT back for now. The app itself is checked as before, released for the time of its checks.
 		Catalog.soon(Catalog.CHATGPT, false);

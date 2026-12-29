@@ -41,6 +41,8 @@
     <h1>Pocket Phone preview</h1>
     <p>This is the phone exactly as the mod draws it, held up in a pretend world that you walk through. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
     <p><b>Camera and video:</b> the Camera shows the world behind the phone. Choose VIDEO and press the red button (or <kbd>Space</kbd>) to film up to 20 seconds; press it again to stop. Watch it under Photos, tab Videos.</p>
+    <p><b>Dyna Cloud:</b> the phone first asks you to sign in. Your name is Dynacrown; make up any password of 6 characters or more and type it twice. It is kept for this preview only. Settings, Account signs out again.</p>
+    <p><b>Calls:</b> open Phone (the green handset in the dock), then People. The handset rings a player, the camera rings with video; Alex and Steve pick up. Or press &ldquo;A friend calls you&rdquo; below. The pictures of a video call are real; voices are not carried yet.</p>
     <p>The other players are scripted: write to Alex or Steve and they answer. Post on DynaBook and they like and comment; add Steve as a friend and he accepts.</p>
     <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
     <p><b>DynaAPP Store:</b> open it from the home screen and press GET; the new apps appear on the second home page. In Danger Dash, <kbd>A</kbd> <kbd>D</kbd> change lane and <kbd>Space</kbd> jumps. With Mob Checker installed, press &ldquo;A monster sneaks up&rdquo; below to hear the alarm.</p>
@@ -56,6 +58,9 @@
       <button data-cmd="message">Receive a message</button>
       <button data-cmd="post">A friend posts on DynaBook</button>
       <button data-cmd="video">A friend sends a video link</button>
+      <button data-cmd="call">A friend calls you</button>
+      <button data-cmd="videocall">A friend video-calls you</button>
+      <button data-cmd="hangup">The friend hangs up</button>
       <button data-cmd="signal">Server mod on/off</button>
       <button data-cmd="mob">A monster sneaks up</button>
     </div>
@@ -902,7 +907,7 @@
     sndBtn.textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
     if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
   });
-  const TONES = { click: [880, .04], notify: [1320, .18], shutter: [300, .08], error: [180, .2], alarm: [990, .5] };
+  const TONES = { click: [880, .04], notify: [1320, .18], shutter: [300, .08], error: [180, .2], alarm: [990, .5], ring: [740, .45], dial: [440, .3] };
   function beep(name) {
     if (!soundOn || !audio || !TONES[name]) return;
     const [f, d] = TONES[name];

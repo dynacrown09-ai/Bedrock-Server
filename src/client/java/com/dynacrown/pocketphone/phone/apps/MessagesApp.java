@@ -51,7 +51,7 @@ public final class MessagesApp extends App {
 			if (y + ROW > top && y < top + h) {
 				String name = phone.messages.name(c.peer);
 				if (over(mx, my, 0, y, Phone.W, ROW)) g.fill(0, y, Phone.W, ROW, Theme.CARD);
-				Ui.avatar(g, name, 15, y + ROW / 2, 9);
+				Ui.avatar(g, phone, c.peer, name, 15, y + ROW / 2, 9);
 				if (phone.messages.online(c.peer)) {
 					Draw.circle(g, 22, y + ROW / 2 + 7, 2, Theme.BG);
 					Draw.circle(g, 22, y + ROW / 2 + 7, 1, Theme.GREEN);

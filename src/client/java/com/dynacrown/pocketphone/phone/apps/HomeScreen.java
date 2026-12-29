@@ -39,9 +39,11 @@ public final class HomeScreen extends App {
 		new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
 		new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
 	};
+	/** Closes the last page since the Phone app took its place in the dock. */
+	private static final Entry CONTACTS = new Entry("Contacts", "Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new);
 	private static final Entry[] DOCK = {
 		new Entry("Messages", "Messages", "chat", 0xFF5EE07A, 0xFF1FA84B, MessagesApp::new),
-		new Entry("Contacts", "Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new),
+		new Entry("Phone", "Phone", "phone", 0xFF57E389, 0xFF12A150, PhoneApp::new),
 		new Entry("Camera", "Camera", "camera", 0xFF4A505C, 0xFF1D2026, CameraApp::new),
 		new Entry("Photos", "Photos", "photos", 0xFFFF8FB0, 0xFFE0477A, GalleryApp::new),
 	};
@@ -76,6 +78,7 @@ public final class HomeScreen extends App {
 		for (Entry e : DOCK) {
 			if (e.name.equals(name)) return e.top;
 		}
+		if (CONTACTS.name.equals(name)) return CONTACTS.top;
 		Catalog.Item item = Catalog.byName(name);
 		return item != null ? item.top() : 0xFF7A8496;
 	}
@@ -91,6 +94,7 @@ public final class HomeScreen extends App {
 				Entry e = STORE.get(id);
 				if (e != null && !Catalog.soon(id)) more.add(e);
 			}
+			more.add(CONTACTS);
 		}
 		return more;
 	}
@@ -229,8 +233,8 @@ public final class HomeScreen extends App {
 			g.text(s, x + ICON / 2 - tw / 2 + 1, y + ICON + 4, 0x90000000);
 			g.text(s, x + ICON / 2 - tw / 2, y + ICON + 3, Theme.WHITE);
 		}
-		if (e.icon.equals("chat") || e.icon.equals("dynabook")) {
-			int n = e.icon.equals("chat") ? phone.messages.totalUnread() : phone.social.incoming.size();
+		if (e.icon.equals("chat") || e.icon.equals("dynabook") || e.icon.equals("phone")) {
+			int n = e.icon.equals("chat") ? phone.messages.totalUnread() : e.icon.equals("phone") ? phone.calls.unseen() : phone.social.incoming.size();
 			if (n > 0) {
 				String s = n > 9 ? "9+" : String.valueOf(n);
 				int bw = Math.max(9, g.textWidth(s) + 4);

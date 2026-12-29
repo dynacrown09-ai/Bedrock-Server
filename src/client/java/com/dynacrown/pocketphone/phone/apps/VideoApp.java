@@ -107,11 +107,11 @@ public final class VideoApp extends App {
 			return;
 		}
 		advance();
-		int vw = clip.w * 2, vh = clip.h * 2;
+		int vw = clip.w, vh = clip.h;
 		int x = (Phone.W - vw) / 2;
 		int y = Phone.TOP + 10;
 		g.fill(x - 2, y - 2, vw + 4, vh + 4, Theme.CARD_HI);
-		Draw.image(g, clip.frames.get(frame()), clip.w, clip.h, x, y, 2);
+		Draw.image(g, clip.frames.get(frame()), clip.w, clip.h, x, y, 1);
 		if (paused) {
 			Draw.circle(g, Phone.W / 2, y + vh / 2, 11, 0xC0000000);
 			playMark(g, Phone.W / 2 - 3, y + vh / 2 - 5, Theme.WHITE);

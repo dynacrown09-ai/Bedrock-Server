@@ -35,7 +35,7 @@ abstract class SocialScreen extends App {
 			});
 		}
 		String name = phone.messages.name(p.author);
-		Ui.avatar(g, name, CARD_X + 11, y + 12, 7);
+		Ui.avatar(g, phone, p.author, name, CARD_X + 11, y + 12, 7);
 		g.text(Draw.fit(g, name, CARD_W - 30), CARD_X + 22, y + 5, Theme.TEXT);
 		String when = Ui.ago(phone.host.nowMillis(), p.time);
 		g.text(phone.social.friends.contains(p.author) ? when + " - friend" : when, CARD_X + 22, y + 15, Theme.DIM);

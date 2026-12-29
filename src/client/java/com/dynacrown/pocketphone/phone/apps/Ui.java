@@ -1,7 +1,9 @@
 package com.dynacrown.pocketphone.phone.apps;
 
 import com.dynacrown.pocketphone.phone.Draw;
+import com.dynacrown.pocketphone.core.Protocol;
 import com.dynacrown.pocketphone.phone.Gfx;
+import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
 
 /** Small drawing helpers shared by the apps. */
@@ -9,6 +11,35 @@ final class Ui {
 	private static final int[] AVATAR = {0xFF3D8BFF, 0xFF2FBF6B, 0xFF9B6BFF, 0xFFF0508F, 0xFFFF8B3D, 0xFF1FB8B0, 0xFFE5484D, 0xFFB8A21F};
 
 	private Ui() {
+	}
+
+	/**
+	 * A player's picture: the face of their skin, as Dyna Cloud has it; while that is not known, a
+	 * round one with the first letter of the name.
+	 */
+	static void avatar(Gfx g, Phone phone, String id, String name, int cx, int cy, int r) {
+		int[] face = phone.cloud.face(id);
+		if (face == null) {
+			avatar(g, name, cx, cy, r);
+			return;
+		}
+		// Whole multiples of the 8 pixels where there is room for them: they stay square.
+		int size = r >= 12 ? 24 : r >= 7 ? 16 : 12;
+		face(g, face, cx - size / 2, cy - size / 2, size);
+	}
+
+	/** Draws a face of 8 by 8 pixels into a square of {@code size}, its corners taken off. */
+	static void face(Gfx g, int[] face, int x, int y, int size) {
+		int n = Protocol.FACE_SIZE;
+		for (int row = 0; row < n; row++) {
+			int y0 = y + row * size / n, y1 = y + (row + 1) * size / n;
+			int start = 0;
+			for (int col = 1; col <= n; col++) {
+				if (col < n && face[row * n + col] == face[row * n + start]) continue;
+				g.fill(x + start * size / n, y0, col * size / n - start * size / n, y1 - y0, face[row * n + start] | 0xFF000000);
+				start = col;
+			}
+		}
 	}
 
 	/** Round avatar with the first letter of the name, coloured by the name. */

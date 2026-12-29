@@ -25,9 +25,16 @@ final class Sim {
 	int lastRects;
 
 	Sim(Path dataDir, int scale) {
+		this(dataDir, scale, false);
+	}
+
+	/** With {@code signInFirst}, the phone starts as a new one: it has to sign in to Dyna Cloud. */
+	Sim(Path dataDir, int scale, boolean signInFirst) {
 		this.scale = scale;
-		host = new FakeHost(dataDir);
+		host = new FakeHost(dataDir, signInFirst);
 		phone = new Phone(host);
+		// Checks and pictures want the same screen every time; the page turns the sliding back on.
+		phone.motion = false;
 		phone.connected();
 		pump();
 	}

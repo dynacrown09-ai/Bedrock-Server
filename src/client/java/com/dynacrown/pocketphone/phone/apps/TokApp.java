@@ -18,9 +18,9 @@ import com.dynacrown.pocketphone.phone.Tok;
  * one. Under the video: like, comments, send to a friend, save to this phone.
  */
 public final class TokApp extends App {
-	private static final int VX = (Phone.W - Clip.W * 2) / 2;
-	private static final int VW = Clip.W * 2;
-	private static final int VH = Clip.H * 2;
+	private static final int VX = (Phone.W - Clip.W) / 2;
+	private static final int VW = Clip.W;
+	private static final int VH = Clip.H;
 	/** Top of the video, of the row of buttons, and of the row that steps through the videos. */
 	public static final int VIDEO_Y = Phone.TOP + 21;
 	public static final int ACTIONS_Y = VIDEO_Y + VH + 31;
@@ -89,7 +89,7 @@ public final class TokApp extends App {
 	/** The picture being shown, counted from 0. */
 	public int frame() {
 		Tok.Video v = current();
-		return v == null ? 0 : (int) Math.min(v.frames - 1, pos * Clip.FPS / 1000);
+		return v == null ? 0 : (int) Math.min(v.frames - 1, pos * v.fps / 1000);
 	}
 
 	private boolean mine() {
@@ -255,7 +255,7 @@ public final class TokApp extends App {
 		// Who and when.
 		int y = Phone.TOP + 5 + oy;
 		String name = who(phone, v);
-		Ui.avatar(g, name, 13, y + 6, 6);
+		Ui.avatar(g, phone, v.author, name, 13, y + 6, 6);
 		String when = Ui.ago(phone.host.nowMillis(), v.time);
 		Draw.textR(g, when, Phone.W - 8, y + 3, Theme.DIM);
 		g.text(Draw.fit(g, name, Phone.W - 34 - g.textWidth(when)), 23, y + 3, Theme.TEXT);
@@ -268,7 +268,7 @@ public final class TokApp extends App {
 			advance(clip);
 			tok.watched(v);
 			int f = (int) Math.min(clip.frames.size() - 1, pos * clip.fps / 1000);
-			Draw.image(g, clip.frames.get(f), clip.w, clip.h, VX, y, 2);
+			Draw.image(g, clip.frames.get(f), clip.w, clip.h, VX, y, 1);
 			if (paused) {
 				Draw.circle(g, Phone.W / 2, y + VH / 2, 11, 0xC0000000);
 				VideoApp.playMark(g, Phone.W / 2 - 3, y + VH / 2 - 5, Theme.WHITE);

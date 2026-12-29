@@ -39,6 +39,8 @@ public final class Tok {
 		public int commentCount;
 		public int views;
 		public int frames;
+		/** Pictures a second; videos from before the camera got faster have 10. */
+		public int fps = Protocol.CLIP_FPS_OLD;
 		public int size;
 		/** Comments, once the video's details have arrived. */
 		public List<Comment> comments;
@@ -70,7 +72,7 @@ public final class Tok {
 		}
 
 		public int millis() {
-			return frames * 1000 / Protocol.CLIP_FPS;
+			return frames * 1000 / fps;
 		}
 	}
 
@@ -466,6 +468,7 @@ public final class Tok {
 		v.commentCount = count(m.get("nc"), 0);
 		v.views = count(m.get("views"), 0);
 		v.frames = frames;
+		v.fps = Json.num(m.get("fps"), Protocol.CLIP_FPS_OLD) == Protocol.CLIP_FPS ? Protocol.CLIP_FPS : Protocol.CLIP_FPS_OLD;
 		v.size = size;
 		return true;
 	}

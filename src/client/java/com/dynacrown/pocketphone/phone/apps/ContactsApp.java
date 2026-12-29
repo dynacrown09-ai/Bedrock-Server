@@ -70,7 +70,7 @@ public final class ContactsApp extends App {
 		for (Messages.Contact c : people) {
 			if (y + ROW > top && y < top + h) {
 				if (over(mx, my, 0, y, Phone.W, ROW)) g.fill(0, y, Phone.W, ROW, Theme.CARD);
-				Ui.avatar(g, c.name, 14, y + ROW / 2, 8);
+				Ui.avatar(g, phone, c.id, c.name, 14, y + ROW / 2, 8);
 				g.text(Draw.fit(g, c.name, Phone.W - 34), 28, y + 4, Theme.TEXT);
 				Draw.circle(g, 30, y + 17, 1, c.online ? Theme.GREEN : Theme.DIM);
 				g.text(c.online ? "Online" : "Offline", 35, y + 14, c.online ? Theme.GREEN : Theme.DIM);

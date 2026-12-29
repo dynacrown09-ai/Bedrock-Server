@@ -148,7 +148,7 @@ public final class DynaBookApp extends SocialScreen {
 			for (String id : List.copyOf(s.incoming)) {
 				// Taller row: the two answers sit under the name.
 				String name = phone.messages.name(id);
-				Ui.avatar(g, name, 14, y + 12, 8);
+				Ui.avatar(g, phone, id, name, 14, y + 12, 8);
 				g.text(Draw.fit(g, name, Phone.W - 34), 27, y + 4, Theme.TEXT);
 				g.text("Friend request", 27, y + 14, Theme.SUB);
 				small(g, mx, my, 27, y + 25, 44, "Accept", accent(), Theme.WHITE, () -> s.friend(id, "accept"));
@@ -208,7 +208,7 @@ public final class DynaBookApp extends SocialScreen {
 	/** Avatar, name and status; {@code reserve} is the width kept free for buttons on the right. */
 	private void person(Gfx g, int y, String id, String status, int statusColor, int reserve) {
 		String name = phone.messages.name(id);
-		Ui.avatar(g, name, 14, y + ROW / 2, 8);
+		Ui.avatar(g, phone, id, name, 14, y + ROW / 2, 8);
 		g.text(Draw.fit(g, name, Phone.W - 27 - reserve), 27, y + 4, Theme.TEXT);
 		g.text(Draw.fit(g, status, Phone.W - 27 - reserve), 27, y + 14, statusColor);
 		g.fill(27, y + ROW - 1, Phone.W - 27, 1, Theme.LINE);
@@ -233,7 +233,7 @@ public final class DynaBookApp extends SocialScreen {
 			}
 		}
 		Draw.roundGradient(g, CARD_X, y, CARD_W, 44, 6, Draw.darken(accent(), 0.25f), Draw.darken(accent(), 0.6f));
-		Ui.avatar(g, name, CARD_X + 20, y + 22, 13);
+		Ui.avatar(g, phone, me, name, CARD_X + 20, y + 22, 13);
 		g.text(Draw.fit(g, name, CARD_W - 46), CARD_X + 40, y + 9, Theme.WHITE);
 		g.text(mine + (mine == 1 ? " post" : " posts") + " - " + likes + (likes == 1 ? " like" : " likes"), CARD_X + 40, y + 20, 0xD0FFFFFF);
 		g.text(s.friends.size() + (s.friends.size() == 1 ? " friend" : " friends"), CARD_X + 40, y + 30, 0xD0FFFFFF);

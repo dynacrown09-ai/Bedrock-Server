@@ -24,12 +24,16 @@ import com.dynacrown.pocketphone.core.Protocol;
  * number of pictures (2 bytes), time of filming (8 bytes), then the pictures, deflated. A pixel
  * takes two bytes (5 bits red, 6 green, 5 blue). The first picture is stored as it is, each
  * following one as its difference from the one before, so parts that do not move cost nothing.
+ *
+ * <p>Videos used to be half as wide and half as high. Such files still play: they are read with
+ * every pixel doubled, so the rest of the phone only ever sees {@link #W} by {@link #H}.
  */
 public final class Clip {
-	public static final int W = Protocol.IMG_W;
-	public static final int H = Protocol.IMG_H;
-	/** Pictures a second. The game ticks 20 times a second, so this is every second tick. */
-	public static final int FPS = 10;
+	/** As many pixels as the phone's screen shows a video with: one of the video for one of the screen. */
+	public static final int W = Protocol.CLIP_W;
+	public static final int H = Protocol.CLIP_H;
+	/** Pictures a second: one for every tick of the game. Older videos have 10 and say so in the file. */
+	public static final int FPS = Protocol.CLIP_FPS;
 	public static final int MAX_SECONDS = 20;
 	public static final int MAX_FRAMES = FPS * MAX_SECONDS;
 	private static final byte[] MAGIC = {'P', 'P', 'V', '1'};
@@ -82,7 +86,7 @@ public final class Clip {
 		for (int n = 2; Files.exists(dir.resolve(name)); n++) name = String.format("video-%013d-%d%s", now, n, EXT);
 		Path tmp = dir.resolve(name + ".tmp");
 		try (OutputStream raw = Files.newOutputStream(tmp)) {
-			write(raw, now, frames);
+			write(raw, now, frames, FPS);
 		}
 		Files.move(tmp, dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		return name;
@@ -90,22 +94,27 @@ public final class Clip {
 
 	/** A video as the bytes of its file, without writing one. */
 	public static byte[] bytes(long now, List<int[]> frames) {
+		return bytes(now, frames, FPS);
+	}
+
+	/** The same at another speed: {@link Protocol#CLIP_FPS_OLD} is how videos were filmed at first. */
+	public static byte[] bytes(long now, List<int[]> frames, int fps) {
 		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
 		try {
-			write(out, now, frames);
+			write(out, now, frames, fps);
 		} catch (IOException e) {
 			throw new java.io.UncheckedIOException(e);
 		}
 		return out.toByteArray();
 	}
 
-	private static void write(OutputStream raw, long now, List<int[]> frames) throws IOException {
+	private static void write(OutputStream raw, long now, List<int[]> frames, int fps) throws IOException {
 		{
 			DataOutputStream head = new DataOutputStream(raw);
 			head.write(MAGIC);
 			head.writeShort(W);
 			head.writeShort(H);
-			head.writeByte(FPS);
+			head.writeByte(fps);
 			head.writeShort(frames.size());
 			head.writeLong(now);
 			head.flush();
@@ -169,7 +178,8 @@ public final class Clip {
 			int w = head.readUnsignedShort(), h = head.readUnsignedShort(), fps = head.readUnsignedByte();
 			int count = head.readUnsignedShort();
 			long created = head.readLong();
-			if (w < 1 || h < 1 || w > 256 || h > 256 || fps < 1 || count < 1 || count > 2000) return null;
+			boolean old = w == W / 2 && h == H / 2;
+			if (!old && (w != W || h != H) || fps < 1 || count < 1 || count > 2000) return null;
 			DataInputStream z = new DataInputStream(new InflaterInputStream(raw));
 			byte[] buf = new byte[w * h * 2];
 			int[] before = new int[w * h];
@@ -183,10 +193,10 @@ public final class Clip {
 					before[i] = v;
 					f[i] = unpack(v);
 				}
-				frames.add(f);
+				frames.add(old ? twice(f, w, h) : f);
 			}
 			// With a limit, the length still tells how long the whole video is.
-			Clip c = new Clip(w, h, fps, created, frames);
+			Clip c = new Clip(W, H, fps, created, frames);
 			c.total = count;
 			return c;
 		} catch (IOException | RuntimeException e) {
@@ -220,6 +230,15 @@ public final class Clip {
 		} catch (IOException e) {
 			return 0;
 		}
+	}
+
+	/** A picture with every pixel doubled in both directions. */
+	private static int[] twice(int[] px, int w, int h) {
+		int[] out = new int[w * h * 4];
+		for (int y = 0; y < h * 2; y++) {
+			for (int x = 0; x < w * 2; x++) out[y * w * 2 + x] = px[(y / 2) * w + x / 2];
+		}
+		return out;
 	}
 
 	/** A smaller copy of a picture, for the grid in Photos. */

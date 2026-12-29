@@ -41,7 +41,7 @@ public interface Host {
 		return null;
 	}
 
-	enum Sound { CLICK, NOTIFY, SHUTTER, ERROR, ALARM }
+	enum Sound { CLICK, NOTIFY, SHUTTER, ERROR, ALARM, RING, DIAL }
 
 	String playerName();
 
@@ -115,6 +115,22 @@ public interface Host {
 	 * (yet). The camera asks ten times a second while it is open, for its viewfinder and for videos.
 	 */
 	int[] viewPixels(int w, int h, boolean selfie);
+
+	/**
+	 * The player's own face as it is on their skin: 8 by 8 pixels, 0xRRGGBB, the hat layer laid
+	 * over it. Null when it is not known (yet). Dyna Cloud hands it to the other phones.
+	 */
+	/**
+	 * A call has begun, changed or ended. {@code peerId} is the player we are talking to, or null
+	 * when no call is on; {@code muted} is true while our own microphone is to stay silent.
+	 * The phone carries the pictures of a call itself; the voices are for the game to carry.
+	 */
+	default void voice(String peerId, boolean muted) {
+	}
+
+	default int[] skinFace() {
+		return null;
+	}
 
 	String clipboard();
 

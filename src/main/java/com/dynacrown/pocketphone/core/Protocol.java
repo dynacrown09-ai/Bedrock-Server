@@ -15,6 +15,42 @@ public final class Protocol {
 	public static final String MSG = "msg";
 	public static final String ERROR = "error";
 
+	// ---------------------------------------------------------------- Dyna Cloud
+	// The account a phone signs in to before the server does anything else for it.
+
+	/** Every Dyna Cloud packet type starts with this. */
+	public static final String CLOUD = "cloud.";
+	// client -> server
+	/** "Here I am", with the key the phone kept from its last sign-in, if it has one. */
+	public static final String CLOUD_HELLO = "cloud.hello";
+	/** Makes the account: {@code pass}. The name is the player's, from the connection. */
+	public static final String CLOUD_NEW = "cloud.new";
+	/** Signs in to the account: {@code pass}. */
+	public static final String CLOUD_IN = "cloud.in";
+	public static final String CLOUD_OUT = "cloud.out";
+	/** The player's face: {@code d}, 8 by 8 pixels, three bytes each, base64. */
+	public static final String CLOUD_FACE = "cloud.face";
+	/** Asks for the faces of other players: {@code ids}. */
+	public static final String CLOUD_FACES = "cloud.faces";
+	// server -> client
+	/** {@code account} (there is one), {@code in} (signed in), {@code name}, {@code wait} (ms before the next try). */
+	public static final String CLOUD_STATE = "cloud.state";
+	/** Signed in: {@code token}, the key for the next hello. */
+	public static final String CLOUD_OK = "cloud.ok";
+	/** Refused: {@code text}, {@code wait}. */
+	public static final String CLOUD_ERR = "cloud.err";
+	/** Faces: {@code faces}, a list of {@code id} and {@code d}; an empty {@code d} means the player has none. */
+	public static final String CLOUD_GOT = "cloud.got";
+
+	public static final int PASS_MIN = 6;
+	public static final int PASS_MAX = 32;
+	/** Wrong passwords in a row before the account makes everyone wait. */
+	public static final int PASS_TRIES = 5;
+	public static final int FACE_SIZE = 8;
+	public static final int FACE_BYTES = FACE_SIZE * FACE_SIZE * 3;
+	/** Faces asked for in one packet. */
+	public static final int FACES_PER_ASK = 40;
+
 	/** Longest text message, in characters. */
 	public static final int MAX_TEXT = 240;
 	/** Messages kept per conversation on the server. */
@@ -72,6 +108,35 @@ public final class Protocol {
 
 	// --- Bluetooth: packets between two phones that are close to each other. The server only passes
 	// them on, and only while the two players are within reach.
+	// ---- Calls, from the Phone app. The server only passes them on; nothing of a call is kept.
+	public static final String CALL = "call.";
+	/** C2S: {to, video}. Rings the other player. */
+	public static final String CALL_START = "call.start";
+	/** C2S: the player who is being rung picks up, or does not. */
+	public static final String CALL_ACCEPT = "call.ok";
+	public static final String CALL_DECLINE = "call.no";
+	/** C2S: hang up, or stop ringing. S2C: {why}: the call is over. */
+	public static final String CALL_END = "call.end";
+	/** Both ways: {d, k, n}: one picture of a video call. See {@code Calls} for how it is packed. */
+	public static final String CALL_FRAME = "call.f";
+	/** C2S: {cam, mute}; passed on to the other side as {@link #CALL_PEER}. */
+	public static final String CALL_SET = "call.set";
+	public static final String CALL_PEER = "call.peer";
+	/** S2C: {from, name, video}: somebody is calling. */
+	public static final String CALL_RING = "call.ring";
+	/** S2C: {to, name, video}: it is ringing at the other side. */
+	public static final String CALL_OUT = "call.out";
+	/** S2C: {peer, name, video}: both are in the call now. */
+	public static final String CALL_ON = "call.on";
+	/** A video call's pictures: upright like the phone, and shown at twice the size they fill its screen. */
+	public static final int CALL_W = 63;
+	public static final int CALL_H = 112;
+	public static final int CALL_FPS = 20;
+	/** Longest packed picture, in characters; it has to fit in {@link #MAX_C2S_CHARS} with the rest. */
+	public static final int CALL_FRAME_CHARS = 15_600;
+	/** How long a call rings before it counts as not answered. */
+	public static final long CALL_RING_MS = 30_000;
+
 	public static final String BT = "bt.";
 	/** "May I connect?", and the two answers. */
 	public static final String BT_PAIR = "bt.pair";
@@ -127,13 +192,21 @@ public final class Protocol {
 	public static final String TOK_LINK = "dynatok://v/";
 	/** A video file: these four letters, then picture size, pictures a second and their number. */
 	public static final String CLIP_MAGIC = "PPV1";
-	public static final int CLIP_FPS = 10;
-	public static final int CLIP_MAX_FRAMES = 200;
+	/** The size of a video's pictures. Videos filmed before it was raised are half as wide and high. */
+	public static final int CLIP_W = 108;
+	public static final int CLIP_H = 60;
+	/** Pictures a second: one for every tick of the game. Older videos have half as many and still play. */
+	public static final int CLIP_FPS = 20;
+	public static final int CLIP_FPS_OLD = 10;
+	/** Twenty seconds. */
+	public static final int CLIP_MAX_FRAMES = 400;
 	/** No file of {@link #CLIP_MAX_FRAMES} pictures is larger than this. */
-	public static final int TOK_MAX_BYTES = 700_000;
-	/** Bytes in one chunk of an upload (8000 characters), and in one part of a download (60 000). */
+	public static final int TOK_MAX_BYTES = 5_300_000;
+	/** All videos on the server together; beyond it the oldest are dropped, as beyond {@link #TOK_KEPT}. */
+	public static final long TOK_TOTAL_BYTES = 40_000_000L;
+	/** Bytes in one chunk of an upload (8000 characters), and in one part of a download (200 000). */
 	public static final int TOK_CHUNK_BYTES = 6000;
-	public static final int TOK_PART_BYTES = 45_000;
+	public static final int TOK_PART_BYTES = 150_000;
 	public static final int TOK_MAX_TEXT = 80;
 	/** Videos kept on the server; the oldest are dropped. And how many one player may have up. */
 	public static final int TOK_KEPT = 60;

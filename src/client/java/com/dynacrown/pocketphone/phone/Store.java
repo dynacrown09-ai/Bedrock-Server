@@ -44,6 +44,9 @@ public final class Store {
 	public int passFails;
 	public long passUntil;
 	public static final int CODE_LEN = 4;
+	/** Dyna Cloud: the player this phone last signed in as, and the key the server gave it for next time. */
+	public String cloudId = "";
+	public String cloudToken = "";
 
 	public boolean hasPasscode() {
 		return !passHash.isEmpty();
@@ -182,6 +185,13 @@ public final class Store {
 			s.accent = (int) Json.num(set.get("accent"), 0);
 			s.lockScreen = Json.bool(set.get("lockScreen"), true);
 			s.bluetooth = Json.bool(set.get("bluetooth"), false);
+			Map<String, Object> cloud = Json.obj(root.get("cloud"));
+			s.cloudId = Json.str(cloud.get("id"), "");
+			s.cloudToken = Json.str(cloud.get("token"), "");
+			if (s.cloudId.length() > 64 || s.cloudToken.length() > 64) {
+				s.cloudId = "";
+				s.cloudToken = "";
+			}
 			Map<String, Object> pass = Json.obj(root.get("passcode"));
 			String salt = Json.str(pass.get("salt"), ""), hashed = Json.str(pass.get("hash"), "");
 			if (salt.matches("[0-9a-f]{24}") && hashed.matches("[0-9a-f]{64}")) {
@@ -251,6 +261,7 @@ public final class Store {
 		root.put("settings", Json.map("wallpaper", wallpaper, "accent", accent, "lockScreen", lockScreen,
 				"sounds", sounds, "clock24", clock24, "notifications", notifications,
 				"mobAlarm", mobAlarm, "radarRange", radarRange, "bluetooth", bluetooth));
+		if (!cloudId.isEmpty()) root.put("cloud", Json.map("id", cloudId, "token", cloudToken));
 		if (hasPasscode()) root.put("passcode", Json.map("salt", passSalt, "hash", passHash, "fails", passFails, "until", passUntil));
 		root.put("apps", new ArrayList<Object>(apps));
 		root.put("assistant", Json.map("url", aiUrl, "code", aiCode, "share", aiShare, "chat", aiChat));

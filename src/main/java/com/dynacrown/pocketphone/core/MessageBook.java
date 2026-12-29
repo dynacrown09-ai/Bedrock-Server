@@ -128,7 +128,7 @@ public final class MessageBook {
 	}
 
 	/** As {@link #clean(String)} with a chosen length limit; line breaks can be kept. */
-	static String clean(String s, int max, boolean keepNewlines) {
+	public static String clean(String s, int max, boolean keepNewlines) {
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < s.length() && sb.length() < max; ) {
 			int cp = s.codePointAt(i);

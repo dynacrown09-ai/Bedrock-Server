@@ -95,6 +95,11 @@ public final class SettingsApp extends App {
 		}
 		y += 6;
 
+		g.text("ACCOUNT", 8, y, Theme.DIM);
+		y += 11;
+		y = row(g, mx, my, y, CloudApp.NAME, phone.cloud.signedIn() ? "On" : "Off", () -> phone.launch(new CloudAccountApp()));
+		y += 6;
+
 		g.text("ABOUT", 8, y, Theme.DIM);
 		y += 11;
 		Draw.round(g, 5, y, Phone.W - 10, 48, 6, Theme.CARD);

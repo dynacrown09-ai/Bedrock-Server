@@ -344,6 +344,8 @@ public final class Shots {
 		hundred(sim);
 		link(sim);
 		tok(sim);
+		calls(sim);
+		cloud(sim);
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -428,6 +430,94 @@ public final class Shots {
 		open(sim, new ChatApp(FakeHost.STEVE));
 		for (int i = 0; i < 400; i++) sim.tick();
 		shot(sim, "a7-tok-link", "A video link in a chat");
+		p.goHome();
+	}
+
+	private static void run(Sim sim, int n) {
+		for (int i = 0; i < n; i++) {
+			if (sim.host.manualNow >= 0) sim.host.manualNow += 50;
+			sim.tick();
+			sim.render(-100, -100);
+		}
+	}
+
+	/** The Phone app and calls. */
+	private static void calls(Sim sim) throws IOException {
+		Phone p = sim.phone;
+		p.goHome();
+		run(sim, 400);
+		com.dynacrown.pocketphone.phone.apps.PhoneApp app = new com.dynacrown.pocketphone.phone.apps.PhoneApp();
+		p.launch(app);
+		app.tab(true);
+		shot(sim, "b0-phone-people", "Phone: who to call");
+		app.call(FakeHost.STEVE, "Steve", false);
+		run(sim, 12);
+		shot(sim, "b1-call-out", "Calling Steve");
+		run(sim, 50 + 20 * 83);
+		shot(sim, "b2-call-voice", "A voice call");
+		p.calls.hangUp();
+		run(sim, 60);
+		sim.host.friendCalls(FakeHost.ALEX, true);
+		run(sim, 6);
+		shot(sim, "b3-call-in", "Alex video-calls");
+		p.calls.accept();
+		run(sim, 20 * 47);
+		shot(sim, "b4-call-video", "A video call");
+		p.calls.flip();
+		p.calls.toggleMute();
+		run(sim, 30);
+		shot(sim, "b5-call-video-back", "Video call: back camera, muted");
+		sim.host.friendHangsUp();
+		run(sim, 60);
+		p.goHome();
+		sim.host.friendCalls(FakeHost.MINA, false);
+		run(sim, 700);
+		run(sim, 400);
+		shot(sim, "b6-home-missed", "Home: a missed call");
+		app = new com.dynacrown.pocketphone.phone.apps.PhoneApp();
+		p.launch(app);
+		app.tab(false);
+		shot(sim, "b7-phone-recents", "Phone: recent calls");
+		p.goHome();
+	}
+
+	/** Dyna Cloud: a new phone signs in, and whose face shows where. */
+	private static void cloud(Sim sim) throws IOException {
+		Path dir = Files.createTempDirectory("pocketphone-cloud");
+		Sim fresh = new Sim(dir, sim.scale, true);
+		fresh.host.manualNow = sim.host.manualNow;
+		fresh.host.moving = false;
+		fresh.openPhone();
+		fresh.phone.unlock();
+		run(fresh, 3);
+		Phone q = fresh.phone;
+		shot(fresh, "b8-cloud-new", "Dyna Cloud: a new phone");
+		q.typed("lava-bucket9");
+		q.key(Key.ENTER);
+		q.typed("lava-bucket");
+		shot(fresh, "b9-cloud-typing", "Dyna Cloud: the password");
+		q.typed("9");
+		q.key(Key.ENTER);
+		run(fresh, 20);
+		q.launch(new com.dynacrown.pocketphone.phone.apps.CloudAccountApp());
+		run(fresh, 3);
+		shot(fresh, "c0-cloud-account", "Dyna Cloud: signed in");
+		q.cloud.signOut();
+		run(fresh, 5);
+		fresh.host.manualNow += 3000;
+		q.typed("not-my-password");
+		q.key(Key.ENTER);
+		run(fresh, 10);
+		shot(fresh, "c1-cloud-wrong", "Dyna Cloud: wrong password");
+		deleteTree(dir);
+
+		Phone p = sim.phone;
+		open(sim, new com.dynacrown.pocketphone.phone.apps.DynaBookApp());
+		run(sim, 30);
+		shot(sim, "c2-faces-dynabook", "Skin faces in DynaBook");
+		open(sim, new com.dynacrown.pocketphone.phone.apps.MessagesApp());
+		run(sim, 30);
+		shot(sim, "c3-faces-messages", "Skin faces in Messages");
 		p.goHome();
 	}
 

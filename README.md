@@ -20,11 +20,14 @@ usable phone so far.
   that you can switch on in Settings. A new phone starts with a still one.
 - DynaBook: a feed where players post text and photos taken with the phone camera, like and comment,
   add each other as friends and chat; posts are kept by the server
+- Dyna Cloud: a new phone asks its player to sign in with their in-game name and a password; after
+  that the face of their skin is their picture in DynaBook, DynaTok, Messages and Phone
+- Phone: ring another player, with or without video; the list of calls made, taken and missed
 - Messages and Contacts: write to other players; history is kept by the server
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
 - Camera and Photos: a live viewfinder, photos, selfies, and videos of up to 20 seconds
-  (10 pictures a second, 54 x 30 pixels, kept in the `videos` folder of the phone's data);
+  (20 pictures a second, 108 x 60 pixels, kept in the `videos` folder of the phone's data);
   Photos plays them back
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
@@ -109,6 +112,66 @@ own computer and there is no such delay.
 The preview uses its own lettering that has the same sizes as Minecraft's font; in the game the text
 is drawn with the game's font.
 
+## Dyna Cloud
+
+![Dyna Cloud](docs/cloud.png)
+
+- **Signing in.** A phone that has not signed in on this server shows one page and nothing else:
+  the player's in-game name (fixed, it is who the server says you are) and a password. The first
+  time, the password is made up and typed twice; later the same one is asked for. It is a password
+  for this server's phones only. Do not use the one of your Minecraft account.
+- **What it is for.** The account belongs to the player, so the same password signs in from any
+  computer, and nobody else's phone is yours. Until a phone has signed in, the server answers none
+  of its other packets: no messages, no DynaBook, no DynaTok, no calls.
+- **Once is enough.** After signing in the phone keeps a key, not the password, and signs in by
+  itself the next time. Settings, Account, Dyna Cloud signs out; that ends the remembered sign-in
+  on every computer of that player.
+- **Rules.** 6 to 32 characters, not the player's name, at least three different characters. Five wrong
+  tries in a row mean a wait of 30 seconds, every further one a minute.
+- **What the server keeps** (`core/CloudBook.java`, file `dynacloud.json`): for each player a salt
+  and a slow hash of the password (PBKDF2, HMAC-SHA256), hashes of up to three keys, and the face.
+  Never the password or a key itself.
+- **Faces.** The phone sends the 8 by 8 pixels of the face of the player's skin; the others get
+  it and show it wherever that player appears. Until a face is known, the letter in a circle shows
+  as before. In the preview, your skin is the crown and Alex, Steve and Mina_Builds have theirs.
+- **No server, or a server without the mod:** the page says "No signal" and "Go on without it"
+  opens the phone; everything that needs other players waits until there is one.
+- A forgotten password has no reset yet. The server's owner can delete the player's entry from
+  `dynacloud.json` while the server is stopped; the player then makes a new one.
+
+## Phone and calls
+
+![Calls](docs/calls.png)
+
+- **The Phone app** is on every phone, in the dock. "People" lists the players; the handset rings
+  one of them, the camera rings with video. "Recents" lists calls made, taken and missed (kept in
+  `calls.json` with the phone's data); a tap rings back. Missed calls show as a number on the icon
+  and as a notice.
+- **A call** rings for 30 seconds. The player who is rung sees who it is, over whatever the phone
+  was showing, also over the lock screen, and can accept or decline; with the phone put away it
+  rings and a notice says who. During a call the phone shows only the call; putting the phone away
+  keeps the call going.
+- **Video.** Each phone films its player's view, 63 x 112 pixels, 20 times a second, and the
+  other phone shows it at twice the size, which fills the screen; your own picture sits small in
+  the corner. Buttons: microphone, camera on and off, front or back camera, hang up. Most pictures
+  travel as the difference from the one before, so a view that stands still costs almost nothing.
+- **The server** (`core/CallBook.java`) is only the exchange: it rings, says when a call starts
+  and ends, and passes the pictures on, at most 24 a second from one phone. It keeps nothing, and
+  the caller is always the player of the connection.
+- **Sound is not carried yet.** A voice call rings, connects, runs its clock and mutes, and the
+  phone tells the game who is talking to whom (`Host.voice`). Recording the microphone and playing
+  the other player's voice is work for the Minecraft side, which is not written (see Status); the
+  usual way is to hand the call to a voice mod such as Simple Voice Chat.
+- In the preview, Alex and Steve pick up, Mina_Builds declines, and the buttons "A friend calls
+  you", "A friend video-calls you" and "The friend hangs up" play the other side.
+
+## Smoothness
+
+- Screens slide and fade into place when they open, and come in from the side when you go back
+  (190 ms; `Phone.motion`).
+- The Camera's viewfinder and its videos run at 20 pictures a second, one for every tick of the
+  game, twice what they did.
+
 ## Passcode and Bluetooth
 
 **Passcode.** Settings, Security, Passcode. Type four digits twice. From then on the phone asks for
@@ -167,13 +230,15 @@ Social, and is not one of the 100 planned apps.
 - **Notices.** The author hears when someone likes or comments, and a tap on the notice opens the
   video.
 - **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
-  700 KB each, in `dynatok.json` and one file per video. It takes only what is a video in the
-  Camera's format (54 x 30 pictures, at most 200 of them, nothing before or after), counts each
+  5.3 MB each and 40 MB together, in `dynatok.json` and one file per video. It takes only what is
+  a video in the Camera's format (108 x 60 pictures, at most 400 of them at 20 a second, nothing
+  before or after; the smaller and slower videos of earlier versions too), counts each
   player once as a viewer and never the author, lets only the author delete, and limits how often
   a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
   same way before it shows or saves anything.
-- "Videos" are what the phone's Camera films: the view of the world, 54 x 30 pixels, 10 pictures
-  a second, up to 20 seconds, without sound. It is not a recording of the full game screen.
+- "Videos" are what the phone's Camera films: the view of the world, 108 x 60 pixels, 20 pictures
+  a second (one for every tick of the game), up to 20 seconds, without sound. Videos filmed
+  before, at 54 x 30 or at 10 pictures a second, still play. It is not a recording of the full game screen.
 - In the preview, Steve, Mina and Alex have four videos up, filmed in the pretend world. They
   watch, like and comment on what you post, and "A friend sends a video link" makes Steve send
   one. In the game this needs the Minecraft side that is not written yet (see Status).

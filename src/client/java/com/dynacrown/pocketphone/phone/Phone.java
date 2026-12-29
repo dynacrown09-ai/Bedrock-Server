@@ -18,6 +18,7 @@ import com.dynacrown.pocketphone.phone.apps.PostApp;
 import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
 import com.dynacrown.pocketphone.phone.apps.TimersApp;
+import com.dynacrown.pocketphone.phone.apps.CloudApp;
 import com.dynacrown.pocketphone.phone.apps.TokApp;
 
 /**
@@ -54,6 +55,8 @@ public final class Phone {
 	public final DeathApp.Watch deaths = new DeathApp.Watch();
 	public final Bluetooth bluetooth = new Bluetooth(this);
 	public final Tok tok;
+	/** Dyna Cloud: the account this phone signs in to before anything else. */
+	public final Cloud cloud;
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
 	public final Installer installer = new Installer();
@@ -63,6 +66,17 @@ public final class Phone {
 	private final List<App> stack = new ArrayList<>();
 	private final App home = new HomeScreen();
 	private final App lock = new LockScreen();
+	/** Shown instead of everything else until the phone has signed in to Dyna Cloud. */
+	private final App welcome = new CloudApp();
+	/** Shown over everything, the lock screen too, while a call rings or is on. */
+	private final App callScreen = new com.dynacrown.pocketphone.phone.apps.CallApp();
+	public final Calls calls;
+	/** Screens slide and fade in when they change. Off where a picture has to be the same every time. */
+	public boolean motion = true;
+	private App shown;
+	private int shownDepth;
+	private long shownAt;
+	private int shownWay;
 	private boolean locked = true;
 	/** Wrong passcodes in a row before the phone makes you wait. */
 	public static final int CODE_TRIES = 5;
@@ -90,18 +104,35 @@ public final class Phone {
 		this.messages = new Messages(host);
 		this.social = new Social(host);
 		this.tok = new Tok(host);
+		this.cloud = new Cloud(host, store);
+		this.calls = new Calls(this);
+		calls.onMissed = name -> notify("Missed call", name, () -> {
+			goHome();
+			launch(new com.dynacrown.pocketphone.phone.apps.PhoneApp());
+		});
+		cloud.onIn = this::signedIn;
 		this.assistant = new Assistant(host, store);
 		assistant.situation = () -> GptApp.situation(this);
 		assistant.onReply = this::assistantReplied;
 		assistant.onFailure = this::assistantFailed;
 		home.attach(this);
 		lock.attach(this);
+		welcome.attach(this);
+		callScreen.attach(this);
+	}
+
+	/** The phone has signed in to Dyna Cloud: now the server answers, so ask it for the rest. */
+	private void signedIn() {
+		messages.hello();
+		social.sync();
 	}
 
 	// ---------------------------------------------------------------- state
 
 	public App current() {
+		if (calls.showing()) return callScreen;
 		if (locked) return lock;
+		if (!cloud.ready()) return welcome;
 		return stack.isEmpty() ? home : stack.get(stack.size() - 1);
 	}
 
@@ -168,10 +199,9 @@ public final class Phone {
 		tok.reset();
 		notices.clear();
 		mobAlarm.reset();
-		if (host.serverHasMod()) {
-			messages.hello();
-			social.sync();
-		}
+		// Everything else is asked for once the phone is signed in: see signedIn().
+		calls.reset();
+		cloud.reset();
 	}
 
 	/**
@@ -269,8 +299,17 @@ public final class Phone {
 	}
 
 	public void back() {
+		if (calls.showing()) {
+			// The call goes on with the phone in the pocket.
+			host.closePhone();
+			return;
+		}
 		if (locked) {
 			host.closePhone();
+			return;
+		}
+		if (!cloud.ready()) {
+			if (!welcome.back()) host.closePhone();
 			return;
 		}
 		if (stack.isEmpty()) {
@@ -343,6 +382,17 @@ public final class Phone {
 		if (Protocol.ERROR.equals(Json.str(p.get("t"), ""))) {
 			sound(Host.Sound.ERROR);
 			banner(new Notice("Messages", Json.str(p.get("text"), "Something went wrong"), null));
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.CLOUD)) {
+			boolean was = cloud.ready();
+			cloud.apply(p);
+			// The page that covered everything is gone, or has come: typing goes nowhere until a field is tapped.
+			if (was != cloud.ready()) focus = null;
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.CALL)) {
+			calls.apply(p);
 			return;
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.BT)) {
@@ -495,6 +545,8 @@ public final class Phone {
 		deaths.tick(this);
 		bluetooth.tick();
 		tok.tick();
+		cloud.tick();
+		calls.tick();
 		for (String id : installer.finished(host.nowMillis())) installed(id);
 		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {
@@ -563,15 +615,37 @@ public final class Phone {
 		g.pushClip(0, 0, W, H);
 		App a = current();
 		a.beginFrame();
-		if (a.fullScreen()) {
-			a.render(g, mx, my);
-		} else {
-			g.fill(0, 0, W, H, Theme.BG);
-			g.pushClip(0, TOP, W, H - TOP);
-			a.render(g, mx, my);
-			g.popClip();
-			header(g, a, mx, my);
+		// A screen that has just come slides into place and fades in; one we return to comes from the side.
+		int depth = a == callScreen ? 1000 : locked ? -2 : a == welcome ? -1 : stack.size();
+		if (a != shown) {
+			shownWay = shown == null ? 0 : depth > shownDepth ? 1 : depth < shownDepth ? -1 : 0;
+			if (shown == null) shownAt = Long.MIN_VALUE / 2;
+			else shownAt = host.nowMillis();
+			shown = a;
+			shownDepth = depth;
 		}
+		long since = host.nowMillis() - shownAt;
+		Gfx screen = g;
+		int veil = 0;
+		if (motion && since >= 0 && since < SLIDE_MS) {
+			double rest = 1 - since / (double) SLIDE_MS;
+			rest = rest * rest * rest;
+			int dx = shownWay < 0 ? (int) Math.round(-18 * rest) : 0;
+			int dy = shownWay > 0 ? (int) Math.round(16 * rest) : 0;
+			if (dx != 0 || dy != 0) screen = new Shifted(g, dx, dy);
+			veil = (int) Math.round(210 * rest);
+		}
+		if (screen != g) g.fill(0, 0, W, H, Theme.BG);
+		if (a.fullScreen()) {
+			a.render(screen, mx, my);
+		} else {
+			screen.fill(0, 0, W, H, Theme.BG);
+			screen.pushClip(0, TOP, W, H - TOP);
+			a.render(screen, mx, my);
+			screen.popClip();
+			header(screen, a, mx, my);
+		}
+		if (veil > 0) g.fill(0, 0, W, H, veil << 24 | Theme.BG & 0xFFFFFF);
 		statusBar(g);
 		if (!locked) {
 			Draw.round(g, W / 2 - 17, H - 5, 34, 2, 1, 0xB0FFFFFF);
@@ -579,6 +653,55 @@ public final class Phone {
 		if (banner != null) drawBanner(g);
 		cornerMask(g);
 		g.popClip();
+	}
+
+	private static final int SLIDE_MS = 190;
+
+	/** Draws everything a little to the side: how a screen slides in. Taps are not moved. */
+	private static final class Shifted implements Gfx {
+		private final Gfx to;
+		private final int dx, dy;
+
+		Shifted(Gfx to, int dx, int dy) {
+			this.to = to;
+			this.dx = dx;
+			this.dy = dy;
+		}
+
+		@Override
+		public void fill(int x, int y, int w, int h, int argb) {
+			to.fill(x + dx, y + dy, w, h, argb);
+		}
+
+		@Override
+		public void gradient(int x, int y, int w, int h, int topArgb, int bottomArgb) {
+			to.gradient(x + dx, y + dy, w, h, topArgb, bottomArgb);
+		}
+
+		@Override
+		public void text(String s, int x, int y, int argb) {
+			to.text(s, x + dx, y + dy, argb);
+		}
+
+		@Override
+		public void textScaled(String s, int x, int y, int scale, int argb) {
+			to.textScaled(s, x + dx, y + dy, scale, argb);
+		}
+
+		@Override
+		public int textWidth(String s) {
+			return to.textWidth(s);
+		}
+
+		@Override
+		public void pushClip(int x, int y, int w, int h) {
+			to.pushClip(x + dx, y + dy, w, h);
+		}
+
+		@Override
+		public void popClip() {
+			to.popClip();
+		}
 	}
 
 	private void header(Gfx g, App a, int mx, int my) {
@@ -663,7 +786,7 @@ public final class Phone {
 	public void mouseMove(int x, int y) {
 		if (!pressed) return;
 		if (!dragging && (Math.abs(x - pressX) > 3 || Math.abs(y - pressY) > 3)) dragging = true;
-		if (dragging && !locked) current().drag(x, y, x - lastX, y - lastY);
+		if (dragging && !locked && !calls.showing()) current().drag(x, y, x - lastX, y - lastY);
 		lastX = x;
 		lastY = y;
 	}
@@ -673,6 +796,10 @@ public final class Phone {
 		pressed = false;
 		boolean wasDrag = dragging;
 		dragging = false;
+		if (calls.showing()) {
+			if (!wasDrag) callScreen.tap(pressX, pressY);
+			return;
+		}
 		if (locked) {
 			if (askCode) lock.tap(pressX, pressY);
 			else unlock();
@@ -682,7 +809,7 @@ public final class Phone {
 	}
 
 	public void scroll(int x, int y, double amount) {
-		if (locked || !inside(x, y)) return;
+		if (locked || calls.showing() || !inside(x, y)) return;
 		current().scroll(x, y, amount);
 	}
 
@@ -722,6 +849,11 @@ public final class Phone {
 	}
 
 	public boolean key(Key k) {
+		if (calls.showing()) {
+			if (k == Key.ESCAPE) host.closePhone();
+			else callScreen.key(k);
+			return true;
+		}
 		if (locked) {
 			if (k == Key.ESCAPE) host.closePhone();
 			else if (!askCode) unlock();
@@ -741,11 +873,12 @@ public final class Phone {
 	}
 
 	public void keyUp(Key k) {
-		if (!locked) current().keyUp(k);
+		if (!locked && !calls.showing()) current().keyUp(k);
 	}
 
 	public boolean typed(String s) {
 		if (s == null || s.isEmpty()) return false;
+		if (calls.showing()) return true;
 		if (locked) {
 			if (!askCode) unlock();
 			for (int i = 0; i < s.length() && askingCode(); i++) {
