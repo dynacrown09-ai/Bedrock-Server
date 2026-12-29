@@ -8,6 +8,29 @@ while IFS='|' read -r flags c p; do
   echo "@@@@ $c"
   if [ -n "$p" ]; then javap -cp "$CP" $flags "$c" 2>&1 | grep -iE "$p"; else javap -cp "$CP" $flags "$c" 2>&1; fi
 done < ci/probe.txt
+# Who turns the keyboard's text input on and off, and how.
+echo "@@@@ text input: classes that speak of it"
+echo "$CP" | tr ':' '\n' | while read -r jar; do
+  case "$jar" in *.jar) ;; *) continue ;; esac
+  unzip -l "$jar" 2>/dev/null | grep -q ' net/minecraft/client/Minecraft.class' || continue
+  echo "jar: $(basename "$jar")"
+  tmp=$(mktemp -d)
+  (cd "$tmp" && unzip -q "$jar" 'com/mojang/blaze3d/platform/*' 'net/minecraft/client/*.class' 'net/minecraft/client/gui/*' 'net/minecraft/client/input/*' 2>/dev/null)
+  found=$(grep -rlE "StartTextInput|StopTextInput|SetTextInputArea|TextInputActive" "$tmp" | sed "s#^$tmp/##; s#\.class\$##" | sort)
+  echo "$found"
+  for f in $found; do
+    c=$(echo "$f" | tr '/' '.')
+    echo "---- $c"
+    javap -p -cp "$CP" "$c" 2>&1 | head -150
+    echo "---- $c: where"
+    javap -p -c -cp "$CP" "$c" 2>&1 | grep -nE "^  [a-z].*\(|TextInput|Ime|ime" | grep -B1 -E "TextInput|Ime|ime" | head -120
+  done
+  echo "---- classes whose names speak of text input or IME"
+  unzip -l "$jar" | grep -iE "textinput|/ime|preedit|composition" | awk '{print $4}' | head -40
+  echo "---- who calls them"
+  grep -rlE "startTextInput|stopTextInput|setTextInput|TextInputArea|textInput|TextInputManager|ImeManager|preedit" "$tmp" | sed "s#^$tmp/##" | sort | head -60
+  rm -rf "$tmp"
+done
 # How the game itself describes a plain item.
 echo "@@@@ resources"
 echo "$CP" | tr ':' '\n' | while read -r jar; do
