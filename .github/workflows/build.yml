@@ -6,6 +6,8 @@ name: build
 on:
   push:
     branches: ['**']
+    # DynaHost (the desktop app) has a build of its own: .github/workflows/dynahost.yml
+    paths-ignore: ['dynahost/**', '.github/workflows/dynahost.yml']
   workflow_dispatch:
 
 permissions:
