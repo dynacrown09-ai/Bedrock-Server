@@ -39,19 +39,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ci-out"
           set -o pipefail
           node --test --test-reporter=spec test/demo.test.js 2>&1 | tee "$RUNNER_TEMP/ci-out/logic-test.txt"
-      - name: Real servers (fetched from the internet, started, used, stopped)
-        id: real
-        continue-on-error: true
-        run: node test/real.js "$RUNNER_TEMP/dh-home" "$RUNNER_TEMP/ci-out/real-test.txt"
       - name: Build the installer and the portable program
         id: build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
         run: |
-          npx electron-builder --win nsis portable --publish never
+          set -o pipefail
+          npx electron-builder --win nsis portable --publish never 2>&1 | tee "$RUNNER_TEMP/ci-out/build.txt"
           ls -la release
+      - name: Real servers (fetched from the internet, started, used, stopped)
+        id: real
+        continue-on-error: true
+        run: node test/real.js "$RUNNER_TEMP/dh-home" "$RUNNER_TEMP/ci-out/real-test.txt"
       - name: Open the built app, press Start, take a picture
         id: window
+        if: ${{ steps.build.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
@@ -62,6 +65,7 @@ jobs:
           if ($p.ExitCode -ne 0 -or -not (Test-Path "$out\window-running.png")) { exit 1 }
       - name: Run the installer, open the installed app
         id: installed
+        if: ${{ steps.build.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
@@ -138,6 +142,7 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/ci-out/real-test.txt" 2>/dev/null || true
           cat "$RUNNER_TEMP/ci-out/window-test.txt" 2>/dev/null || true
+          [ "${{ steps.build.outcome }}" = "success" ] || { echo "::error::the installer could not be built"; tail -n 40 "$RUNNER_TEMP/ci-out/build.txt" || true; exit 1; }
           [ "${{ steps.real.outcome }}" = "success" ] || { echo "::error::the real servers did not all work"; exit 1; }
           [ "${{ steps.window.outcome }}" = "success" ] || { echo "::error::the built app did not start a server from its window"; exit 1; }
           [ "${{ steps.installed.outcome }}" = "success" ] || { echo "::error::the installer or the installed app did not work"; exit 1; }

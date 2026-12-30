@@ -109,15 +109,19 @@ async function step(name, work) {
       check(found.hits.length > 0, `Modrinth search "chunky" for Paper ${v}: ${found.hits.slice(0, 3).map((h) => h.title).join(', ')}`);
       const hit = found.hits.find((h) => /^chunky$/i.test(h.title)) || found.hits[0];
       const done = await app.addons.install(id, hit.project, hit.title);
-      const list = app.addons.list(id).items;
+      const list = (await app.addons.list(id)).items;
       check(list.some((a) => a.title === hit.title && a.size > 10000), `installed from Modrinth: ${done.installed.join(', ')} (${list.map((a) => a.file).join(', ')})`);
     } catch (e) {
       fail(`Modrinth plugin: ${e.message}`);
     }
     await up(`Paper ${v}`, id);
     const out = text(id);
-    check(/Started Geyser on UDP port 19132|Started Geyser on/i.test(out), `Geyser says it listens for Bedrock players: ${(out.match(/.*Started Geyser.*/) || ['(no such line)'])[0].slice(0, 120)}`);
+    check(/\[Geyser-Spigot\] Done \(/.test(out) && /19132/.test(out), `Geyser is up and names port 19132: ${(out.match(/.*Geyser-Spigot\] .*19132.*/) || out.match(/.*Geyser-Spigot\] Done.*/) || ['(no such line)'])[0].slice(0, 130)}`);
     check(/floodgate/i.test(out), 'Floodgate is loaded');
+    await sleep(1500);
+    const plugins = (await app.addons.list(id)).items;
+    check(plugins.length >= 3 && plugins.every((a) => a.loaded === true && a.problem === null), `DynaHost sees that the server loaded every plugin: ${plugins.map((a) => `${a.title.split(' (')[0]} ${a.version} loaded=${a.loaded}`).join(', ')}`);
+    say(`       ${(text(id).match(/DynaHost: the server loaded.*/) || ['(no report line)'])[0].slice(0, 200)}`);
     if (islands) check(/BSkyBlock/i.test(out), `BSkyBlock is loaded: ${(out.match(/.*BSkyBlock.*/) || [''])[0].slice(0, 120)}`);
     m.command(id, 'list');
     await until('the answer to "list"', () => /There are \d+ of a max/.test(text(id)), 20000).then(() => ok('"list" is answered'), (e) => fail(e.message));
@@ -143,12 +147,23 @@ async function step(name, work) {
     const id = keep(await bring(`Fabric ${v}`, { name: 'Fabric test', software: 'fabric', version: v, ram: 2048, port: port++, eula: true }));
     try {
       const done = await app.addons.install(id, 'lithium', 'Lithium');
-      check(app.addons.list(id).items.length >= 1, `a mod from Modrinth: ${done.installed.join(', ')}`);
+      check((await app.addons.list(id)).items.length >= 1, `a mod from Modrinth: ${done.installed.join(', ')}`);
     } catch (e) {
       say(`note Lithium for Fabric ${v}: ${e.message}`);
     }
+    // A plugin put among the mods by mistake is named before the start, and found not loaded after it.
+    const chunky = fs.readdirSync(path.join(home, 'downloads')).length && [...m.servers.values()].map((x) => path.join(x.dir, 'plugins')).flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /^Chunky.*\.jar$/.test(f)).map((f) => path.join(d, f)) : []))[0];
+    if (chunky) fs.copyFileSync(chunky, path.join(m.get(id).dir, 'mods', path.basename(chunky)));
     await up(`Fabric ${v}`, id);
+    if (chunky) {
+      check(/!!\s+Chunky.*plugin for Paper.*Fabric server loads Fabric mods/.test(text(id)), `a plugin among the mods is called out: ${(text(id).match(/.*!!.*Chunky.*/) || ['(no such line)'])[0].slice(0, 150)}`);
+      fs.rmSync(path.join(m.get(id).dir, 'mods', path.basename(chunky)), { force: true });
+    }
     check(/fabricloader|Fabric Loader/i.test(text(id)), 'it is Fabric that runs');
+    await sleep(1500);
+    const mods = (await app.addons.list(id)).items;
+    check(mods.some((a) => /lithium/i.test(a.title) && a.loaded === true && a.type === 'fabric'), `DynaHost sees that the server loaded the mod: ${mods.map((a) => `${a.title} ${a.version} loaded=${a.loaded}`).join(', ')}`);
+    check(/DynaHost: the server loaded 1 mod: Lithium/.test(text(id)), `and says so in the console: ${(text(id).match(/DynaHost: the server loaded.*/) || ['(no such line)'])[0]}`);
     await down(`Fabric ${v}`, id);
     return id;
   });
@@ -191,7 +206,7 @@ async function step(name, work) {
     const id = keep(made.id);
     await until('the pack to be set up', () => ['stopped', 'broken'].includes(m.get(id).state), 15 * 60000);
     if (m.get(id).state === 'broken') throw new Error(`setting up failed: ${m.get(id).problem}`);
-    const mods = app.addons.list(id).items;
+    const mods = (await app.addons.list(id)).items;
     check(mods.length > 3, `the pack brought ${mods.length} mods`);
     await up(`mod pack ${plan.title}`, id);
     await down(`mod pack ${plan.title}`, id);

@@ -7,6 +7,7 @@ const path = require('path');
 const { getJson, download } = require('./net');
 const { unzip, listZip } = require('./zip');
 const { compareVersions } = require('./software');
+const { describeJar, fitFor, namesOf } = require('./jarinfo');
 
 const MODRINTH = 'https://api.modrinth.com/v2';
 const GEYSER = 'https://download.geysermc.org/v2/projects';
@@ -55,8 +56,11 @@ class Addons {
     return this.m.software.get(s.meta.software).loaders;
   }
 
-  /** What is in the plugins or mods folder, with what DynaHost knows about each file. */
-  list(id) {
+  /**
+   * What is in the plugins or mods folder. For each file: what it says about itself (name, version,
+   * kind), whether this server can load it, and, while the server runs, whether the server named it.
+   */
+  async list(id) {
     const s = this.m.get(id);
     const provider = this.m.software.get(s.meta.software);
     if (!provider.addons) return { kind: null, items: [] };
@@ -68,15 +72,99 @@ class Addons {
     } catch {
       names = [];
     }
-    const items = names
-      .filter((n) => /\.jar(\.disabled)?$/i.test(n))
-      .sort((a, b) => a.localeCompare(b))
-      .map((file) => {
-        const base = file.replace(/\.disabled$/i, '');
-        const info = known[base] || {};
-        return { file, enabled: !/\.disabled$/i.test(file), title: info.title || base.replace(/\.jar$/i, ''), version: info.version || null, project: info.project || null, size: fs.statSync(path.join(dir, file)).size };
+    const items = [];
+    for (const file of names.filter((n) => /\.jar(\.disabled)?$/i.test(n)).sort((a, b) => a.localeCompare(b))) {
+      const base = file.replace(/\.disabled$/i, '');
+      const noted = known[base] || {};
+      const full = path.join(dir, file);
+      const info = await describeJar(full);
+      const enabled = !/\.disabled$/i.test(file);
+      items.push({
+        file,
+        enabled,
+        title: noted.title || info.name || base.replace(/\.jar$/i, ''),
+        version: info.version || (noted.version && noted.version !== 'latest' ? noted.version : null),
+        project: noted.project || null,
+        size: fs.statSync(full).size,
+        type: info.kind,
+        madeFor: info.minecraft || null,
+        problem: fitFor(info, s.meta.software, provider.name),
+        names: namesOf(info, file),
+        // true: the server named it when it started. false: it did not. null: not known (not running, or switched off).
+        loaded: enabled && s.loaded && base in s.loaded ? s.loaded[base] : null,
       });
-    return { kind, items };
+    }
+    return { kind, items, running: s.state === 'running' };
+  }
+
+  /** Before the server starts: says in its console which add-ons are in it, and which cannot work. */
+  async announce(s) {
+    const provider = this.m.software.get(s.meta.software);
+    s.loaded = null;
+    if (!provider.addons) return;
+    const { kind, items } = await this.list(s.meta.id);
+    const word = kind === 'mods' ? 'mod' : 'plugin';
+    const on = items.filter((a) => a.enabled);
+    if (!items.length) {
+      this.m.line(s, `DynaHost: there are no ${word}s in this server. Add some on the ${kind === 'mods' ? 'Mods' : 'Plugins'} tab.`, 'app');
+      return;
+    }
+    this.m.line(s, `DynaHost: ${on.length} ${word}${on.length === 1 ? '' : 's'} in the "${kind}" folder${items.length > on.length ? ` (and ${items.length - on.length} switched off)` : ''}:`, 'app');
+    for (const a of items) {
+      const what = `${a.title}${a.version ? ' ' + a.version : ''} (${a.file})`;
+      if (!a.enabled) this.m.line(s, `   off  ${what}`, 'app');
+      else if (a.problem) this.m.line(s, `   !!   ${what}: ${a.problem}`, 'err');
+      else this.m.line(s, `   on   ${what}${a.madeFor && kind === 'mods' ? ` · says it is for Minecraft ${a.madeFor}` : ''}`, 'app');
+    }
+  }
+
+  /**
+   * When the server is up: looks through what it wrote since it started for the name of each add-on,
+   * and says which it loaded and which it never named.
+   */
+  async confirm(s) {
+    const provider = this.m.software.get(s.meta.software);
+    if (!provider.addons) return;
+    const { kind, items } = await this.list(s.meta.id);
+    const on = items.filter((a) => a.enabled);
+    if (!on.length) return;
+    const word = kind === 'mods' ? 'mod' : 'plugin';
+    // Only what the server itself wrote counts, not DynaHost's own lines; and not a line that says
+    // a file was skipped or could not be loaded, which names the file too.
+    const said = s.lines
+      .filter((l) => l.n > (s.startLine || 0) && (l.kind === 'out' || l.kind === 'err'))
+      .map((l) => l.text)
+      .filter((t) => !/skip|could not|cannot|can't|unable|failed|error|incompatible|invalid|unsupported|missing|not a (?:mod|plugin)/i.test(t));
+    const esc = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const named = (a) =>
+      a.names.some((n) => {
+        const e = esc(n);
+        const ways =
+          kind === 'mods'
+            ? // Fabric lists its mods as "- id version"; NeoForge's list has "Name Version (id)" or names the mod in brackets.
+              [new RegExp(`^\\s*(?:\\\\--|\\|--|-)\\s+${e}(?:\\s|$)`, 'i'), new RegExp(`\\(${e}\\)|\\[${e}[\\]/]`, 'i')]
+            : // Paper writes "[Name] Enabling Name v1.2" and "[Name] Loading server plugin Name v1.2".
+              [new RegExp(`\\[${e}\\] (?:Enabling|Loading)`, 'i'), new RegExp(`(?:Enabling|Loading server plugin|Loading) ${e}(?:\\s|$)`, 'i')];
+        return said.some((t) => ways.some((w) => w.test(t)));
+      });
+    s.loaded = {};
+    const yes = [];
+    const no = [];
+    for (const a of on) {
+      const ok = named(a);
+      s.loaded[a.file] = ok;
+      (ok ? yes : no).push(a);
+    }
+    if (yes.length) this.m.line(s, `DynaHost: the server loaded ${yes.length} ${word}${yes.length === 1 ? '' : 's'}: ${yes.map((a) => a.title).join(', ')}.`, 'app');
+    // NeoForge does not always list its mods in the console, so silence proves nothing there.
+    if (s.meta.software === 'neoforge') {
+      for (const a of no) if (!a.problem) s.loaded[a.file] = null;
+    }
+    for (const a of no) {
+      if (s.loaded[a.file] === null) continue;
+      this.m.line(s, `DynaHost: the server never named "${a.title}" (${a.file}), so it is most likely NOT loaded. ${a.problem || `Check that it is made for ${provider.name} ${s.meta.version}, and look above for a line that names it.`}`, 'err');
+    }
+    this.m.changed(s);
   }
 
   facets(type, s) {

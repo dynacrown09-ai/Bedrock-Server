@@ -291,6 +291,48 @@ test('a mod pack makes a Fabric server with its mods', async () => {
   assert.match((await call('POST', `/api/servers/${made.id}/bedrock`, { on: true })).data.error, /Paper or Purpur/);
 });
 
+test('mods of your own: named before the start, and checked against what the server loaded', async () => {
+  const fabric = (await ok('GET', '/api/state')).servers.find((x) => x.software === 'fabric');
+  const put = async (name, entries) => ok('POST', `/api/servers/${fabric.id}/upload?path=mods&name=${encodeURIComponent(name)}`, null, await zipOf(entries));
+  await put('dynarealm-login-1.0.0+mc26.4.jar', { 'fabric.mod.json': JSON.stringify({ id: 'realmlogin', name: 'Dyna Realm sign-in', version: '1.0.0', depends: { minecraft: '~26.4' } }) });
+  await put('Chunky-Paper-1.5.jar', { 'plugin.yml': 'name: Chunky\nversion: 1.5\nmain: x.Y\n' });
+  await put('pretty-shaders.jar', { 'fabric.mod.json': JSON.stringify({ id: 'prettyshaders', name: 'Pretty Shaders', version: '2.0', environment: 'client' }) });
+  await ok('POST', `/api/servers/${fabric.id}/upload?path=mods&name=broken.jar`, null, Buffer.from('this is not a jar'));
+  let list = (await ok('GET', `/api/servers/${fabric.id}/addons`)).items;
+  const by = (file) => list.find((a) => a.file === file);
+  assert.equal(by('dynarealm-login-1.0.0+mc26.4.jar').title, 'Dyna Realm sign-in');
+  assert.equal(by('dynarealm-login-1.0.0+mc26.4.jar').version, '1.0.0');
+  assert.equal(by('dynarealm-login-1.0.0+mc26.4.jar').problem, null);
+  assert.equal(by('dynarealm-login-1.0.0+mc26.4.jar').loaded, null);
+  assert.match(by('Chunky-Paper-1.5.jar').problem, /plugin for Paper.*Fabric server loads Fabric mods/);
+  assert.match(by('pretty-shaders.jar').problem, /player's own game only/);
+  assert.match(by('broken.jar').problem, /damaged/);
+  await ok('POST', `/api/servers/${fabric.id}/addons/toggle`, { file: 'lithium-1.0.0.jar', enabled: false });
+  await ok('POST', `/api/servers/${fabric.id}/start`);
+  await until('up', async () => (await state(fabric.id)) === 'running');
+  await until('the report', async () => /DynaHost: the server loaded/.test(await consoleText(fabric.id)));
+  const text = await consoleText(fabric.id);
+  assert.match(text, /DynaHost: 6 mods in the "mods" folder \(and 1 switched off\):/);
+  assert.match(text, / {3}on {3}Dyna Realm sign-in 1\.0\.0 \(dynarealm-login-1\.0\.0\+mc26\.4\.jar\) · says it is for Minecraft ~26\.4/);
+  assert.match(text, / {3}off {2}lithium/);
+  assert.match(text, / {3}!! {3}Chunky 1\.5 \(Chunky-Paper-1\.5\.jar\): This is a plugin/);
+  assert.match(text, /\t- realmlogin 1\.0\.0/, 'the server itself lists the mod');
+  assert.match(text, /DynaHost: the server loaded \d mods: .*Dyna Realm sign-in/);
+  assert.match(text, /DynaHost: the server never named "Chunky" \(Chunky-Paper-1\.5\.jar\), so it is most likely NOT loaded\. This is a plugin/);
+  list = (await ok('GET', `/api/servers/${fabric.id}/addons`)).items;
+  assert.equal(by('dynarealm-login-1.0.0+mc26.4.jar').loaded, true);
+  assert.equal(by('fabric-api-1.0.0.jar').loaded, true);
+  assert.equal(by('Chunky-Paper-1.5.jar').loaded, false);
+  assert.equal(by('broken.jar').loaded, false);
+  assert.equal(by('pretty-shaders.jar').loaded, false);
+  assert.match(text, /DynaHost: the server loaded 3 mods: Dyna Realm sign-in, fabric-api, ferrite-core\./);
+  assert.equal(by('lithium-1.0.0.jar.disabled').loaded, null);
+  await ok('POST', `/api/servers/${fabric.id}/stop`);
+  await until('down', async () => (await state(fabric.id)) === 'stopped');
+  assert.equal((await ok('GET', `/api/servers/${fabric.id}/addons`)).items.find((a) => a.file === 'fabric-api-1.0.0.jar').loaded, null);
+  for (const f of ['Chunky-Paper-1.5.jar', 'pretty-shaders.jar', 'broken.jar']) await ok('POST', `/api/servers/${fabric.id}/addons/remove`, { file: f });
+});
+
 test('servers are found again when DynaHost is opened anew', async () => {
   const again = new App({ home, demo: true });
   const names = again.manager.list().map((s) => s.name).sort();

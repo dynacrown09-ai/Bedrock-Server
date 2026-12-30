@@ -136,6 +136,7 @@ class Manager extends EventEmitter {
       problem: s.problem,
       job: s.job,
       players: [...s.players].sort(),
+      loadedCount: s.loaded ? Object.values(s.loaded).filter(Boolean).length : -1,
       startedAt: s.startedAt,
       folder: s.dir,
       javaNeeded: s.meta.java || javaFor(s.meta.version),
@@ -354,6 +355,8 @@ class Manager extends EventEmitter {
     s.job = null;
     s.players.clear();
     this.line(s, `Starting ${s.meta.name} (${this.software.get(s.meta.software).name} ${s.meta.version}, ${s.meta.ram} MB)`, 'app');
+    if (this.addons) await this.addons.announce(s).catch((e) => this.line(s, `DynaHost could not read the add-ons: ${e.message}`, 'err'));
+    s.startLine = s.seq;
     const proc = spawn(cmd.java, cmd.args, { cwd: s.dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     s.proc = proc;
     s.startedAt = Date.now();
@@ -385,6 +388,7 @@ class Manager extends EventEmitter {
     if (said === text && !/^\[/.test(text)) return;
     if (s.state === 'starting' && /^Done \([\d.,]+ ?s\)!/.test(said)) {
       this.setState(s, 'running');
+      if (this.addons) this.addons.confirm(s).catch(() => {});
       return;
     }
     let m;
@@ -407,6 +411,7 @@ class Manager extends EventEmitter {
     s.proc = null;
     clearTimeout(s.killTimer);
     const wasRunning = s.state === 'running';
+    s.loaded = null;
     s.players.clear();
     s.startedAt = 0;
     if (s.wantStop || (code === 0 && s.state !== 'starting')) {

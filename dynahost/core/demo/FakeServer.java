@@ -30,6 +30,48 @@ public final class FakeServer {
 		System.out.flush();
 	}
 
+	private static String[] sorted(String[] names) {
+		java.util.Arrays.sort(names, String.CASE_INSENSITIVE_ORDER);
+		return names;
+	}
+
+	private static String find(String text, String pattern, String fallback) {
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.MULTILINE).matcher(text);
+		return m.find() ? m.group(1).trim() : fallback;
+	}
+
+	/** The name and version a mod or plugin file gives itself, and whether it is a "mod" or a "plugin" ("?" when it does not say). */
+	private static String[] noteOf(File jar) {
+		String base = jar.getName().replaceAll("\\.jar$", "");
+		String name = base.replaceAll("[-_+ ]?v?[0-9]+(\\.[0-9]+)+.*$", "");
+		String version = find(base, "[-_+ ]v?([0-9]+(?:\\.[0-9]+)+.*)$", "1.0.0");
+		if (name.isEmpty()) name = base;
+		try {
+			java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar);
+			try {
+				for (String[] kind : new String[][] {{"fabric.mod.json", "mod"}, {"META-INF/neoforge.mods.toml", "mod"}, {"paper-plugin.yml", "plugin"}, {"plugin.yml", "plugin"}}) {
+					java.util.zip.ZipEntry e = zip.getEntry(kind[0]);
+					if (e == null) continue;
+					java.io.InputStream in = zip.getInputStream(e);
+					java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+					byte[] buf = new byte[4096];
+					for (int r; (r = in.read(buf)) > 0;) out.write(buf, 0, r);
+					in.close();
+					String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+					if (kind[0].endsWith(".json") && text.matches("(?s).*\"environment\"\\s*:\\s*\"client\".*")) return new String[] {find(text, "\"id\"\\s*:\\s*\"([^\"]+)\"", name), version, "client"};
+					if (kind[0].endsWith(".json")) return new String[] {find(text, "\"id\"\\s*:\\s*\"([^\"]+)\"", name), find(text, "\"version\"\\s*:\\s*\"([^\"$]+)\"", version), kind[1]};
+					if (kind[0].endsWith(".toml")) return new String[] {find(text, "^\\s*modId\\s*=\\s*\"([^\"]+)\"", name), find(text, "^\\s*version\\s*=\\s*\"([^\"$]+)\"", version), kind[1]};
+					return new String[] {find(text, "^name:\\s*[\"']?([^\"'#\\r\\n]+)", name), find(text, "^version:\\s*[\"']?([^\"'#\\r\\n]+)", version), kind[1]};
+				}
+			} finally {
+				zip.close();
+			}
+		} catch (Exception e) {
+			return new String[] {name, version, "bad"};
+		}
+		return new String[] {name, version, "?"};
+	}
+
 	private static void write(String file, TreeSet<String> names, String extra) throws Exception {
 		StringBuilder b = new StringBuilder("[");
 		int i = 0;
@@ -83,6 +125,37 @@ public final class FakeServer {
 		long start = System.currentTimeMillis();
 		say("Starting minecraft server version " + version);
 		say("This is DynaHost's stand-in server (" + kind + "): it shows how the app works. Nobody can join it.");
+		if (kind.equals("Fabric") || kind.equals("NeoForge")) {
+			// What a Fabric server writes first of all: the list of the mods it found.
+			List<String> rows = new ArrayList<String>();
+			rows.add("\t- " + (kind.equals("Fabric") ? "fabricloader 0.20.1" : "neoforge " + version));
+			rows.add("\t- java 25");
+			rows.add("\t- minecraft " + version);
+			int n = 0;
+			String[] files = new File("mods").list();
+			if (files != null) {
+				for (String f : sorted(files)) {
+					if (!f.endsWith(".jar")) continue;
+					String[] note = noteOf(new File("mods", f));
+					if (note[2].equals("plugin")) {
+						System.out.println("[" + new SimpleDateFormat("HH:mm:ss").format(new Date()) + " WARN]: Skipping mods/" + f + ": it is a plugin, not a mod");
+						continue;
+					}
+					if (note[2].equals("bad")) {
+						System.out.println("[" + new SimpleDateFormat("HH:mm:ss").format(new Date()) + " ERROR]: Failed to read mods/" + f + ": it is not a jar file");
+						continue;
+					}
+					// A mod for the player's game only is passed over without a word, as a real server does.
+					if (note[2].equals("client")) continue;
+					rows.add("\t- " + note[0] + " " + note[1]);
+					n++;
+				}
+			}
+			say("Loading " + rows.size() + " mods:");
+			for (String row : rows) System.out.println(row);
+			System.out.flush();
+			if (n > 0) say("(Stand-in: it only read the names of these " + n + " mod files. A real server runs them.)");
+		}
 		say("Loading properties");
 		say("Default game type: " + p.getProperty("gamemode", "survival").toUpperCase());
 		Thread.sleep(300);
@@ -101,10 +174,24 @@ public final class FakeServer {
 			Thread.sleep(250);
 			say("Preparing spawn area: " + pc + "%");
 		}
-		if (new File("plugins").list() != null) {
-			for (String f : new File("plugins").list()) {
-				if (f.endsWith(".jar")) say("[" + f.replaceAll("[-_]?[0-9].*$", "").replace(".jar", "") + "] Enabling " + f.replace(".jar", ""));
+		boolean modded = kind.equals("Fabric") || kind.equals("NeoForge");
+		if (!modded && !kind.equals("Vanilla") && new File("plugins").list() != null) {
+			int n = 0;
+			for (String f : sorted(new File("plugins").list())) {
+				if (!f.endsWith(".jar")) continue;
+				String[] note = noteOf(new File("plugins", f));
+				if (note[2].equals("bad")) {
+					System.out.println("[" + new SimpleDateFormat("HH:mm:ss").format(new Date()) + " ERROR]: Could not load 'plugins/" + f + "': it is not a jar file");
+					continue;
+				}
+				if (note[2].equals("mod") || note[2].equals("client")) {
+					System.out.println("[" + new SimpleDateFormat("HH:mm:ss").format(new Date()) + " ERROR]: Could not load 'plugins/" + f + "': it is a mod, not a plugin (no plugin.yml in it)");
+					continue;
+				}
+				say("[" + note[0] + "] Enabling " + note[0] + " v" + note[1]);
+				n++;
 			}
+			if (n > 0) say("(Stand-in: it only read the names of these " + n + " plugin files. A real server runs them.)");
 		}
 		save();
 		say("Done (" + String.format("%.3f", (System.currentTimeMillis() - start) / 1000.0) + "s)! For help, type \"help\"");

@@ -124,4 +124,32 @@ async function unzip(file, destDir, place = (name) => name, onProgress) {
   });
 }
 
-module.exports = { zipFolders, unzip, listZip };
+/**
+ * Reads a few small files out of a zip without unpacking it. wanted: the names to look for.
+ * Returns { name: text } for those that are there (each at most 1 MB).
+ */
+async function readFromZip(file, wanted) {
+  const zip = await open(file);
+  const want = new Set(wanted);
+  const found = {};
+  return new Promise((resolve, reject) => {
+    zip.on('entry', (entry) => {
+      if (!want.has(entry.fileName) || entry.uncompressedSize > 1048576) return zip.readEntry();
+      zip.openReadStream(entry, (err, stream) => {
+        if (err) return zip.readEntry();
+        const chunks = [];
+        stream.on('data', (c) => chunks.push(c));
+        stream.on('error', () => zip.readEntry());
+        stream.on('end', () => {
+          found[entry.fileName] = Buffer.concat(chunks).toString('utf8');
+          zip.readEntry();
+        });
+      });
+    });
+    zip.on('end', () => resolve(found));
+    zip.on('error', (e) => reject(unusable(e)));
+    zip.readEntry();
+  });
+}
+
+module.exports = { zipFolders, unzip, listZip, readFromZip };

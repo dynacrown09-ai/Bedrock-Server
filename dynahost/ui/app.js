@@ -284,7 +284,7 @@ async function tabAddons(body) {
       const r = await tryTo(() => api('POST', `servers/${id}/upload?path=${data.kind}&name=${encodeURIComponent(f.name)}`, null, f));
       if (r) added.push(r.name);
     }
-    if (added.length) toast(`Added: ${added.join(', ')}.${s.state === 'running' ? ' Restart the server for it to load.' : ''}`);
+    if (added.length) toast(`Added: ${added.join(', ')}. ${s.state === 'running' ? 'Restart the server for it to load' : 'Start the server'}: the Console then says whether it was loaded.`);
     if (still(id, 'addons')) drawTab();
   } });
   const results = h('div', { class: 'list', id: 'results' });
@@ -304,7 +304,8 @@ async function tabAddons(body) {
   put(body, 
     bedrock,
     h('div', { class: 'card' }, h('div', { class: 'rowf' }, h('h3', { style: 'flex:1;margin:0' }, `Installed ${word}s (${data.items.length})`), own, h('button', { class: 'btn small gold', title: `Choose .jar files on this PC to put into the ${data.kind} folder`, onclick: () => own.click() }, 'Add from this PC'), data.items.length ? h('button', { class: 'btn small', onclick: (e) => tryTo(async () => { const r = await post(`servers/${id}/addons/update`); toast(r.updated.length ? `Updated: ${r.updated.join(', ')}` : 'Everything is up to date.'); again(r); }, e.currentTarget) }, 'Update all') : null),
-      data.items.length ? h('div', { class: 'list', style: 'margin-top:8px' }, data.items.map((a) => h('div', { class: 'item' + (a.enabled ? '' : ' off') }, h('label', { class: 'switch', title: a.enabled ? 'On' : 'Off' }, h('input', { type: 'checkbox', checked: a.enabled, 'aria-label': `${a.title} on`, onchange: (e) => tryTo(() => post(`servers/${id}/addons/toggle`, { file: a.file, enabled: e.target.checked })).then(again) }), h('i')), h('span', { class: 'name' }, a.title, h('small', null, a.file)), h('span', { class: 'meta' }, `${a.version && a.version !== 'latest' ? a.version + ' · ' : ''}${size(a.size)}`), h('button', { class: 'btn small red', onclick: async (e) => (await confirmBox(`Remove this ${word}?`, `${a.title} is deleted from the server. Its settings stay.`, 'Remove', true)) && tryTo(() => post(`servers/${id}/addons/remove`, { file: a.file }), e.currentTarget).then(again) }, 'Remove')))) : h('div', { class: 'empty' }, `None yet. Find some below, or press "Add from this PC" to put in a .jar of your own.`)),
+      data.items.length ? h('div', { class: 'list', style: 'margin-top:8px' }, data.items.map((a) => h('div', { class: 'item' + (a.enabled ? '' : ' off') }, h('label', { class: 'switch', title: a.enabled ? 'On' : 'Off' }, h('input', { type: 'checkbox', checked: a.enabled, 'aria-label': `${a.title} on`, onchange: (e) => tryTo(() => post(`servers/${id}/addons/toggle`, { file: a.file, enabled: e.target.checked })).then(again) }), h('i')), h('span', { class: 'name' }, a.title, a.loaded === true ? h('span', { class: 'tag good', title: 'The server named it when it started' }, 'Loaded') : a.loaded === false ? h('span', { class: 'tag bad', title: 'The server never named it when it started' }, 'Not loaded') : null, h('small', null, a.file + (a.madeFor && data.kind === 'mods' ? ` · says it is for Minecraft ${a.madeFor}` : '')), a.problem ? h('small', { class: 'err' }, a.problem) : null), h('span', { class: 'meta' }, `${a.version ? a.version + ' · ' : ''}${size(a.size)}`), h('button', { class: 'btn small red', onclick: async (e) => (await confirmBox(`Remove this ${word}?`, `${a.title} is deleted from the server. Its settings stay.`, 'Remove', true)) && tryTo(() => post(`servers/${id}/addons/remove`, { file: a.file }), e.currentTarget).then(again) }, 'Remove')))) : h('div', { class: 'empty' }, `None yet. Find some below, or press "Add from this PC" to put in a .jar of your own.`)),
+    h('div', { class: 'card' }, h('h3', null, `How to tell that a ${word} runs`), h('p', { style: 'margin:0' }, `Start the server and open the Console. Before the start, DynaHost lists every ${word} in the server. Once the server is up, it says which ones the server loaded and which it never named, and marks them here as Loaded or Not loaded.`)),
     h('div', { class: 'card' }, h('h3', null, `Find ${word}s`), h('div', { class: 'rowf' }, search, h('button', { class: 'btn', onclick: find }, 'Search')), results),
   );
   find();
@@ -543,7 +544,8 @@ function listen() {
       // The tabs whose buttons depend on whether the server runs are drawn anew when that changes.
       const moved = !before || before.state !== ev.server.state || before.players.join() !== ev.server.players.join() || before.bedrock !== ev.server.bedrock;
       const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
-      if (moved && (S.tab === 'players' || (S.tab === 'backups' && !typing))) drawTab();
+      if (moved && (S.tab === 'players' || ((S.tab === 'backups' || S.tab === 'addons') && !typing))) drawTab();
+      else if (S.tab === 'addons' && !typing && before && before.loadedCount !== ev.server.loadedCount) drawTab();
     }
   };
   es.onerror = () => {};
