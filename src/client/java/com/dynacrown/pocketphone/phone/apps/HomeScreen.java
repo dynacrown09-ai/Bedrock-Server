@@ -39,6 +39,13 @@ public final class HomeScreen extends App {
 		new Entry("Bricks", "Brick Breaker", "bricks", 0xFFFF7A59, 0xFFD63A2F, BrickApp::new),
 		new Entry("Munch", "Munch", "munch", 0xFF8A5CF6, 0xFF4B2BB8, MunchApp::new),
 	};
+	/** Sound, streams and locks: on every phone, after the apps from the store. */
+	private static final Entry[] MEDIA = {
+		new Entry("Music", MusicApp.NAME, "music", 0xFFFF5E7E, 0xFFD6246A, MusicApp::new),
+		new Entry("Recorder", RecorderApp.NAME, "recorder", 0xFFFF6B5A, 0xFFB8231E, RecorderApp::new),
+		new Entry("Stream", StreamApp.NAME, "stream", 0xFFA56BFF, 0xFF5B2BD6, StreamApp::new),
+		new Entry("DynaLock", LockApp.NAME, "padlock", 0xFFFFC24A, 0xFFE0801E, LockApp::new),
+	};
 	/** Money: on every phone, after the apps from the store. */
 	private static final Entry[] MONEY = {
 		new Entry("DynaBank", BankApp.NAME, "bank", 0xFF35D48A, 0xFF0E7A4A, BankApp::new),
@@ -86,6 +93,9 @@ public final class HomeScreen extends App {
 		for (Entry e : MONEY) {
 			if (e.name.equals(name)) return e.top;
 		}
+		for (Entry e : MEDIA) {
+			if (e.name.equals(name)) return e.top;
+		}
 		if (CONTACTS.name.equals(name)) return CONTACTS.top;
 		Catalog.Item item = Catalog.byName(name);
 		return item != null ? item.top() : 0xFF7A8496;
@@ -102,6 +112,7 @@ public final class HomeScreen extends App {
 				Entry e = STORE.get(id);
 				if (e != null && !Catalog.soon(id)) more.add(e);
 			}
+			more.addAll(List.of(MEDIA));
 			more.addAll(List.of(MONEY));
 			more.add(CONTACTS);
 		}

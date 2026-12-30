@@ -75,6 +75,13 @@ public final class Phone {
 	/** Shown over everything, the lock screen too, while a call rings or is on. */
 	private final App callScreen = new com.dynacrown.pocketphone.phone.apps.CallApp();
 	public final Calls calls;
+	/** The player's own songs. */
+	public final Music music;
+	public final Recorder recorder;
+	/** DynaStream: going live, and watching. */
+	public final Live live;
+	/** DynaLock: the doors and chests this player has locked. */
+	public final Locks locks;
 	/** Screens slide and fade in when they change. Off where a picture has to be the same every time. */
 	public boolean motion = true;
 	private App shown;
@@ -111,6 +118,10 @@ public final class Phone {
 		this.bank = new Bank(host);
 		this.cloud = new Cloud(host, store);
 		this.calls = new Calls(this);
+		this.music = new Music(this);
+		this.recorder = new Recorder(this);
+		this.live = new Live(this);
+		this.locks = new Locks(host);
 		calls.onMissed = name -> notify("Missed call", name, () -> {
 			goHome();
 			launch(new com.dynacrown.pocketphone.phone.apps.PhoneApp());
@@ -131,6 +142,8 @@ public final class Phone {
 		messages.hello();
 		social.sync();
 		bank.sync();
+		live.sync();
+		locks.sync();
 		// A torch that was on stays on in the next world.
 		if (torch) sendTorch();
 	}
@@ -227,7 +240,16 @@ public final class Phone {
 		mobAlarm.reset();
 		// Everything else is asked for once the phone is signed in: see signedIn().
 		calls.reset();
+		live.reset();
+		locks.reset();
 		cloud.reset();
+	}
+
+	/** The phone leaves the world for good: what makes sound stops, and a recording that runs is kept. */
+	public void shutDown() {
+		recorder.stop(true);
+		music.stop();
+		live.reset();
 	}
 
 	/**
@@ -407,6 +429,38 @@ public final class Phone {
 		bannerTicks = 40;
 	}
 
+	/** Somebody has gone live: a notification that opens their stream. */
+	private void liveNote(Live.Note n) {
+		if (!store.notifications && !visible) return;
+		notify(n.title(), n.body(), () -> {
+			goHome();
+			com.dynacrown.pocketphone.phone.apps.StreamApp streams = new com.dynacrown.pocketphone.phone.apps.StreamApp();
+			launch(streams);
+			if (live.find(n.id()) != null && !live.live()) streams.watch(n.id());
+		});
+	}
+
+	/** DynaLock has something to say: a lock went on, somebody tried a door, a locked block is gone. */
+	private void lockNote(Locks.Note n) {
+		Runnable open = () -> {
+			goHome();
+			launch(new com.dynacrown.pocketphone.phone.apps.LockApp());
+			if (locks.find(n.id()) != null) launch(new com.dynacrown.pocketphone.phone.apps.LockItemApp(n.id()));
+		};
+		switch (n.kind()) {
+			case "new" -> {
+				sound(Host.Sound.NOTIFY);
+				if (visible) toast(n.text());
+			}
+			case "knock" -> notify("DynaLock", n.text(), open);
+			case "lost" -> notify("DynaLock", n.text(), open);
+			default -> {
+				sound(Host.Sound.ERROR);
+				if (visible) toast(n.text());
+			}
+		}
+	}
+
 	/** Handles a packet from the server. */
 	public void onPacket(String json) {
 		Map<String, Object> p = Json.readObject(json);
@@ -424,6 +478,16 @@ public final class Phone {
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.CALL)) {
 			calls.apply(p);
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.LIVE)) {
+			Live.Note n = live.apply(p);
+			if (n != null) liveNote(n);
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.LOCK)) {
+			Locks.Note n = locks.apply(p);
+			if (n != null) lockNote(n);
 			return;
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.BT)) {
@@ -609,12 +673,35 @@ public final class Phone {
 		tok.tick();
 		cloud.tick();
 		calls.tick();
+		music.tick();
+		recorder.tick();
+		live.tick();
+		lockShow();
 		for (String id : installer.finished(host.nowMillis())) installed(id);
 		if (ticks % 10 == 0 && store.mobAlarm && store.installed(Catalog.RADAR)) watchForMonsters();
 		if (visible) {
 			recordUsage();
 			current().tick();
 		}
+	}
+
+	/** The owner crouched and right clicked a lock of their own: once the phone is out, DynaLock shows it. */
+	private long lockToShow = -1;
+
+	private void lockShow() {
+		long id = locks.takeShow();
+		if (id >= 0) {
+			lockToShow = id;
+			// In the game the same click takes the phone out; where it does not, the host is asked to.
+			if (!visible) host.openPhone();
+		}
+		if (lockToShow < 0 || !visible || locked || !cloud.ready() || calls.showing()) return;
+		long show = lockToShow;
+		lockToShow = -1;
+		if (locks.find(show) == null) return;
+		goHome();
+		launch(new com.dynacrown.pocketphone.phone.apps.LockApp());
+		launch(new com.dynacrown.pocketphone.phone.apps.LockItemApp(show));
 	}
 
 	/** A download is complete: the app goes on the home screen. */

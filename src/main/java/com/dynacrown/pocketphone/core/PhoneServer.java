@@ -24,6 +24,10 @@ public final class PhoneServer {
 	public final CloudBook cloud;
 	/** DynaBank and the Shop. */
 	public final BankBook bank;
+	/** DynaStream: who is live and who watches. */
+	public final LiveBook lives;
+	/** DynaLock: the doors and chests that open only from a phone. */
+	public final LockBook locks;
 
 	/** The players whose torch is on. Not written down: a torch is off after the player has left. */
 	private final java.util.Set<String> lamps = new java.util.concurrent.ConcurrentHashMap<String, Boolean>().keySet(Boolean.TRUE);
@@ -49,6 +53,13 @@ public final class PhoneServer {
 	}
 
 	public PhoneServer(MessageBook.Out out, LongSupplier clock, LinkBook.Reach reach, BankBook.Pockets pockets) {
+		this(out, clock, reach, pockets, LockBook.NOWHERE);
+	}
+
+	/** With {@code doors}, the world as DynaLock needs it: what stands where, and a way to swing a door. */
+	public PhoneServer(MessageBook.Out out, LongSupplier clock, LinkBook.Reach reach, BankBook.Pockets pockets, LockBook.Doors doors) {
+		lives = new LiveBook(out, clock);
+		locks = new LockBook(out, clock, doors);
 		bank = new BankBook(out, clock, pockets);
 		messages = new MessageBook(out, clock);
 		social = new SocialBook(out, clock);
@@ -64,6 +75,8 @@ public final class PhoneServer {
 				clips.join(id, name);
 				calls.join(id, name);
 				bank.join(id, name);
+				lives.join(id, name);
+				locks.join(id, name);
 			}
 
 			@Override
@@ -74,18 +87,22 @@ public final class PhoneServer {
 				clips.leave(id);
 				calls.leave(id);
 				bank.leave(id);
+				lives.leave(id);
+				locks.leave(id);
 			}
 		});
 	}
 
 	/** A player came onto the server. Their phone has still to sign in. */
 	public void join(String id, String name) {
+		locks.seen(id, name);
 		cloud.join(id, name);
 	}
 
 	public void leave(String id) {
 		lamps.remove(id);
 		cloud.leave(id);
+		locks.gone(id);
 	}
 
 	/** Handles one packet from a client. {@code id} must come from the connection. */
@@ -102,6 +119,10 @@ public final class PhoneServer {
 			else lamps.remove(id);
 		} else if (type.startsWith(Protocol.CALL)) {
 			calls.handle(id, p);
+		} else if (type.startsWith(Protocol.LIVE)) {
+			lives.handle(id, p);
+		} else if (type.startsWith(Protocol.LOCK)) {
+			locks.handle(id, p);
 		} else if (type.startsWith(Protocol.BT)) {
 			link.handle(id, p);
 		} else if (type.startsWith(Protocol.TOK)) {
@@ -116,7 +137,7 @@ public final class PhoneServer {
 	}
 
 	public boolean dirty() {
-		return messages.dirty() || social.dirty() || clips.dirty() || cloud.dirty() || bank.dirty();
+		return messages.dirty() || social.dirty() || clips.dirty() || cloud.dirty() || bank.dirty() || locks.dirty();
 	}
 
 	/**
@@ -124,7 +145,7 @@ public final class PhoneServer {
 	 * the things in the shop exist nowhere but in the bank's file.
 	 */
 	public boolean urgent() {
-		return bank.dirty();
+		return bank.dirty() || locks.dirty();
 	}
 
 	/** Loads both stores from a folder. Problems with one file do not stop the other from loading. */
@@ -159,6 +180,11 @@ public final class PhoneServer {
 		} catch (IOException e) {
 			problem = e;
 		}
+		try {
+			locks.load(dir);
+		} catch (IOException e) {
+			problem = e;
+		}
 		if (problem != null) throw problem;
 	}
 
@@ -175,5 +201,6 @@ public final class PhoneServer {
 		if (clips.dirty()) clips.save(dir);
 		if (cloud.dirty()) cloud.save(dir);
 		if (bank.dirty()) bank.save(dir);
+		if (locks.dirty()) locks.save(dir);
 	}
 }

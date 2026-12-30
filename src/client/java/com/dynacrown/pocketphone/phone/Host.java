@@ -160,6 +160,55 @@ public interface Host {
 	default void speaker(short[] pcm, int n) {
 	}
 
+	/**
+	 * A way out for sound of any speed, for music and recordings. Unlike {@link #speaker}, which is
+	 * made for talk and throws away what comes too early, a line takes what it has room for and says
+	 * how much that was, so that nothing of a song is lost.
+	 */
+	interface Line {
+		/** Takes up to {@code n} samples from {@code at} (left and right in turn when there are two channels); says how many it took. Never waits. */
+		int write(short[] pcm, int at, int n);
+
+		/** Samples taken that have not been heard yet. */
+		int waiting();
+
+		/** Forgets what has not been heard yet. */
+		void flush();
+
+		void close();
+	}
+
+	/** Opens a line for sound of {@code rate} samples a second in one or two channels; null when this computer has no speaker for it. */
+	default Line line(int rate, int channels) {
+		return null;
+	}
+
+	/**
+	 * True when sound has to be handed to a {@link Line} by a thread of its own, as in the game,
+	 * whose ticks may stall; false when the ticks themselves are the clock, as in the preview.
+	 */
+	default boolean soundThread() {
+		return false;
+	}
+
+	/** Sound as numbers: {@code data} holds left and right in turn when {@code channels} is 2. */
+	record Pcm(short[] data, int rate, int channels) {
+	}
+
+	/** Reads an Ogg Vorbis file; null when this host cannot (the phone reads .wav files itself). */
+	default Pcm decodeOgg(java.nio.file.Path file) throws java.io.IOException {
+		return null;
+	}
+
+	/** Takes the phone out, as a press of its key does. Hosts that cannot may ignore it. */
+	default void openPhone() {
+	}
+
+	/** Shows a folder in the computer's file manager. False when that is not possible here. */
+	default boolean openFolder(java.nio.file.Path dir) {
+		return false;
+	}
+
 	default int[] skinFace() {
 		return null;
 	}

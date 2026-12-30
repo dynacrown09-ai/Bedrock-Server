@@ -99,6 +99,10 @@ final class Sim {
 			host.wantClose = false;
 			closePhone();
 		}
+		if (host.wantOpen) {
+			host.wantOpen = false;
+			openPhone();
+		}
 		if (host.photoRequested) {
 			// As in the game: the picture is the world without the phone, taken while the phone stays up.
 			host.photoRequested = false;

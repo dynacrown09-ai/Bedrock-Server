@@ -115,6 +115,7 @@ final class FakeHost implements Host {
 	long manualNow = -1;
 	/** Set by the phone; the preview window reacts to them. */
 	boolean wantClose;
+	boolean wantOpen;
 	boolean photoRequested;
 	boolean photoSelfie;
 	String alertTitle;
@@ -165,7 +166,7 @@ final class FakeHost implements Host {
 	FakeHost(Path dir, boolean signInFirst) {
 		this.dir = dir;
 		this.signInFirst = signInFirst;
-		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear, pockets);
+		book = new PhoneServer(this::deliver, () -> nowMillis() + skew, this::btNear, pockets, doors);
 		book.join(ME, "Dynacrown");
 		book.join(ALEX, "Alex");
 		book.join(STEVE, "Steve");
@@ -285,6 +286,11 @@ final class FakeHost implements Host {
 			btBot(id, p);
 			return;
 		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.LIVE)) {
+			liveBot(id, p);
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.LOCK)) return;
 		if (!seeding) {
 			react(id, p);
 			tokReact(id, p);
@@ -331,6 +337,9 @@ final class FakeHost implements Host {
 		clock++;
 		callFilm();
 		callVoice();
+		liveTick();
+		for (FakeLine l : lines) l.tick();
+		book.locks.tick();
 		if (signInFirst && book.cloud.dirty()) {
 			try {
 				book.cloud.save(dir.resolve("server"));
@@ -501,6 +510,374 @@ final class FakeHost implements Host {
 	public void voice(String peerId, boolean muted) {
 		voicePeer = peerId;
 		voiceMuted = muted;
+	}
+
+	// ---- music and recordings: a line that takes sound of any speed and lets the page hear it
+
+	/** Lines opened since the start, and those open now. */
+	int linesOpened;
+	final List<FakeLine> lines = new ArrayList<>();
+	/** Samples of sound (of one channel) that lines have played, at the speed of voices. */
+	long lineSamples;
+	/** The loudest sample a line has played. */
+	int linePeak;
+
+	/**
+	 * A pretend sound card: what is handed to it is "heard" at the pace of the ticks, 50 ms each,
+	 * and goes to the page's speaker at the speed and in the one channel that voices have.
+	 */
+	final class FakeLine implements Host.Line {
+		final int rate, channels;
+		private int waiting;
+		private int phase;
+		private long sum;
+		private int count;
+		private short last;
+		boolean closed;
+		private final short[] out = new short[RATE];
+
+		FakeLine(int rate, int channels) {
+			this.rate = rate;
+			this.channels = channels;
+		}
+
+		@Override
+		public int write(short[] pcm, int at, int n) {
+			if (closed) return 0;
+			int have = 0;
+			for (int i = at; i + channels <= at + n; i += channels) {
+				int v = channels == 2 ? (pcm[i] + pcm[i + 1]) / 2 : pcm[i];
+				linePeak = Math.max(linePeak, Math.abs(v));
+				sum += v;
+				count++;
+				phase += RATE;
+				while (phase >= rate) {
+					phase -= rate;
+					short sample = count > 0 ? (short) (sum / count) : last;
+					last = sample;
+					sum = 0;
+					count = 0;
+					if (have == out.length) {
+						speaker(out, have);
+						lineSamples += have;
+						have = 0;
+					}
+					out[have++] = sample;
+				}
+			}
+			if (have > 0) {
+				speaker(out, have);
+				lineSamples += have;
+			}
+			waiting += n / channels * channels;
+			return n / channels * channels;
+		}
+
+		@Override
+		public int waiting() {
+			return waiting;
+		}
+
+		@Override
+		public void flush() {
+			waiting = 0;
+		}
+
+		@Override
+		public void close() {
+			closed = true;
+			lines.remove(this);
+		}
+
+		void tick() {
+			waiting = Math.max(0, waiting - rate / 20 * channels);
+		}
+	}
+
+	/** False: this computer has no speaker for music; the checks of a silent phone set it. */
+	boolean hasSpeaker = true;
+
+	@Override
+	public Host.Line line(int rate, int channels) {
+		if (!hasSpeaker) return null;
+		FakeLine l = new FakeLine(rate, channels);
+		lines.add(l);
+		linesOpened++;
+		return l;
+	}
+
+	/** A tune made of plain tones, written as a .wav file: the preview has no songs of anybody's. */
+	static void tune(Path file, int rate, boolean stereo, double seconds, int[] notes, double beat, double wobble) throws java.io.IOException {
+		int n = (int) (rate * seconds);
+		short[] pcm = new short[n * (stereo ? 2 : 1)];
+		for (int i = 0; i < n; i++) {
+			double t = i / (double) rate;
+			int step = (int) (t / beat);
+			double in = t - step * beat;
+			int note = notes[step % notes.length];
+			double f = 220 * Math.pow(2, note / 12.0);
+			double env = Math.min(1, in * 40) * Math.exp(-in * 3.2 / beat * 0.6);
+			double lead = Math.sin(2 * Math.PI * f * t) * 0.55 + Math.sin(4 * Math.PI * f * t) * 0.18 + Math.sin(6 * Math.PI * f * t + wobble) * 0.08;
+			// A bass that follows every fourth note, an octave and more below.
+			int root = notes[step / 4 * 4 % notes.length];
+			double bass = Math.sin(2 * Math.PI * 55 * Math.pow(2, root / 12.0) * t) * 0.35;
+			double fade = Math.min(1, Math.min(t * 2, (seconds - t) * 1.5));
+			double v = (lead * env + bass) * fade;
+			double pan = 0.5 + 0.35 * Math.sin(t * wobble);
+			if (stereo) {
+				pcm[i * 2] = (short) (v * (1 - pan * 0.5) * 20000);
+				pcm[i * 2 + 1] = (short) (v * (0.5 + pan * 0.5) * 20000);
+			} else {
+				pcm[i] = (short) (v * 18000);
+			}
+		}
+		java.nio.file.Files.createDirectories(file.getParent());
+		java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		int ch = stereo ? 2 : 1;
+		b.putInt(0x46464952).putInt(36 + pcm.length * 2).putInt(0x45564157).putInt(0x20746D66).putInt(16).putShort((short) 1).putShort((short) ch)
+				.putInt(rate).putInt(rate * 2 * ch).putShort((short) (2 * ch)).putShort((short) 16).putInt(0x61746164).putInt(pcm.length * 2);
+		for (short v : pcm) b.putShort(v);
+		java.nio.file.Files.write(file, b.array());
+	}
+
+	/** Puts three tunes into the phone's music folder, unless it has songs already. */
+	void demoSongs() {
+		Path music = dir.resolve("music");
+		try {
+			if (java.nio.file.Files.isDirectory(music)) {
+				try (java.util.stream.Stream<Path> files = java.nio.file.Files.list(music)) {
+					if (files.findAny().isPresent()) return;
+				}
+			}
+			tune(music.resolve("Preview Band - Sunrise Mine.wav"), 22050, true, 24, new int[] {0, 4, 7, 12, 7, 4, 5, 9, 12, 9, 5, 2, 7, 11, 14, 11}, 0.25, 1.3);
+			tune(music.resolve("Preview Band - Redstone Groove.wav"), 22050, true, 20, new int[] {0, 0, 3, 5, 0, 0, 7, 5, 3, 3, 5, 7, 10, 7, 5, 3}, 0.18, 2.1);
+			tune(music.resolve("Night Shift.wav"), 22050, false, 28, new int[] {0, 7, 3, 10, 5, 12, 8, 3, 0, 7, 2, 9, 5, 8, 7, 2}, 0.4, 0.7);
+		} catch (java.io.IOException e) {
+			System.err.println("Music: " + e.getMessage());
+		}
+	}
+
+	// ---- DynaLock: a few blocks of a pretend world, and the hands that try them
+
+	/** A block that can carry a lock. */
+	static final class FakeBlock {
+		final String key, dim, id, title;
+		final int x, y, z;
+		final boolean swings;
+		boolean open;
+
+		FakeBlock(String key, String id, String title, int x, int y, int z, boolean swings) {
+			this.key = key;
+			this.dim = "minecraft:overworld";
+			this.id = id;
+			this.title = title;
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.swings = swings;
+		}
+	}
+
+	final Map<String, FakeBlock> blocks = new java.util.LinkedHashMap<>();
+	/** What the game wrote above the hotbar, for each player: the last line. */
+	final Map<String, String> overlay = new java.util.HashMap<>();
+	/** Players whose chest screen the server closed. */
+	final List<String> screensClosed = new ArrayList<>();
+
+	{
+		for (FakeBlock b : new FakeBlock[] {
+			new FakeBlock("door", "minecraft:oak_door", "Oak Door", 128, 71, -340, true),
+			new FakeBlock("chest", "minecraft:chest", "Chest", 130, 71, -342, false),
+			new FakeBlock("gate", "minecraft:oak_fence_gate", "Oak Fence Gate", 124, 71, -338, true),
+			new FakeBlock("barrel", "minecraft:barrel", "Barrel", 131, 71, -342, false),
+		}) blocks.put(b.key, b);
+	}
+
+	private FakeBlock blockAt(String dim, int x, int y, int z) {
+		for (FakeBlock b : blocks.values()) {
+			if (b.dim.equals(dim) && b.x == x && b.y == y && b.z == z) return b;
+		}
+		return null;
+	}
+
+	private final com.dynacrown.pocketphone.core.LockBook.Doors doors = new com.dynacrown.pocketphone.core.LockBook.Doors() {
+		@Override
+		public String blockAt(String dim, int x, int y, int z) {
+			FakeBlock b = FakeHost.this.blockAt(dim, x, y, z);
+			return b == null ? "minecraft:air" : b.id;
+		}
+
+		@Override
+		public Boolean open(String dim, int x, int y, int z) {
+			FakeBlock b = FakeHost.this.blockAt(dim, x, y, z);
+			return b == null || !b.swings ? null : b.open;
+		}
+
+		@Override
+		public void swing(String dim, int x, int y, int z, boolean open) {
+			FakeBlock b = FakeHost.this.blockAt(dim, x, y, z);
+			if (b != null && b.swings) b.open = open;
+		}
+
+		@Override
+		public void closeScreen(String player) {
+			screensClosed.add(player);
+		}
+
+		@Override
+		public void say(String player, String text) {
+			overlay.put(player, text);
+			if (player.equals(ME)) alert("", text);
+		}
+	};
+
+	/**
+	 * A player right clicks a block of the pretend world; with {@code crouchWithPhone}, the way that
+	 * puts a lock on. Says what happened: "locked out", "used" (a door swung, a chest opened) or "stopped".
+	 */
+	String use(String who, String key, boolean crouchWithPhone) {
+		FakeBlock b = blocks.get(key);
+		if (b == null) return "no such block";
+		com.dynacrown.pocketphone.core.LockBook.Use u = book.locks.use(who, b.dim, b.x, b.y, b.z, b.id, b.title, b.swings, crouchWithPhone);
+		if (u == com.dynacrown.pocketphone.core.LockBook.Use.STOP) return "stopped";
+		// As the game does: crouching with something in the hand does not use the block.
+		if (crouchWithPhone) return "nothing";
+		if (b.swings) b.open = !b.open;
+		return "used";
+	}
+
+	/** The block is destroyed: blown up, say. */
+	void destroy(String key) {
+		blocks.remove(key);
+	}
+
+	// ---- DynaStream: scripted players that go live, and that watch us
+
+	/** Who of the scripted players is live. */
+	private String liveBot;
+	private com.dynacrown.pocketphone.phone.Calls.Sender liveSender;
+	private boolean liveWatched;
+	private short[] liveSay;
+	private int liveSayAt, liveCredit;
+	private final int[] liveState = new int[2];
+	private long liveN;
+	/** Whether the scripted players open our stream when we go live, and what they saw and heard of it. */
+	boolean liveAudience = true;
+	int liveFramesSeen, liveVoiceHeard, liveVoicePeak;
+	private long liveLastN;
+	final List<String> liveSaid = new ArrayList<>();
+
+	private void liveSayTo(String bot, String type, Object... kv) {
+		Map<String, Object> m = Json.map(kv);
+		m.put("t", type);
+		book.handle(bot, Json.write(m));
+	}
+
+	/** A scripted player goes live (the page's button), or ends the stream it has. */
+	void friendGoesLive(String bot, String title) {
+		if (bot.equals(liveBot)) {
+			liveSayTo(bot, Protocol.LIVE_STOP);
+			liveBot = null;
+			return;
+		}
+		if (liveBot != null) liveSayTo(liveBot, Protocol.LIVE_STOP);
+		liveBot = bot;
+		liveSender = new com.dynacrown.pocketphone.phone.Calls.Sender(Protocol.LIVE_FRAME);
+		liveWatched = false;
+		liveSay = null;
+		liveSayTo(bot, Protocol.LIVE_START, "title", title);
+	}
+
+	String liveBot() {
+		return liveBot;
+	}
+
+	private void liveBot(String bot, Map<String, Object> p) {
+		switch (Json.str(p.get("t"), "")) {
+			case Protocol.LIVE_NEW -> {
+				// We went live: Alex and Mina tune in, write something, and send hearts.
+				if (!liveAudience || !ME.equals(Json.str(p.get("id"), ""))) return;
+				if (bot.equals(ALEX)) {
+					later.add(new Later(tick + 30, () -> liveSayTo(ALEX, Protocol.LIVE_WATCH, "id", ME)));
+					later.add(new Later(tick + 90, () -> liveSayTo(ALEX, Protocol.LIVE_SAY, "text", "hi! nice view")));
+					later.add(new Later(tick + 150, () -> liveSayTo(ALEX, Protocol.LIVE_HEART)));
+					later.add(new Later(tick + 320, () -> liveSayTo(ALEX, Protocol.LIVE_SAY, "text", "where is that?")));
+				}
+				if (bot.equals(MINA)) {
+					later.add(new Later(tick + 70, () -> liveSayTo(MINA, Protocol.LIVE_WATCH, "id", ME)));
+					later.add(new Later(tick + 200, () -> liveSayTo(MINA, Protocol.LIVE_HEART)));
+					later.add(new Later(tick + 240, () -> liveSayTo(MINA, Protocol.LIVE_SAY, "text", "love the build")));
+				}
+			}
+			case Protocol.LIVE_KEY -> {
+				if (bot.equals(liveBot)) {
+					liveWatched = true;
+					if (liveSender != null) liveSender.reset();
+				}
+			}
+			case Protocol.LIVE_COUNT -> {
+				if (bot.equals(liveBot) && bot.equals(Json.str(p.get("id"), ""))) liveWatched = Json.num(p.get("viewers"), 0) > 0;
+			}
+			case Protocol.LIVE_SAID -> {
+				if (bot.equals(liveBot) && ME.equals(Json.str(p.get("from"), ""))) {
+					later.add(new Later(tick + 40, () -> {
+						if (bot.equals(liveBot)) liveSayTo(bot, Protocol.LIVE_SAY, "text", "hey Dynacrown!");
+					}));
+				}
+				if (bot.equals(ALEX)) liveSaid.add(Json.str(p.get("name"), "") + ": " + Json.str(p.get("text"), ""));
+			}
+			case Protocol.LIVE_FRAME -> {
+				if (!bot.equals(ALEX)) return;
+				long n = Json.num(p.get("n"), 0);
+				if (n != liveLastN) liveFramesSeen++;
+				liveLastN = n;
+			}
+			case Protocol.LIVE_VOICE -> {
+				if (!bot.equals(ALEX)) return;
+				try {
+					short[] pcm = com.dynacrown.pocketphone.phone.Voice.decode(java.util.Base64.getDecoder().decode(Json.str(p.get("d"), "")));
+					if (pcm == null) return;
+					liveVoiceHeard++;
+					for (short v : pcm) liveVoicePeak = Math.max(liveVoicePeak, Math.abs(v));
+				} catch (IllegalArgumentException e) {
+					// Not sound.
+				}
+			}
+			default -> {
+			}
+		}
+	}
+
+	/** Once a tick: the scripted player that is live films itself walking about, and hums now and then. */
+	private void liveTick() {
+		if (liveBot == null) return;
+		if (!book.lives.live(liveBot)) {
+			liveBot = null;
+			return;
+		}
+		if (!liveWatched) return;
+		if (tick % 2 == 0) {
+			int w = Protocol.CALL_W, h = Protocol.CALL_H;
+			int[] out = new int[w * h];
+			world.render(out, w, h, px + 30 + tick * 0.05, pz - 12, yawDeg + 200 + Math.sin(tick / 60.0) * 50, World.dimOf(dim), clock, raining());
+			for (int i = 0; i < out.length; i++) out[i] |= 0xFF000000;
+			for (String packet : liveSender.picture(out)) book.handle(liveBot, packet);
+		}
+		if (liveSay == null && tick % 80 == 20) {
+			liveSay = hrmm(liveBot.equals(ALEX) ? 215 : 135);
+			liveSayAt = 0;
+			liveCredit = 0;
+		}
+		if (liveSay == null) return;
+		liveCredit += RATE / 20;
+		while (liveCredit >= FRAME && liveSay != null) {
+			short[] f = new short[FRAME];
+			System.arraycopy(liveSay, liveSayAt, f, 0, Math.min(FRAME, liveSay.length - liveSayAt));
+			liveSayTo(liveBot, Protocol.LIVE_VOICE, "d", java.util.Base64.getEncoder().encodeToString(com.dynacrown.pocketphone.phone.Voice.encode(f, 0, liveState)), "n", ++liveN);
+			liveSayAt += FRAME;
+			liveCredit -= FRAME;
+			if (liveSayAt >= liveSay.length) liveSay = null;
+		}
 	}
 
 	// ---- the sound of calls: a microphone the page (or a test) speaks into, a speaker it listens to
@@ -839,6 +1216,11 @@ final class FakeHost implements Host {
 		alertTitle = title;
 		alertBody = body;
 		alertTicks = 80;
+	}
+
+	@Override
+	public void openPhone() {
+		wantOpen = true;
 	}
 
 	@Override

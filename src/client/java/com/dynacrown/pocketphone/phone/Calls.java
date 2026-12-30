@@ -420,8 +420,18 @@ public final class Calls {
 
 	/** Turns pictures into the packets that carry them. One for each side of a call. */
 	public static final class Sender {
+		private final String type;
 		private byte[] sent;
 		private long n, c;
+
+		public Sender() {
+			this(Protocol.CALL_FRAME);
+		}
+
+		/** For pictures that travel under another name than those of a call, as the ones of a live stream do. */
+		public Sender(String type) {
+			this.type = type;
+		}
 
 		/** The next picture goes whole. */
 		public void reset() {
@@ -443,10 +453,78 @@ public final class Calls {
 					key = true;
 					d = pack(now, null, off);
 				}
-				out.add(Json.write(Json.map("t", Protocol.CALL_FRAME, "d", d, "k", key, "n", n, "b", b, "c", ++c)));
+				out.add(Json.write(Json.map("t", type, "d", d, "k", key, "n", n, "b", b, "c", ++c)));
 			}
 			sent = now;
 			return out;
+		}
+	}
+
+	/** Puts the packets of a {@link Sender} together again into pictures. */
+	public static final class Receiver {
+		private final byte[] raw = new byte[W * H * 2];
+		private final int[] view = new int[W * H];
+		private final boolean[] stale = new boolean[BANDS];
+		private int seen;
+		private long gotN, gotC;
+		private int frames;
+
+		public Receiver() {
+			reset();
+		}
+
+		/** Nothing received counts any more: every strip has to come whole again. */
+		public void reset() {
+			seen = 0;
+			gotN = 0;
+			gotC = 0;
+			frames = 0;
+			java.util.Arrays.fill(stale, true);
+		}
+
+		/** The picture as far as it has arrived; null until every strip has been here once. */
+		public int[] view() {
+			return seen == (1 << BANDS) - 1 ? view : null;
+		}
+
+		/** Pictures received since the last {@link #reset}. */
+		public int frames() {
+			return frames;
+		}
+
+		/** Takes one packet. */
+		public void take(Map<String, Object> p) {
+			String d = Json.str(p.get("d"), "");
+			int b = (int) Json.num(p.get("b"), -1);
+			if (b < 0 || b >= BANDS || d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
+			boolean key = Json.bool(p.get("k"), false);
+			long n = Json.num(p.get("n"), 0), count = Json.num(p.get("c"), 0);
+			// A packet was lost on the way: differences mean nothing until a strip comes whole again.
+			if (count != gotC + 1) java.util.Arrays.fill(stale, true);
+			gotC = count;
+			if (!key && stale[b]) return;
+			byte[] body = unpack(d);
+			if (body == null) {
+				stale[b] = true;
+				return;
+			}
+			int off = b * BAND_BYTES;
+			if (key) {
+				System.arraycopy(body, 0, raw, off, BAND_BYTES);
+				seen |= 1 << b;
+				stale[b] = false;
+			} else {
+				for (int i = 0; i < BAND_BYTES; i++) raw[off + i] ^= body[i];
+			}
+			for (int i = off / 2; i < (off + BAND_BYTES) / 2; i++) {
+				int v = (raw[i * 2] & 255) << 8 | raw[i * 2 + 1] & 255;
+				int r = v >> 11 & 31, g = v >> 5 & 63, bl = v & 31;
+				view[i] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | bl << 3 | bl >> 2;
+			}
+			if (n != gotN) {
+				gotN = n;
+				frames++;
+			}
 		}
 	}
 

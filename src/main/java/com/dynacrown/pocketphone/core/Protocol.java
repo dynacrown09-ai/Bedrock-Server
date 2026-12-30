@@ -221,6 +221,88 @@ public final class Protocol {
 	/** How long a call rings before it counts as not answered. */
 	public static final long CALL_RING_MS = 30_000;
 
+	// ---- DynaStream: one player films and talks, and whoever opens the stream watches. The server
+	// passes pictures and sound on to the viewers; nothing of a stream is kept.
+	public static final String LIVE = "live.";
+	// client -> server
+	/** Asks who is live. */
+	public static final String LIVE_SYNC = "live.sync";
+	/** Goes live: {@code title}. */
+	public static final String LIVE_START = "live.start";
+	public static final String LIVE_STOP = "live.stop";
+	/** Starts watching the stream of player {@code id}. */
+	public static final String LIVE_WATCH = "live.watch";
+	public static final String LIVE_LEAVE = "live.leave";
+	/** A line under the stream one is in, as its maker or as a viewer: {@code text}. */
+	public static final String LIVE_SAY = "live.say";
+	// both ways
+	/** One strip of one picture, packed as the pictures of a video call are; from the maker, passed on to the viewers. */
+	public static final String LIVE_FRAME = "live.f";
+	/** 40 ms of the maker's voice, packed as the sound of a call is. */
+	public static final String LIVE_VOICE = "live.v";
+	/** A heart from a viewer; everybody in the stream is told how many there are: {@code n}. */
+	public static final String LIVE_HEART = "live.heart";
+	// server -> client
+	/** {@code lives}: everybody who is live, each with {@code id}, {@code name}, {@code title}, {@code ago} (ms) and {@code viewers}. */
+	public static final String LIVE_STATE = "live.state";
+	/** To the maker: the stream is on. */
+	public static final String LIVE_ON = "live.on";
+	/** To everybody else: {@code id}, {@code name}, {@code title} has gone live. */
+	public static final String LIVE_NEW = "live.new";
+	/** A stream is over: {@code id}, {@code why}. */
+	public static final String LIVE_END = "live.end";
+	/** To a viewer: you are in: {@code id}, {@code name}, {@code title}, {@code viewers}, {@code hearts}. */
+	public static final String LIVE_IN = "live.in";
+	/** To the maker: somebody new is watching, so the next picture has to go whole. */
+	public static final String LIVE_KEY = "live.key";
+	/** How many watch stream {@code id}: {@code viewers}. */
+	public static final String LIVE_COUNT = "live.count";
+	/** A line written in the stream: {@code from}, {@code name}, {@code text}. */
+	public static final String LIVE_SAID = "live.said";
+	/** Refused: {@code text}. */
+	public static final String LIVE_ERR = "live.err";
+	public static final int LIVE_TITLE = 40;
+	public static final int LIVE_TEXT = 80;
+	/** Streams at the same time on one server, and viewers of one stream. */
+	public static final int LIVE_MAX = 6;
+	public static final int LIVE_VIEWERS = 24;
+	/** Pictures a second: every second tick of the game. Half of what a call films, since they go to many. */
+	public static final int LIVE_FPS = 10;
+	/** Most characters of pictures a stream sends in a second. */
+	public static final int LIVE_BUDGET_CHARS = 220_000;
+
+	// ---- DynaLock: a door, a chest or the like that opens only from its owner's phone.
+	public static final String LOCK = "lock.";
+	// client -> server
+	/** {@code on}: this phone has the app (or has it no more). Answered with {@link #LOCK_STATE}. */
+	public static final String LOCK_SYNC = "lock.sync";
+	/** Opens lock {@code id} for {@code secs} seconds, for everybody ({@code who} empty) or for one player. */
+	public static final String LOCK_OPEN = "lock.open";
+	/** Locks {@code id} again at once. */
+	public static final String LOCK_SHUT = "lock.shut";
+	/** Takes the lock {@code id} off. */
+	public static final String LOCK_DELETE = "lock.del";
+	/** Gives lock {@code id} a {@code name} of the owner's own. */
+	public static final String LOCK_RENAME = "lock.name";
+	// server -> client
+	/** {@code locks}: all locks of this player. */
+	public static final String LOCK_STATE = "lock.state";
+	/** {@code lock}: just put on, by crouching and right clicking with the phone. */
+	public static final String LOCK_NEW = "lock.new";
+	/** {@code lock}: something about it changed. */
+	public static final String LOCK_UPDATE = "lock.upd";
+	/** {@code id}: the owner crouched and right clicked their own lock: show it. */
+	public static final String LOCK_SHOW = "lock.show";
+	/** {@code id}, {@code why} ("removed", or "lost": the block is not there any more), {@code name}. */
+	public static final String LOCK_GONE = "lock.gone";
+	/** {@code kind} ("ok", "err", "knock"), {@code text}, {@code id}. */
+	public static final String LOCK_NOTE = "lock.note";
+	/** Locks one player may have. */
+	public static final int LOCK_PER_PLAYER = 40;
+	public static final int LOCK_NAME_MAX = 24;
+	/** The longest a lock stays open: an hour. */
+	public static final int LOCK_MAX_SECS = 3600;
+
 	public static final String BT = "bt.";
 	/** "May I connect?", and the two answers. */
 	public static final String BT_PAIR = "bt.pair";
