@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow, Menu, Tray, dialog, shell, ipcMain, nativeImage } = require('electron');
 const { App } = require('../core/api');
+const { AppUpdater } = require('./updater');
 
 const args = process.argv.slice(1);
 const flag = (name) => {
@@ -24,7 +25,17 @@ const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 let core = null;
 let win = null;
 let tray = null;
+let updater = null;
 let leaving = false;
+
+ipcMain.handle('app-update-check', () => {
+  if (!updater) throw new Error('DynaHost is still starting.');
+  return updater.check();
+});
+ipcMain.handle('app-update-install', () => {
+  if (!updater) throw new Error('DynaHost is still starting.');
+  return updater.install();
+});
 
 if (!selftest && !app.requestSingleInstanceLock()) {
   app.quit();
@@ -59,6 +70,17 @@ async function start() {
     icon: ICON,
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  updater = new AppUpdater({
+    app,
+    onStatus: (status) => {
+      if (win && !win.isDestroyed()) win.webContents.send('update-status', status);
+    },
+    beforeInstall: async () => {
+      if (!core) throw new Error('DynaHost is still starting.');
+      const busy = core.manager.list().find((s) => ['starting', 'running', 'stopping', 'installing'].includes(s.state));
+      if (busy) throw new Error('Stop all servers and wait for their setup to finish before updating DynaHost.');
+    },
   });
   // The window shows DynaHost's own page and nothing else; links to the web open in the browser.
   const own = (url) => url.startsWith(`http://127.0.0.1:${core.port}/`);

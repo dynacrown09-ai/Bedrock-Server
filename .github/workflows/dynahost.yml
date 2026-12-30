@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ci-out"
           set -o pipefail
-          node --test --test-reporter=spec test/demo.test.js test/fabric.test.js test/java.test.js test/net.test.js 2>&1 | tee "$RUNNER_TEMP/ci-out/logic-test.txt"
+          node --test --test-reporter=spec test/demo.test.js test/fabric.test.js test/java.test.js test/net.test.js test/update.test.js 2>&1 | tee "$RUNNER_TEMP/ci-out/logic-test.txt"
       - name: Build the installer and the portable program
         id: build
         env:
@@ -46,7 +46,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npx electron-builder --win nsis portable --publish never 2>&1 | tee "$RUNNER_TEMP/ci-out/build.txt"
+          npm run dist 2>&1 | tee "$RUNNER_TEMP/ci-out/build.txt"
           ls -la release
       - name: Real servers (fetched from the internet, started, used, stopped)
         id: real

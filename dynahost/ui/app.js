@@ -375,6 +375,52 @@ async function tabBackups(body) {
   );
 }
 
+/* ---------- application settings and updates ---------- */
+function appUpdateCard() {
+  const card = h('div', { class: 'card' }, h('h3', null, 'DynaHost application'), h('p', null, `Version ${S.info.version}`));
+  if (!inApp) {
+    card.append(h('p', null, 'Application updates are available in the Windows desktop app.'));
+    return card;
+  }
+  const status = h('p', { class: 'hint update-status' }, 'Check for an application update.');
+  const button = h('button', { class: 'btn gold' }, 'Check for updates');
+  button.addEventListener('click', (e) => tryTo(async () => {
+    try {
+      status.textContent = 'Checking for updates…';
+      const result = await window.dynahost.checkForUpdates();
+      status.textContent = result.message;
+      button.textContent = 'Check again';
+      if (!result.updateAvailable || !result.canInstall) return;
+      const yes = await confirmBox('Update DynaHost?', `Version ${result.latestVersion} will be downloaded and installed. Your servers, worlds and settings will stay where they are.`, 'Update now');
+      if (!yes) return;
+      status.textContent = 'Downloading update…';
+      const started = await window.dynahost.installUpdate();
+      if (started.message) status.textContent = started.message;
+    } catch (e) {
+      status.textContent = e.message;
+      throw e;
+    }
+  }, e.currentTarget));
+  card.append(status, button);
+  return card;
+}
+
+function listenForUpdateStatus() {
+  if (!inApp || !window.dynahost.onUpdateStatus) return;
+  window.dynahost.onUpdateStatus((status) => {
+    document.querySelectorAll('.update-status').forEach((el) => {
+      if (status.state === 'downloading') {
+        const progress = status.total ? ` (${size(status.done)} of ${size(status.total)})` : '';
+        el.textContent = `Downloading DynaHost ${status.version || ''}${progress}…`;
+      } else if (status.state === 'restarting') {
+        el.textContent = 'Update ready. DynaHost will restart…';
+      } else if (status.state === 'error') {
+        el.textContent = status.message;
+      }
+    });
+  });
+}
+
 /* ---------- settings ---------- */
 async function tabSettings(body) {
   const id = S.id;
@@ -395,7 +441,8 @@ async function tabSettings(body) {
       toast(r.restartNeeded ? 'Saved. Restart the server for it to take effect.' : 'Saved.');
     }, e.currentTarget);
   const stopped = !['starting', 'running', 'stopping', 'installing'].includes(s.state);
-  put(body, 
+  put(body,
+    appUpdateCard(),
     h('div', { class: 'card' }, h('h3', null, 'The server'), h('div', { class: 'form' },
       row('Name', text('name', { maxlength: '40' })),
       row('Memory (MB)', num('ram', 512, v.maxRam, 256), `This PC can spare up to ${v.maxRam} MB. 2048 is enough for a few friends; mod packs want 4096 or more.`),
@@ -556,6 +603,8 @@ async function boot() {
   for (const s of S.info.servers) S.servers.set(s.id, s);
   S.id = S.info.servers.length ? S.info.servers[0].id : null;
   $('new').addEventListener('click', () => get('state').then((i) => ((S.info = i), newServer()), (e) => toast(e.message, true)));
+  $('app-settings').addEventListener('click', () => sheet('DynaHost settings', [appUpdateCard()], (close) => h('button', { class: 'btn gold', onclick: close }, 'Close')));
+  listenForUpdateStatus();
   document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal').hidden && $('modal').querySelector('header .btn').click());
   drawSide();
   drawMain();

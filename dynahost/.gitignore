@@ -1,4 +1,5 @@
 node_modules/
 release/
 dist/
+build-info.json
 *.part
