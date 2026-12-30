@@ -32,6 +32,8 @@ class Files {
     }
     const items = [];
     for (const e of entries) {
+      // DynaHost's own note about the server is not for editing by hand.
+      if (here === '' && e.name === 'dynahost.json') continue;
       let st;
       try {
         st = await fs.promises.stat(path.join(full, e.name));

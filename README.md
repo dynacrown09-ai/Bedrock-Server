@@ -492,6 +492,15 @@ separate from Pocket Phone; either works without the other. Its jars are on a do
 
 ![The sign-in screen](login/docs/1-new-player.jpg)
 
+## DynaHost
+
+A Windows program that runs Minecraft servers on your own PC: create one (Paper, Purpur, Fabric,
+NeoForge, Vanilla or your own file), press Start, and give your friends the address it shows. With a
+console, players, plugins and mods from Modrinth, Bedrock players by one switch, files, and backups.
+It has nothing to do with the phone or the sign-in mod, and lives in its own folder:
+see [dynahost/README.md](dynahost/README.md). Download: the release page
+[dynahost](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynahost).
+
 ## Building the mod
 
 GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every
