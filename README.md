@@ -38,7 +38,16 @@ GitHub starts the real game for every change, enters a world, right clicks with 
 it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
 item, the right click, the clicks and the keys are checked, on each of the three versions. Since
 0.4.0 it also locks a chest and a door, tries to open and to break them, puts a hopper under the
-chest, opens both from the phone, plays an .ogg file and starts a stream.
+chest, opens both from the phone, plays an .ogg file and starts a stream. Since 0.4.1 it goes at
+the locked chest and door the way mobs, redstone, TNT, a piston, a hopper on top and a hopper
+minecart do.
+
+**0.4.1** makes DynaLock hold against everything that is not a player's hand. In 0.4.0 a villager
+could open a locked door for a moment and walk through, a zombie could beat it down, TNT and
+pistons took a locked block away, and with a mod that speeds hoppers up a hopper could still empty
+a locked chest. Now a locked block stays, and a locked door stays shut: see
+[what a lock holds against](#what-a-lock-holds-against). Only the server needs the new file (in a
+single player world that is your own game).
 
 **0.4.0** brings four apps, on the home screen of every phone. Server and players need the same
 version. See [Music, Voice Recorder, DynaStream and DynaLock](#music-voice-recorder-dynastream-and-dynalock).
@@ -401,8 +410,7 @@ and the other blocks that hold things.
   hotbar. A door is shut by the lock.
 - **Locked means locked for everybody, its owner too.** A right click does nothing but say
   "Locked by <name>"; the owner then gets a notice that somebody tried. Nobody can break a locked
-  block, and hoppers, droppers and crafters neither take from a locked chest nor put into it. A
-  door that something else opens, a button or a villager, is shut again at once.
+  block, and nothing else can either: see [what a lock holds against](#what-a-lock-holds-against).
 - **Opening:** in DynaLock, tap the lock, choose for how long (10 seconds to an hour) and for whom:
   everyone, only you, or one player who is on the server. With "everyone" a door swings open by
   itself. When the time is up the door swings shut, a chest closes in the face of whoever looks
@@ -410,16 +418,42 @@ and the other blocks that hold things.
 - Crouch and right click on a lock of your own takes the phone out at that lock's page. The pencil
   gives a lock a name of your own; "Take the lock off" removes it.
 - Each player can have 40 locks. They are kept by the server in the world's folder
-  (`pocketphone/locks.json`) and hold while you are away. A lock whose block is destroyed all the
-  same, by an explosion or a piston, is taken off, and you are told.
-- Limits: explosions and pistons are not stopped. A double chest is locked as one; a single chest
-  that later gets a neighbour is not checked for it by hand. Players in creative mode cannot break
-  a locked block either; an operator who must get in can delete the lock from `locks.json` while
-  the server is stopped.
+  (`pocketphone/locks.json`) and hold while you are away.
+- A double chest is locked as one. Players in creative mode cannot break a locked block either.
+  An operator can still remove a locked block by command (`/setblock`, `/fill`); the lock then
+  goes with it and its owner is told.
+
+### What a lock holds against
+
+Since 0.4.1 the lock sits where the game changes a block, whoever asks for the change:
+
+| What tries | What happens |
+|---|---|
+| A villager, a piglin or any mob that opens doors | The locked door, trapdoor or gate does not move, not even for a moment |
+| A button, lever, pressure plate, redstone | The same: it clicks and stays shut |
+| A zombie beating a door down, a wither, an ender dragon, a ravager | The block stays and drops nothing |
+| TNT, a creeper, a bed in the Nether, any explosion | The locked block is left standing with what is in it; the blocks around it go as usual |
+| A piston, sticky or not | It does not move at all when a locked block is among what it would push, pull or break |
+| Digging away the block under a locked door, fire, lava | The door stays, hanging where it was |
+| A hopper under, beside or on top; a hopper minecart under | Nothing goes into or comes out of a locked chest, furnace, barrel, shulker box, hopper |
+| A dropper or crafter pointing at it; a copper golem; pipes of other mods that use Fabric's storage | The same |
+
+A door opened from the phone for one player is moved by that player only; opened for everyone it
+stands open until its time is up.
+
+When the server starts, the log says `DynaLock: all guards are in place`. Should another mod or a
+later version of the game keep one of them out, it says instead which guard is missing and what a
+locked block is then not safe from, rather than a lock quietly holding less than it promises.
+
+Not stopped: an operator's commands, and a player who has the server's files.
 
 What was tried, and where: the real game is started by GitHub on each of the three versions, and
 there a chest and a door were locked with the gesture, tried, opened from the phone and shut again
-by the clock; breaking was refused; a hopper under the locked chest got nothing; an .ogg sound of
+by the clock; breaking was refused; a hopper under the locked chest got nothing; the locked chest
+and door were then gone at the way a villager, redstone, a zombie, a wither, TNT, a piston, a hopper
+on top and a hopper minecart do it, and stood, while the same TNT blew the door away once its lock
+was off (no real zombie or villager was brought: the test makes the very calls they make; a copper
+golem and a mod that speeds hoppers up were not tried); an .ogg sound of
 the game was read by Music; a stream was started and ended. That computer has neither loudspeaker
 nor microphone and only one player. So **hearing** music and recordings, **recording**, and a
 stream **watched by a second player** were tried only in the preview, where the same phone code

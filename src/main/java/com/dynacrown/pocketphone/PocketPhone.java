@@ -40,6 +40,11 @@ public class PocketPhone implements ModInitializer {
 		return ServerSide.counts();
 	}
 
+	/** For the test in the game: which of DynaLock's guards are not in the game's code; empty when all are. */
+	public static String lockGuardsMissing() {
+		return McLocks.missingGuards();
+	}
+
 	@Override
 	public void onInitialize() {
 		PHONE = Registry.register(BuiltInRegistries.ITEM, PHONE_KEY, new PhoneItem(new Item.Properties().setId(PHONE_KEY).stacksTo(1)));

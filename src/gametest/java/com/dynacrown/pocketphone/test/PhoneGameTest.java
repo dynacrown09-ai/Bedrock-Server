@@ -202,6 +202,134 @@ public class PhoneGameTest implements FabricClientGameTest {
 		});
 	}
 
+	/** Things lying on the ground within a few blocks of a place. */
+	private static int lying(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos at) {
+		return level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+				new net.minecraft.world.phys.AABB(at.getX() - 4, at.getY() - 4, at.getZ() - 4, at.getX() + 5, at.getY() + 5, at.getZ() + 5)).size();
+	}
+
+	private static String blockName(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos at) {
+		return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).getPath();
+	}
+
+	/** A small explosion in the middle of a block: enough to blow a chest or a door away, too small to push the player two blocks off. */
+	private static void blast(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos at) {
+		level.explode(null, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 1.0f, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+	}
+
+	/**
+	 * What a zombie, a wither and TNT do to the block in front of the player, done at once on the server:
+	 * the block after each of them, what it holds, and how many things lie on the ground.
+	 */
+	private static String assaultChest(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) p.level();
+				net.minecraft.core.BlockPos at = ahead(p, 0);
+				StringBuilder out = new StringBuilder();
+				// The way a zombie or an ender dragon takes a block away.
+				level.removeBlock(at, false);
+				out.append(blockName(level, at)).append(' ');
+				// The way a wither or a ravager breaks one.
+				level.destroyBlock(at, true);
+				out.append(blockName(level, at)).append(' ');
+				blast(level, at);
+				out.append(blockName(level, at)).append(' ');
+				int n = -1;
+				if (level.getBlockEntity(at) instanceof net.minecraft.world.Container box) {
+					n = 0;
+					for (int i = 0; i < box.getContainerSize(); i++) n += box.getItem(i).getCount();
+				}
+				return out.append(n).append(' ').append(lying(level, at)).toString();
+			}
+			return "no player";
+		});
+	}
+
+	/**
+	 * The same for the door in front of the player, and what opens a door besides: a villager's hand and
+	 * redstone. Then the ground under it is taken away. Says whether it stood open after each of the first two,
+	 * the two halves at the end, and how many things lie on the ground.
+	 */
+	private static String assaultDoor(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) p.level();
+				net.minecraft.core.BlockPos at = ahead(p, 0);
+				net.minecraft.world.level.block.state.properties.BooleanProperty open = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
+				StringBuilder out = new StringBuilder();
+				net.minecraft.world.level.block.state.BlockState state = level.getBlockState(at);
+				if (!(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock door)) return "no door";
+				// A villager, a piglin: this is the call they make.
+				door.setOpen(null, level, state, at, true);
+				out.append(level.getBlockState(at).getValue(open) || level.getBlockState(at.above()).getValue(open) ? "open " : "shut ");
+				// Redstone next to it.
+				level.setBlock(at.west(), net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+				out.append(level.getBlockState(at).getValue(open) || level.getBlockState(at.above()).getValue(open) ? "open " : "shut ");
+				level.setBlock(at.west(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+				// A zombie on hard, a wither.
+				level.removeBlock(at, false);
+				level.removeBlock(at.above(), false);
+				level.destroyBlock(at, true);
+				// The ground it stands on is dug away, and put back.
+				net.minecraft.world.level.block.state.BlockState ground = level.getBlockState(at.below());
+				level.setBlock(at.below(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+				out.append(blockName(level, at)).append('/').append(blockName(level, at.above())).append(' ');
+				level.setBlock(at.below(), ground, 3);
+				blast(level, at);
+				blast(level, at.above());
+				out.append(blockName(level, at)).append('/').append(blockName(level, at.above())).append(' ');
+				boolean shut = !level.getBlockState(at).getValue(open) && !level.getBlockState(at.above()).getValue(open);
+				return out.append(shut ? "shut " : "open ").append(lying(level, at)).toString();
+			}
+			return "no player";
+		});
+	}
+
+	/** The door in front of the player after a piston was set at it: its two halves, things on the ground, and whether the piston came out. */
+	private static String doorAndPiston(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) p.level();
+				net.minecraft.core.BlockPos at = ahead(p, 0);
+				net.minecraft.world.level.block.state.BlockState piston = level.getBlockState(at.east());
+				boolean out = piston.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED)
+						&& piston.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED);
+				return blockName(level, at) + "/" + blockName(level, at.above()) + " " + lying(level, at) + " " + blockName(level, at.east()) + (out ? " out" : " in");
+			}
+			return "no player";
+		});
+	}
+
+	/** How many things the hopper minecart near the player holds; -1 when there is none. */
+	private static int cartHolds(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.core.BlockPos at = ahead(p, 0);
+				for (net.minecraft.world.entity.Entity e : p.level().getEntitiesOfClass(net.minecraft.world.entity.Entity.class,
+						new net.minecraft.world.phys.AABB(at.getX() - 3, at.getY() - 4, at.getZ() - 3, at.getX() + 4, at.getY() + 3, at.getZ() + 4))) {
+					if (!(e instanceof net.minecraft.world.Container box) || e instanceof ServerPlayer) continue;
+					int n = 0;
+					for (int i = 0; i < box.getContainerSize(); i++) n += box.getItem(i).getCount();
+					return n;
+				}
+			}
+			return -1;
+		});
+	}
+
+	/** Blows up the block in front of the player and says what stands there afterwards. */
+	private static String blastAhead(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) p.level();
+				blast(level, ahead(p, 0));
+				return blockName(level, ahead(p, 0));
+			}
+			return "no player";
+		});
+	}
+
 	private static int[] serverCounts(TestSingleplayerContext world) {
 		return world.getServer().computeOnServer(server -> PocketPhone.serverCounts());
 	}
@@ -259,6 +387,25 @@ public class PhoneGameTest implements FabricClientGameTest {
 			return false;
 		});
 		check("the locked chest cannot be broken", !broke && "chest".equals(blockAhead(world, 0)));
+		String missing = world.getServer().computeOnServer(server -> PocketPhone.lockGuardsMissing());
+		check("every guard of DynaLock is in the game's code (missing: " + (missing.isEmpty() ? "none" : missing) + ")", missing.isEmpty());
+		String chest = assaultChest(world);
+		check("a zombie, a wither and TNT leave the locked chest standing with what is in it, and nothing drops (" + chest + ")", chest.equals("chest chest chest 3 0"));
+		// A hopper on top that would fill it, and a hopper minecart in a hole under it that would empty it.
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~1 ~2 minecraft:hopper[facing=down]");
+		world.getServer().runCommand("execute as @a at @s run item replace block ~ ~1 ~2 container.0 with minecraft:dirt 5");
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~-2 ~2 minecraft:stone");
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~-1 ~2 minecraft:air");
+		world.getServer().runCommand("execute as @a at @s run summon minecraft:hopper_minecart ~ ~-1 ~2");
+		context.waitTicks(40);
+		int above = held(world, 1), cart = cartHolds(world);
+		check("a hopper on top puts nothing into the locked chest, a hopper minecart under it takes nothing out (" + above + " in the hopper, " + cart + " in the cart, " + held(world, 0) + " in the chest)",
+				above == 5 && cart == 0 && held(world, 0) == 3);
+		world.getServer().runCommand("kill @e[type=minecraft:hopper_minecart]");
+		world.getServer().runCommand("execute as @a at @s run item replace block ~ ~1 ~2 container.0 with minecraft:air");
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~1 ~2 minecraft:air");
+		world.getServer().runCommand("kill @e[type=minecraft:item]");
+		context.waitTicks(5);
 		world.getServer().runCommand("execute as @a at @s run setblock ~ ~-1 ~2 minecraft:hopper");
 		context.waitTicks(60);
 		int below = held(world, -1);
@@ -301,6 +448,20 @@ public class PhoneGameTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		String door = doorOpen(context, world);
 		check("a right click does not open the locked door, and the player's game shows it shut as well (" + door + ")", door.equals("shut/shut"));
+		world.getServer().runCommand("kill @e[type=minecraft:item]");
+		String stood = assaultDoor(world);
+		check("a villager's hand and redstone do not open the locked door; a zombie, digging under it and TNT do not break it (" + stood + ")",
+				stood.equals("shut shut oak_door/oak_door oak_door/oak_door shut 0"));
+		world.getServer().runCommand("execute as @a at @s run setblock ~1 ~ ~2 minecraft:piston[facing=west]");
+		world.getServer().runCommand("execute as @a at @s run setblock ~2 ~ ~2 minecraft:redstone_block");
+		context.waitTicks(12);
+		String pushed = doorAndPiston(world);
+		check("a piston set at the locked door does not come out, and the door stays (" + pushed + ")", pushed.equals("oak_door/oak_door 0 piston in"));
+		world.getServer().runCommand("execute as @a at @s run setblock ~2 ~ ~2 minecraft:air");
+		world.getServer().runCommand("execute as @a at @s run setblock ~1 ~ ~2 minecraft:air");
+		context.waitTicks(5);
+		door = doorOpen(context, world);
+		check("and it is still shut in the player's own game (" + door + ")", door.equals("shut/shut"));
 		phone(context, "lock open");
 		context.waitTicks(10);
 		door = doorOpen(context, world);
@@ -325,7 +486,11 @@ public class PhoneGameTest implements FabricClientGameTest {
 		}
 		phone(context, "lock remove");
 		context.waitTicks(10);
+		// The same explosion as before, now that the lock is off: this is what the lock held against.
+		String gone = blastAhead(world);
+		check("with the lock taken off, the same TNT blows the door away (" + gone + " is left)", gone.equals("air"));
 		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~2 minecraft:air");
+		world.getServer().runCommand("kill @e[type=minecraft:item]");
 		context.waitTicks(5);
 
 		// Music: one of the game's own .ogg sounds is put in the phone's music folder and played.

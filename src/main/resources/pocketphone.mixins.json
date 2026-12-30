@@ -3,9 +3,14 @@
 	"package": "com.dynacrown.pocketphone.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"BlockMixin",
+		"ExplosionMixin",
+		"GolemMixin",
 		"HopperMixin",
+		"LevelMixin",
 		"LookupMixin",
-		"LookupCacheMixin"
+		"LookupCacheMixin",
+		"PistonMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

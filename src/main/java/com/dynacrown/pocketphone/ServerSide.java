@@ -101,6 +101,18 @@ final class ServerSide {
 		} catch (Exception e) {
 			PocketPhone.LOGGER.error("What the phones had stored in {} could not be read", dir, e);
 		}
+		// A lock that holds less than it says is worse than none: say so, once, where the owner of the server looks.
+		try {
+			String missing = McLocks.missingGuards();
+			if (missing.isEmpty()) {
+				PocketPhone.LOGGER.info("DynaLock: all guards are in place (mobs, redstone, hoppers, explosions, pistons)");
+			} else {
+				PocketPhone.LOGGER.warn("DynaLock: these guards could not be put in place, so locked blocks are NOT safe from: {}. "
+						+ "Another mod or this version of the game keeps them out; please report it with the list of your mods.", missing);
+			}
+		} catch (RuntimeException | LinkageError e) {
+			PocketPhone.LOGGER.warn("DynaLock: could not check its guards: {}", e.toString());
+		}
 	}
 
 	private static void stopping() {

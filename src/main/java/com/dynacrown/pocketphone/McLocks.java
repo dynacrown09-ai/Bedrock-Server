@@ -105,6 +105,47 @@ public final class McLocks {
 	static void stop() {
 		dimOf = null;
 		dimName = "";
+		own = false;
+		passTick = -1;
+	}
+
+	/** The places where the locks hold on to the game, by the name of what each one stops. */
+	private static final String[][] GUARDS = {
+			{"mobs, redstone, fire and digging", "net.minecraft.world.level.Level", "pocketphone$keepBlock"},
+			{"mobs that break blocks whole", "net.minecraft.world.level.Level", "pocketphone$keepWhole"},
+			{"hoppers that give", "net.minecraft.world.level.block.entity.HopperBlockEntity", "pocketphone$notIntoLocked"},
+			{"hoppers and hopper minecarts that take", "net.minecraft.world.level.block.entity.HopperBlockEntity", "pocketphone$notOutOfLocked"},
+			{"droppers and crafters", "net.minecraft.world.level.block.entity.HopperBlockEntity", "pocketphone$notFound"},
+			{"explosions", "net.minecraft.world.level.ServerExplosion", "pocketphone$spare"},
+			{"pistons", "net.minecraft.world.level.block.piston.PistonStructureResolver", "pocketphone$stay"},
+			{"things dropping out of a block that stays", "net.minecraft.world.level.block.Block", "pocketphone$noDropsPlain"},
+			{"things dropping out of a block a piston meets", "net.minecraft.world.level.block.Block", "pocketphone$noDropsPushed"},
+			{"things dropping out of a block a mob breaks", "net.minecraft.world.level.block.Block", "pocketphone$noDropsBroken"},
+			{"copper golems", "net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers", "pocketphone$notThisChest"},
+	};
+
+	/**
+	 * Which of the guards are not in place, by name; empty when all are. A guard is a piece of code
+	 * put into the game's own; another mod or a later version of the game can keep one out, and then
+	 * the log says which, instead of a lock quietly holding less than it promises.
+	 */
+	public static String missingGuards() {
+		StringBuilder out = new StringBuilder();
+		for (String[] g : GUARDS) {
+			boolean there = false;
+			try {
+				for (java.lang.reflect.Method m : Class.forName(g[1]).getDeclaredMethods()) {
+					if (m.getName().contains(g[2])) {
+						there = true;
+						break;
+					}
+				}
+			} catch (ClassNotFoundException | LinkageError | RuntimeException e) {
+				there = false;
+			}
+			if (!there) out.append(out.length() == 0 ? "" : "; ").append(g[0]);
+		}
+		return out.toString();
 	}
 
 	/**
@@ -117,6 +158,122 @@ public final class McLocks {
 		try {
 			if (lookup != ItemStorage.SIDED) return false;
 			return locked(level, pos, state != null ? state : level.getBlockState(pos));
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+	}
+
+	/** True while a lock itself swings its door: that is the one hand a locked door obeys. */
+	private static boolean own;
+	/** The lock a player was let through, and the tick of the game it happened in. */
+	private static String passDim = "";
+	private static long passAt;
+	private static int passTick = -1;
+
+	/** A player the lock lets through has clicked: what that click does to the block, in this tick, is allowed. */
+	private static void pass(String dim, BlockPos at) {
+		MinecraftServer running = server.get();
+		passDim = dim;
+		passAt = at.asLong();
+		passTick = running == null ? -1 : running.getTickCount();
+	}
+
+	/**
+	 * Whether a locked block stands in the way of a change to the world. {@code to} is what the block
+	 * at {@code pos} is about to become; null when it is about to be taken away.
+	 *
+	 * <p>A block with a lock on it is not taken away and not replaced: not by a zombie, an explosion,
+	 * a piston, fire, or the block under it going. A door, trapdoor or gate with a lock is moved only
+	 * by the lock itself and by a player the lock lets through: not by redstone, not by a villager.
+	 * Everything else about the block may change (a furnace lights, a chest gets a neighbour). What
+	 * an operator does by command is not stopped.
+	 */
+	public static boolean keeps(Level level, BlockPos pos, BlockState to) {
+		LockBook locks = book.get();
+		if (own || locks == null || locks.count() == 0 || level == null || pos == null || level.isClientSide()) return false;
+		MinecraftServer running = server.get();
+		if (running == null || !running.isSameThread()) return false;
+		try {
+			BlockState from = level.getBlockState(pos);
+			Block b = from.getBlock();
+			boolean swings = b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock;
+			if (!swings && !from.hasBlockEntity()) return false;
+			String dim = dim(level);
+			BlockPos at = place(locks, dim, pos, from);
+			if (!locks.locked(dim, at.getX(), at.getY(), at.getZ())) return false;
+			if (to != null && to.getBlock() == b) {
+				if (!swings || !from.hasProperty(BlockStateProperties.OPEN) || !to.hasProperty(BlockStateProperties.OPEN)
+						|| from.getValue(BlockStateProperties.OPEN).equals(to.getValue(BlockStateProperties.OPEN))) {
+					return false;
+				}
+				if (passTick == running.getTickCount() && passAt == at.asLong() && passDim.equals(dim)) return false;
+			}
+			return !byCommand();
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+	}
+
+	/** The same for a block that is about to be taken away, pushed or blown up. */
+	public static boolean keeps(Level level, BlockPos pos) {
+		return keeps(level, pos, null);
+	}
+
+	/** True when one of these blocks has a lock that keeps it where it is. */
+	public static boolean keepsAny(Level level, java.util.List<BlockPos> places) {
+		LockBook locks = book.get();
+		if (locks == null || locks.count() == 0 || places == null) return false;
+		for (int i = 0; i < places.size(); i++) {
+			if (keeps(level, places.get(i))) return true;
+		}
+		return false;
+	}
+
+	/** The blocks an explosion may blow away: the given ones without those that have a lock. Null when none has. */
+	public static java.util.List<BlockPos> spared(Level level, java.util.List<BlockPos> hit) {
+		LockBook locks = book.get();
+		if (locks == null || locks.count() == 0 || hit == null || hit.isEmpty()) return null;
+		java.util.List<BlockPos> out = null;
+		for (int i = 0; i < hit.size(); i++) {
+			BlockPos pos = hit.get(i);
+			if (keeps(level, pos)) {
+				if (out == null) out = new java.util.ArrayList<>(hit.subList(0, i));
+			} else if (out != null) {
+				out.add(pos);
+			}
+		}
+		return out;
+	}
+
+	/** True when a command is at work: looked at only when a locked block is about to change, which is rare. */
+	private static boolean byCommand() {
+		return StackWalker.getInstance().walk(frames -> frames.limit(96).anyMatch(f -> {
+			String c = f.getClassName();
+			return c.startsWith("net.minecraft.server.commands.") || c.startsWith("net.minecraft.commands.");
+		}));
+	}
+
+	/** True when the hopper at {@code pos} points at a block with a lock: it gives nothing to it. */
+	public static boolean hopperGives(Level level, BlockPos pos) {
+		LockBook locks = book.get();
+		if (locks == null || locks.count() == 0 || level == null || pos == null) return false;
+		try {
+			BlockState hopper = level.getBlockState(pos);
+			if (!hopper.hasProperty(BlockStateProperties.FACING_HOPPER)) return false;
+			BlockPos to = pos.relative(hopper.getValue(BlockStateProperties.FACING_HOPPER));
+			return locked(level, to, level.getBlockState(to));
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+	}
+
+	/** True when the block above a hopper (or a hopper minecart) standing at these coordinates has a lock: it takes nothing out of it. */
+	public static boolean hopperTakes(Level level, double x, double y, double z) {
+		LockBook locks = book.get();
+		if (locks == null || locks.count() == 0 || level == null) return false;
+		try {
+			BlockPos from = BlockPos.containing(x, y + 1.0, z);
+			return locked(level, from, level.getBlockState(from));
 		} catch (RuntimeException | LinkageError e) {
 			return false;
 		}
@@ -174,14 +331,20 @@ public final class McLocks {
 				BlockState state = level.getBlockState(pos);
 				if (!state.hasProperty(BlockStateProperties.OPEN) || state.getValue(BlockStateProperties.OPEN) == open) return;
 				Block b = state.getBlock();
-				if (b instanceof DoorBlock door) {
-					// The door's own way: both halves, and the sound the door makes.
-					door.setOpen(null, level, state, pos, open);
-				} else if (b instanceof TrapDoorBlock || b instanceof FenceGateBlock) {
-					level.setBlock(pos, state.setValue(BlockStateProperties.OPEN, open), Block.UPDATE_ALL);
-					boolean trap = b instanceof TrapDoorBlock;
-					level.playSound(null, pos, open ? (trap ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_DOOR_OPEN) : (trap ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_DOOR_CLOSE),
-							SoundSource.BLOCKS, 0.7f, 1.2f);
+				// The lock's own hand: the one thing a locked door moves for.
+				own = true;
+				try {
+					if (b instanceof DoorBlock door) {
+						// The door's own way: both halves, and the sound the door makes.
+						door.setOpen(null, level, state, pos, open);
+					} else if (b instanceof TrapDoorBlock || b instanceof FenceGateBlock) {
+						level.setBlock(pos, state.setValue(BlockStateProperties.OPEN, open), Block.UPDATE_ALL);
+						boolean trap = b instanceof TrapDoorBlock;
+						level.playSound(null, pos, open ? (trap ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_DOOR_OPEN) : (trap ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_DOOR_CLOSE),
+								SoundSource.BLOCKS, 0.7f, 1.2f);
+					}
+				} finally {
+					own = false;
 				}
 			}
 
@@ -225,7 +388,11 @@ public final class McLocks {
 				BlockState named = level.getBlockState(at);
 				LockBook.Use use = b.use(sp.getUUID().toString(), dim, at.getX(), at.getY(), at.getZ(),
 						BuiltInRegistries.BLOCK.getKey(named.getBlock()).toString(), named.getBlock().getName().getString(), kind == Kind.SWINGS, arm);
-				if (use != LockBook.Use.STOP) return InteractionResult.PASS;
+				if (use != LockBook.Use.STOP) {
+					// Let through: what this click does to the door is the player's doing, not a stranger's.
+					pass(dim, at);
+					return InteractionResult.PASS;
+				}
 				// The player's game has swung the door already, in its own picture of the world: it is told how things are.
 				sp.connection.send(new ClientboundBlockUpdatePacket(level, pos));
 				BlockPos other = partner(pos, state);
