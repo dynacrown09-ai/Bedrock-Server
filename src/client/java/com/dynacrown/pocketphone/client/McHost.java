@@ -624,6 +624,47 @@ final class McHost implements Host {
 		}
 	}
 
+	// ---------------------------------------------------------------- music and recordings
+
+	@Override
+	public Line line(int rate, int channels) {
+		try {
+			return McSound.line(rate, channels);
+		} catch (RuntimeException | LinkageError e) {
+			return null;
+		}
+	}
+
+	/** In the game a tick can take long (a world that saves, a chunk that loads): sound is fed by a thread of its own. */
+	@Override
+	public boolean soundThread() {
+		return true;
+	}
+
+	@Override
+	public Pcm decodeOgg(Path file) throws IOException {
+		try {
+			return McSound.ogg(file);
+		} catch (LinkageError e) {
+			throw new IOException("this game cannot read .ogg files");
+		}
+	}
+
+	@Override
+	public boolean openFolder(Path folder) {
+		try {
+			Files.createDirectories(folder);
+		} catch (IOException e) {
+			return false;
+		}
+		return McSound.openFolder(folder);
+	}
+
+	@Override
+	public void openPhone() {
+		PocketPhoneClient.open();
+	}
+
 	// ---------------------------------------------------------------- the rest
 
 	@Override

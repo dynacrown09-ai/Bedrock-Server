@@ -192,7 +192,12 @@ public final class LockBook {
 		long now = clock.getAsLong();
 		Lock l = at(dim, x, y, z);
 		if (l == null) {
-			if (!arm || !armed.contains(who) || !phones.contains(who)) return Use.PASS;
+			if (!arm) return Use.PASS;
+			if (!armed.contains(who) || !phones.contains(who)) {
+				// The gesture was made, so something is owed: why nothing was locked.
+				say(who, "Finish setting up your phone first, then you can lock this.");
+				return Use.STOP;
+			}
 			int mine = 0;
 			for (Lock o : byId.values()) {
 				if (o.owner.equals(who)) mine++;
@@ -241,6 +246,17 @@ public final class LockBook {
 			}
 		}
 		return Use.STOP;
+	}
+
+	/**
+	 * A player sets about breaking a block. False when it carries a lock: nobody breaks it, the owner
+	 * takes the lock off first.
+	 */
+	public boolean mayBreak(String who, String dim, int x, int y, int z) {
+		Lock l = at(dim, x, y, z);
+		if (l == null) return true;
+		say(who, l.owner.equals(who) ? "Locked. Take the lock off in DynaLock first." : "Locked by " + l.ownerName);
+		return false;
 	}
 
 	/** The block a lock was on is gone from the world (blown up, burnt, broken by an operator): the lock goes with it. */

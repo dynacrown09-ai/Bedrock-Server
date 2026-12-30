@@ -1,5 +1,6 @@
 package com.dynacrown.pocketphone.client;
 
+import com.dynacrown.pocketphone.McLocks;
 import com.dynacrown.pocketphone.PhonePackets;
 import com.dynacrown.pocketphone.PocketPhone;
 import com.dynacrown.pocketphone.core.Protocol;
@@ -13,6 +14,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * The player's side: the phone itself. One phone for each time a world is entered; it ticks with
@@ -33,7 +37,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		PocketPhone.openOnClient = PocketPhoneClient::open;
+		PocketPhone.openOnClient = PocketPhoneClient::rightClick;
 		try {
 			// The letter K: free in the game as it comes (O, the key before, became the game's own
 			// Friends List in 26.4). It can be changed in the game's controls. Its number is asked
@@ -78,6 +82,8 @@ public class PocketPhoneClient implements ClientModInitializer {
 		shotIn = reopenIn = -1;
 		if (old != null) {
 			try {
+				// Music stops and a recording that runs is kept: the phone does not come along to the next world.
+				old.shutDown();
 				old.close();
 			} catch (RuntimeException e) {
 				PocketPhone.LOGGER.error("The phone could not be put away", e);
@@ -107,7 +113,26 @@ public class PocketPhoneClient implements ClientModInitializer {
 		}
 	}
 
-	/** A right click with the phone, or its key. */
+	/**
+	 * A right click with the phone. Crouching and aimed at a door or a chest it is DynaLock's: the
+	 * server puts a lock on, or sends the phone to the lock that is there, and the phone stays in the
+	 * hand meanwhile.
+	 */
+	private static void rightClick() {
+		Minecraft mc = Minecraft.getInstance();
+		try {
+			if (mc.player != null && mc.level != null && mc.player.isShiftKeyDown() && serverHasMod() && mc.hitResult instanceof BlockHitResult hit
+					&& hit.getType() == HitResult.Type.BLOCK) {
+				BlockPos pos = hit.getBlockPos();
+				if (McLocks.kind(mc.level, pos, mc.level.getBlockState(pos)) != null) return;
+			}
+		} catch (RuntimeException e) {
+			// Then it is a plain right click.
+		}
+		open();
+	}
+
+	/** The phone is taken out: by a right click, by its key, or because the server shows a lock. */
 	static void open() {
 		Minecraft mc = Minecraft.getInstance();
 		if (phone == null || mc.player == null || screen != null || shotIn >= 0 || reopenIn >= 0) return;
@@ -155,7 +180,9 @@ public class PocketPhoneClient implements ClientModInitializer {
 
 	/**
 	 * For the test in the game: does on the phone what a tap in an app would do, and says what the
-	 * phone knows afterwards. "torch on", "torch off", "pay in", "take out", "shop", "video", "money".
+	 * phone knows afterwards. "torch on", "torch off", "pay in", "take out", "shop", "video", "money";
+	 * and for the newer apps "locks", "lock open", "lock remove", "app", "music", "song", "record",
+	 * "live on", "live off", "live".
 	 */
 	public static String test(String what) {
 		if (phone == null) return "no phone";
@@ -174,6 +201,62 @@ public class PocketPhoneClient implements ClientModInitializer {
 				for (int i = 1; i < clip.frames.size(); i++) if (!java.util.Arrays.equals(clip.frames.get(i - 1), clip.frames.get(i))) moving++;
 				phone.launch(new com.dynacrown.pocketphone.phone.apps.VideoApp(clips.get(0)));
 				return clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + moving + " of them new";
+			}
+			case "locks" -> {
+				StringBuilder all = new StringBuilder().append(phone.locks.locks().size());
+				for (com.dynacrown.pocketphone.phone.Locks.Lock l : phone.locks.locks()) {
+					all.append(' ').append(l.label()).append(phone.locks.open(l) ? " (open)" : " (locked)");
+				}
+				return all.toString();
+			}
+			case "lock open" -> {
+				// Open for everybody, for ten seconds.
+				for (com.dynacrown.pocketphone.phone.Locks.Lock l : phone.locks.locks()) phone.locks.open(l.id, 10, "");
+				return "asked";
+			}
+			case "lock remove" -> {
+				for (com.dynacrown.pocketphone.phone.Locks.Lock l : new java.util.ArrayList<>(phone.locks.locks())) phone.locks.remove(l.id);
+				return "asked";
+			}
+			case "app" -> {
+				Object app = phone.current();
+				return app == null ? "" : app.getClass().getSimpleName();
+			}
+			case "music" -> {
+				phone.music.scan();
+				if (phone.music.songs().isEmpty()) return "no songs";
+				phone.music.play(0);
+				return phone.music.songs().size() + " songs";
+			}
+			case "music stop" -> {
+				phone.music.pause();
+				return "stopped";
+			}
+			case "song" -> {
+				com.dynacrown.pocketphone.phone.Deck deck = phone.music.deck;
+				com.dynacrown.pocketphone.phone.Music.Song song = phone.music.current();
+				return (song == null ? "none" : song.title) + ", " + deck.state() + ", " + deck.lengthMs() + " ms long, at " + deck.positionMs() + " ms"
+						+ (deck.playing() ? ", playing" : "") + (deck.problem() == null || deck.problem().isEmpty() ? "" : ", " + deck.problem());
+			}
+			case "record" -> {
+				String why = phone.recorder.start();
+				if (why != null && !why.isEmpty()) return why;
+				return "recording";
+			}
+			case "record stop" -> {
+				com.dynacrown.pocketphone.phone.Recorder.Take take = phone.recorder.stop();
+				return take == null ? "nothing kept" : "kept";
+			}
+			case "live on" -> {
+				String why = phone.live.start("Game test");
+				return why == null || why.isEmpty() ? "asked" : why;
+			}
+			case "live off" -> {
+				phone.live.stop();
+				return "asked";
+			}
+			case "live" -> {
+				return (phone.live.live() ? "live" : "not live") + ", " + phone.live.framesSent() + " pictures sent" + (phone.live.note() == null || phone.live.note().isEmpty() ? "" : ", " + phone.live.note());
 			}
 			default -> {
 			}

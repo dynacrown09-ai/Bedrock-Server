@@ -22,6 +22,7 @@
 		]
 	},
 	"mixins": [
+		"pocketphone.mixins.json",
 		{
 			"config": "pocketphone.client.mixins.json",
 			"environment": "client"

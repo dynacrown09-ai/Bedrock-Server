@@ -90,7 +90,11 @@ final class LockTest {
 		ticks(sim, 2);
 		eq("lock: a locked door that is forced open shuts again", false, door.open);
 		eq("lock: a locked block is not to be broken", true, h.book.locks.locked(door.dim, door.x, door.y, door.z));
-		eq("lock: somebody without the app locks nothing", "nothing 1", h.use(ALEX, "chest", true) + " " + h.book.locks.count());
+		eq("lock: a locked block is not broken, by the owner neither", "false false", h.book.locks.mayBreak(ALEX, door.dim, door.x, door.y, door.z) + " " + h.book.locks.mayBreak(ME, door.dim, door.x, door.y, door.z));
+		eq("lock: the owner is told how", "Locked. Take the lock off in DynaLock first.", h.overlay.get(ME));
+		eq("lock: any other block is", true, h.book.locks.mayBreak(ALEX, chest.dim, chest.x, chest.y, chest.z));
+		eq("lock: somebody whose phone has no DynaLock locks nothing, and is told", "stopped 1 Finish setting up your phone first, then you can lock this.", h.use(ALEX, "chest", true) + " " + h.book.locks.count() + " "
+				+ h.overlay.get(ALEX));
 
 		// ---------------------------------------------------------------- opening from the app
 		ticks(sim, 75);

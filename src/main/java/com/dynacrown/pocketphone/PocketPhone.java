@@ -35,6 +35,11 @@ public class PocketPhone implements ModInitializer {
 	/** What a right click with the phone does on the player's own computer. The client side sets it; a server has none. */
 	public static volatile Runnable openOnClient;
 
+	/** For the test in the game: how many locks and how many streams the server has. Asked on the server's thread. */
+	public static int[] serverCounts() {
+		return ServerSide.counts();
+	}
+
 	@Override
 	public void onInitialize() {
 		PHONE = Registry.register(BuiltInRegistries.ITEM, PHONE_KEY, new PhoneItem(new Item.Properties().setId(PHONE_KEY).stacksTo(1)));

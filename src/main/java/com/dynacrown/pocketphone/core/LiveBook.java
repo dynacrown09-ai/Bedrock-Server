@@ -53,6 +53,11 @@ public final class LiveBook {
 		lastStart.remove(id);
 	}
 
+	/** How many streams run. */
+	public int count() {
+		return streams.size();
+	}
+
 	/** True while this player is live. */
 	public boolean live(String id) {
 		return streams.containsKey(id);

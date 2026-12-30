@@ -42,9 +42,15 @@ final class ServerSide {
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
 			if (phones == null) return;
 			Lamps.tick(s, phones);
+			try {
+				phones.locks.tick();
+			} catch (RuntimeException e) {
+				PocketPhone.LOGGER.warn("The locks could not be looked after: {}", e.toString());
+			}
 			// The bank's books are written within a second of a change: money and the things in the shop are nowhere else.
 			if (s.getTickCount() % SAVE_EVERY == 0 ? phones.dirty() : s.getTickCount() % 20 == 0 && phones.urgent()) save();
 		});
+		McLocks.start(() -> phones == null ? null : phones.locks, () -> server);
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> joined(handler.player));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
 			if (phones == null) return;
@@ -67,6 +73,12 @@ final class ServerSide {
 		});
 	}
 
+	/** For the test in the game: how many locks and how many streams the server has; -1 and -1 when no world runs. */
+	static int[] counts() {
+		PhoneServer p = phones;
+		return p == null ? new int[] {-1, -1} : new int[] {p.locks.count(), p.lives.count()};
+	}
+
 	private static String id(ServerPlayer player) {
 		return player.getUUID().toString();
 	}
@@ -83,7 +95,7 @@ final class ServerSide {
 	private static void started(MinecraftServer s) {
 		server = s;
 		dir = s.getWorldPath(LevelResource.ROOT).resolve("pocketphone");
-		phones = new PhoneServer(ServerSide::send, System::currentTimeMillis, ServerSide::near, new McPockets(ServerSide::player));
+		phones = new PhoneServer(ServerSide::send, System::currentTimeMillis, ServerSide::near, new McPockets(ServerSide::player), McLocks.doors(ServerSide::player));
 		try {
 			phones.load(dir);
 		} catch (Exception e) {
@@ -94,6 +106,7 @@ final class ServerSide {
 	private static void stopping() {
 		// No light of a torch stays behind in the saved world.
 		Lamps.clear();
+		McLocks.stop();
 		if (phones != null) save();
 		phones = null;
 		server = null;
