@@ -236,14 +236,9 @@ public class LoginGameTest implements FabricClientGameTest {
 
 	/** A player whose game does not have the mod: the game's own dialog, and the commands. */
 	private void withoutTheMod(ClientGameTestContext context, TestSingleplayerContext world) {
-		// The server is told to treat this player as one without the mod, and forgets their password.
-		System.setProperty(RealmLogin.PLAIN, "true");
-		world.getServer().computeOnServer(server -> {
-			for (ServerPlayer p : server.getPlayerList().getPlayers()) RealmLogin.gate().accounts().remove(p.getUUID());
-			return 0;
-		});
-		say(context, true, "logout");
-		boolean up = waitForDialog(context, 200, 2);
+		// The player has just joined. Nothing of the mod's own screen is used from here on.
+		boolean up = waitForDialog(context, 400, 2);
+		check("the mod's own screen stays away", !showing(context) && context.computeOnClient(mc -> RealmLoginClient.form() == null));
 		note("without the mod: screen " + screenName(context) + "; " + state(world));
 		note("its parts: " + parts(context));
 		check("a new player without the mod gets the game's own dialog, with two boxes", up && held(world));
@@ -261,12 +256,16 @@ public class LoginGameTest implements FabricClientGameTest {
 		if (!one.equals(GOOD) || !two.equals("other-pass7")) note("the boxes held: " + one.length() + " and " + two.length() + " letters");
 		picture(context, "9-dialog-typed");
 		check("the dialog has its button", press(context, "Create my password"));
-		context.waitTicks(10);
-		boolean back = waitForDialog(context, 200, 2);
-		check("two passwords that differ are refused, and the dialog comes back (" + state(world) + ")", back && held(world) && state(world).contains("not the same"));
+		boolean back = false;
+		for (int i = 0; i < 200 && !back; i++) {
+			back = state(world).contains("not the same") && dialog(context, 2);
+			if (!back) context.waitTicks(1);
+		}
+		check("two passwords that differ are refused, and the dialog comes back (" + state(world) + ")", back && held(world));
 		picture(context, "10-dialog-not-the-same");
 
-		// The same twice.
+		// The same twice. (The gate takes one password a second from a player.)
+		context.waitTicks(30);
 		typeInto(context, 0, GOOD);
 		typeInto(context, 1, GOOD);
 		press(context, "Create my password");
@@ -290,10 +289,15 @@ public class LoginGameTest implements FabricClientGameTest {
 		}
 		typeInto(context, 0, "wrong-pass1");
 		press(context, "Enter the realm");
-		context.waitTicks(10);
-		boolean refused = waitForDialog(context, 300, 1);
-		check("a wrong password in the dialog stays out (" + state(world) + ")", refused && held(world) && state(world).contains("Wrong password"));
+		boolean refused = false;
+		for (int i = 0; i < 300 && !refused; i++) {
+			refused = state(world).contains("Wrong password") && dialog(context, 1);
+			if (!refused) context.waitTicks(1);
+		}
+		check("a wrong password in the dialog stays out (" + state(world) + ")", refused && held(world));
 		picture(context, "12-dialog-wrong-password");
+		// The gate takes one password a second from a player.
+		context.waitTicks(30);
 		String sent = say(context, true, "login " + GOOD);
 		boolean typedIn = false;
 		for (int i = 0; i < 300 && !typedIn; i++) {
@@ -318,16 +322,8 @@ public class LoginGameTest implements FabricClientGameTest {
 		});
 	}
 
-	@Override
-	public void runTest(ClientGameTestContext context) {
-		// A world of one's own asks nobody; for this test it does, as a server would.
-		System.setProperty(RealmLogin.EVERYWHERE, "true");
-		System.clearProperty(RealmLogin.PLAIN);
-		try {
-			Files.deleteIfExists(Path.of("config", "dynarealm-login", "passwords.txt"));
-		} catch (IOException e) {
-			System.out.println("[sign-in test] old passwords stay: " + e);
-		}
+	/** The first world: a player whose game has the mod, and so the mod's own screen. */
+	private void withTheMod(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			context.waitFor(mc -> mc.player != null && mc.level != null);
 			boolean up = waitFor(context, 300, RealmLoginClient::showing);
@@ -473,12 +469,38 @@ public class LoginGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			picture(context, "7-in-again");
 			note("dropped in all: " + Guard.dropped() + " " + Guard.droppedByKind());
+		}
+	}
 
-			try {
-				withoutTheMod(context, world);
-			} finally {
-				System.clearProperty(RealmLogin.PLAIN);
-			}
+	/** A second world, joined as a player whose game does not have the mod: nothing but the server's side is used. */
+	private void joinWithoutTheMod(ClientGameTestContext context) {
+		System.setProperty(RealmLogin.PLAIN, "true");
+		try {
+			Files.deleteIfExists(Path.of("config", "dynarealm-login", "passwords.txt"));
+		} catch (IOException e) {
+			System.out.println("[sign-in test] old passwords stay: " + e);
+		}
+		try (TestSingleplayerContext world = context.worldBuilder().create()) {
+			context.waitFor(mc -> mc.player != null && mc.level != null);
+			withoutTheMod(context, world);
+		} finally {
+			System.clearProperty(RealmLogin.PLAIN);
+		}
+	}
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		// A world of one's own asks nobody; for this test it does, as a server would.
+		System.setProperty(RealmLogin.EVERYWHERE, "true");
+		System.clearProperty(RealmLogin.PLAIN);
+		try {
+			Files.deleteIfExists(Path.of("config", "dynarealm-login", "passwords.txt"));
+		} catch (IOException e) {
+			System.out.println("[sign-in test] old passwords stay: " + e);
+		}
+		try {
+			withTheMod(context);
+			joinWithoutTheMod(context);
 		} catch (Throwable t) {
 			// Not a check that failed: the game or the test itself broke off. Say so, never "all passed".
 			failed++;

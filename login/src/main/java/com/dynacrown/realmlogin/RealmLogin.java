@@ -80,6 +80,8 @@ public final class RealmLogin implements ModInitializer {
 		volatile boolean nudged;
 		/** What was wrong with the last password, for the dialog's red line. */
 		String error;
+		/** What made the dialog come up the first time; for the test. */
+		String how;
 	}
 
 	/** Where a held player stands, and stays. */
@@ -316,6 +318,7 @@ public final class RealmLogin implements ModInitializer {
 		ask.shownAt = ticks;
 		ask.nudged = false;
 		if (ask.loaded) ask.sinceLoaded = true;
+		if (ask.how == null) ask.how = ask.loaded ? "the game had loaded the world" : "five seconds had passed";
 		Gate.Need need = g.need(player.getUUID(), System.currentTimeMillis());
 		if (need == null || !dialogs) return;
 		Settings s = g.settings();
@@ -340,7 +343,7 @@ public final class RealmLogin implements ModInitializer {
 	/** For the test: whether dialogs work in this version, and what the last one said was wrong. */
 	public static String dialogState(UUID id) {
 		Ask ask = ASKS.get(id);
-		return (dialogs ? "dialogs work" : "no dialogs") + (ask == null ? "" : "; shown at tick " + ask.shownAt + " of " + ticks + (ask.error == null ? "" : "; said: " + ask.error));
+		return (dialogs ? "dialogs work" : "no dialogs") + (ask == null ? "" : "; shown at tick " + ask.shownAt + " of " + ticks + ", first when " + ask.how + (ask.error == null ? "" : "; said: " + ask.error));
 	}
 
 	private static String whatToType(Gate.Need need) {
@@ -415,6 +418,10 @@ public final class RealmLogin implements ModInitializer {
 		if (!Dialogs.SUBMIT.equals(button)) return;
 		Gate.Need need = g.need(id, System.currentTimeMillis());
 		if (need == null) return;
+		// The button has closed the dialog on the player's side. Until the answer is there, a click of
+		// theirs is not to bring the old dialog back: the answer brings the new one, or lets them in.
+		Ask ask = ASKS.get(id);
+		if (ask != null) ask.shownAt = ticks;
 		if (need.register() && !password.equals(again)) {
 			wrong(player, "The two are not the same. Type it again.");
 			return;
@@ -503,7 +510,7 @@ public final class RealmLogin implements ModInitializer {
 				Spot spot = SPOTS.remove(id);
 				if (spot != null) put(player, spot);
 				send(player, Wire.join(Wire.OK, fresh ? Wire.REGISTER : Wire.LOGIN));
-				// A game without the mod has the dialog up, or the "waiting" that follows its button: away with it.
+				// A game without the mod may have the dialog up (signing in by /login leaves it there): away with it.
 				// (Asked of WITH_SCREEN, not of ASKS: the tick may have cleared that already, the player being in.)
 				boolean plain = !WITH_SCREEN.remove(id);
 				ASKS.remove(id);

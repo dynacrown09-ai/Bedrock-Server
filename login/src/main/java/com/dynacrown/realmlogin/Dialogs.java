@@ -79,7 +79,10 @@ final class Dialogs {
 			+ ",title:{text:" + quote(realm) + ",color:\"gold\",bold:true}"
 			+ ",body:[" + body + "]"
 			+ ",inputs:[" + inputs + "]"
-			+ ",can_close_with_escape:false,pause:false,after_action:\"wait_for_response\",columns:2"
+			// A button closes the dialog. (The game's "waiting for the server" would be the other choice, but
+			// the server cannot take that screen away again: only a new dialog replaces it.) The player is
+			// held all the same; a wrong password brings the dialog back with the reason in red.
+			+ ",can_close_with_escape:false,pause:false,after_action:\"close\",columns:2"
 			+ ",actions:[" + button(register ? "Create my password" : "Enter the realm", "gold", SUBMIT, 130) + "," + button("Leave", null, LEAVE, 70) + "]}";
 	}
 
@@ -122,7 +125,7 @@ final class Dialogs {
 		return false;
 	}
 
-	/** Takes the dialog, or the "waiting" that follows a press of its button, off the player's screen. */
+	/** Takes the dialog off the player's screen, if it is there. */
 	static void clear(MinecraftServer server, ServerPlayer player) {
 		run(server, about(player, "clear", ""), true);
 	}
