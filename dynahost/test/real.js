@@ -127,7 +127,8 @@ async function step(name, work) {
     await until('the answer to "list"', () => /There are \d+ of a max/.test(text(id)), 20000).then(() => ok('"list" is answered'), (e) => fail(e.message));
     m.command(id, 'whitelist add Notch');
     m.command(id, 'op Notch');
-    await sleep(6000);
+    // The server looks the player up at Minecraft's own service, which can take a while.
+    await until('the lists', () => app.players.view(id).admins.includes('Notch') && app.players.view(id).allowed.includes('Notch'), 60000).catch(() => {});
     const players = app.players.view(id);
     check(players.admins.includes('Notch') && players.allowed.includes('Notch'), `players: admin and guest list are read back (${JSON.stringify({ admins: players.admins, allowed: players.allowed })})`);
     const use = await m.usage(id);

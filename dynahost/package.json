@@ -54,6 +54,20 @@
     },
     "portable": {
       "artifactName": "DynaHost-Portable-${version}.exe"
-    }
-  }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dynacrown09-ai",
+        "repo": "Bedrock-Server",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dynacrown09-ai/Bedrock-Server.git",
+    "directory": "dynahost"
+  },
+  "homepage": "https://github.com/dynacrown09-ai/Bedrock-Server/tree/main/dynahost"
 }
