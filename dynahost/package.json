@@ -11,7 +11,7 @@
     "start": "electron .",
     "serve": "node core/cli.js",
     "preview": "node core/cli.js --demo --host 0.0.0.0 --port 8100",
-    "test": "node --test test/demo.test.js",
+    "test": "node --test test/demo.test.js test/java.test.js test/net.test.js",
     "test:real": "node test/real.js",
     "dist": "electron-builder --win nsis portable --publish never"
   },

@@ -170,6 +170,11 @@ class Manager extends EventEmitter {
     this.changed(s);
   }
 
+  /** A note for the console when a download broke off and is carrying on by itself. */
+  downloadRetry(s) {
+    return (message) => this.line(s, `${message} — carrying on where it stopped…`, 'app');
+  }
+
   maxRam() {
     return Math.max(1024, Math.floor(os.totalmem() / 1048576) - 1024);
   }
@@ -250,14 +255,14 @@ class Manager extends EventEmitter {
       if (meta.software !== 'custom') {
         const target = provider.installer && !this.demo ? path.join(dir, 'installer.jar') : path.join(dir, 'server.jar');
         this.progress(s, `Downloading ${provider.name} ${meta.version}`);
-        const got = await this.software.fetch(meta.software, meta.version, target, (done, total) => this.progress(s, `Downloading ${provider.name} ${meta.version}`, done, total));
+        const got = await this.software.fetch(meta.software, meta.version, target, (done, total) => this.progress(s, `Downloading ${provider.name} ${meta.version}`, done, total), this.downloadRetry(s));
         meta.build = got.build;
         if (provider.installer && !this.demo) await this.runInstaller(s);
       }
       if (!this.demo) {
         const feature = meta.java || javaFor(meta.version);
         this.progress(s, `Getting Java ${feature} ready`);
-        await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total));
+        await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total), this.downloadRetry(s));
       }
       if (meta.modpack && this.addons) {
         this.progress(s, `Unpacking ${meta.modpack.title}`);
@@ -289,7 +294,7 @@ class Manager extends EventEmitter {
     const { meta, dir } = s;
     const feature = meta.java || javaFor(meta.version);
     this.progress(s, `Getting Java ${feature} ready`);
-    const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total));
+    const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total), this.downloadRetry(s));
     this.progress(s, 'NeoForge is building the server (a few minutes)');
     await new Promise((resolve, reject) => {
       const child = spawn(java, ['-jar', 'installer.jar', '--installServer'], { cwd: dir, windowsHide: true });
@@ -316,7 +321,7 @@ class Manager extends EventEmitter {
       return { java, args: ['-jar', this.software.standin, meta.version || '1.21', this.software.get(meta.software).name] };
     }
     const feature = meta.java || javaFor(meta.version);
-    const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total));
+    const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total), this.downloadRetry(s));
     const args = [`-Xms${Math.min(1024, meta.ram)}M`, `-Xmx${meta.ram}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dterminal.jline=false', '-Dterminal.ansi=false'];
     if (meta.software === 'neoforge') {
       const file = `libraries/net/neoforged/neoforge/${meta.build}/${process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt'}`;

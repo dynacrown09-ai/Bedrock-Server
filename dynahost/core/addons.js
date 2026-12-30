@@ -236,7 +236,7 @@ class Addons {
           delete s.meta.addons[old];
         }
       }
-      await download(file.url, path.join(dir, safe), { check: file.hashes && file.hashes.sha512 ? { sha512: file.hashes.sha512 } : null });
+      await download(file.url, path.join(dir, safe), { check: file.hashes && file.hashes.sha512 ? { sha512: file.hashes.sha512 } : null, onRetry: this.m.downloadRetry(s) });
       let shown = name;
       if (!shown) {
         try {
@@ -299,7 +299,7 @@ class Addons {
       const f = version.files.find((x) => x.primary) || version.files[0];
       const safe = path.basename(f.filename);
       const wasOff = fs.existsSync(path.join(dir, file + '.disabled'));
-      await download(f.url, path.join(dir, safe), { check: f.hashes && f.hashes.sha512 ? { sha512: f.hashes.sha512 } : null });
+      await download(f.url, path.join(dir, safe), { check: f.hashes && f.hashes.sha512 ? { sha512: f.hashes.sha512 } : null, onRetry: this.m.downloadRetry(s) });
       if (safe !== file) {
         await fs.promises.rm(path.join(dir, file), { force: true });
         await fs.promises.rm(path.join(dir, file + '.disabled'), { force: true });
@@ -325,7 +325,7 @@ class Addons {
       await fs.promises.mkdir(dir, { recursive: true });
       for (const [project, file] of Object.entries(files)) {
         if (this.demo) await fs.promises.copyFile(this.m.software.standin, path.join(dir, file));
-        else await download(`${GEYSER}/${project}/versions/latest/builds/latest/downloads/spigot`, path.join(dir, file), { onProgress: (d, t) => this.m.progress(s, `Downloading ${project === 'geyser' ? 'Geyser' : 'Floodgate'}`, d, t) });
+        else await download(`${GEYSER}/${project}/versions/latest/builds/latest/downloads/spigot`, path.join(dir, file), { onProgress: (d, t) => this.m.progress(s, `Downloading ${project === 'geyser' ? 'Geyser' : 'Floodgate'}`, d, t), onRetry: this.m.downloadRetry(s) });
         this.remember(s, file, { title: project === 'geyser' ? 'Geyser (lets Bedrock players in)' : 'Floodgate (Bedrock players need no Java account)', version: 'latest', fixed: true });
       }
     } else {
@@ -365,7 +365,7 @@ class Addons {
       const rel = await getJson(`https://api.github.com/repos/BentoBoxWorld/${repo}/releases/latest`);
       const asset = (rel.assets || []).find((a) => /\.jar$/i.test(a.name) && !/sources|javadoc/i.test(a.name));
       if (!asset) throw new Error(`The newest release of ${repo} holds no file to install.`);
-      await download(asset.browser_download_url, dest, { onProgress: (d, t) => this.m.progress(s, `Downloading ${repo}`, d, t) });
+      await download(asset.browser_download_url, dest, { onProgress: (d, t) => this.m.progress(s, `Downloading ${repo}`, d, t), onRetry: this.m.downloadRetry(s) });
       return rel.tag_name;
     };
     const tag = await fetchRelease('BentoBox', path.join(plugins, 'BentoBox.jar'));
@@ -401,7 +401,7 @@ class Addons {
     const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dynahost-pack-'));
     try {
       const archive = path.join(tmp, 'pack.mrpack');
-      await download(pack.url, archive, { check: pack.sha512 ? { sha512: pack.sha512 } : null, onProgress: (d, t) => this.m.progress(s, `Downloading the pack ${pack.title}`, d, t) });
+      await download(pack.url, archive, { check: pack.sha512 ? { sha512: pack.sha512 } : null, onProgress: (d, t) => this.m.progress(s, `Downloading the pack ${pack.title}`, d, t), onRetry: this.m.downloadRetry(s) });
       const names = await listZip(archive);
       if (!names.includes('modrinth.index.json')) throw new Error('This is not a Modrinth mod pack.');
       await unzip(archive, tmp, (n) => (n === 'modrinth.index.json' ? 'index.json' : null));
@@ -421,7 +421,7 @@ class Addons {
         });
         if (!url) throw new Error(`The pack names a file from a place packs may not fetch from (${f.path}).`);
         this.m.progress(s, `Downloading the pack's mods`, ++n, files.length);
-        await download(url, target, { check: f.hashes && f.hashes.sha512 ? { sha512: f.hashes.sha512 } : null });
+        await download(url, target, { check: f.hashes && f.hashes.sha512 ? { sha512: f.hashes.sha512 } : null, onRetry: this.m.downloadRetry(s) });
         if (/^mods\/[^/]+\.jar$/i.test(f.path)) this.remember(s, path.basename(f.path), { title: path.basename(f.path).replace(/\.jar$/i, ''), version: pack.packVersion, fixed: true });
       }
       // The pack's own settings: those for everyone, then those for servers on top.

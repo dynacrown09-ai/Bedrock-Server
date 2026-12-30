@@ -238,7 +238,7 @@ class Software {
   }
 
   /** Puts the server's file at dest. Downloaded once for each kind and version, then copied. */
-  async fetch(id, version, dest, onProgress) {
+  async fetch(id, version, dest, onProgress, onRetry) {
     const provider = this.get(id);
     if (id === 'custom') return { build: 'own' };
     if (this.demo) {
@@ -262,7 +262,7 @@ class Software {
     const buildFile = kept + '.build';
     const have = fs.existsSync(kept) ? (fs.existsSync(buildFile) ? fs.readFileSync(buildFile, 'utf8') : '?') : null;
     if (fresh && have !== fresh.build) {
-      await download(fresh.url, kept, { check: fresh.check, onProgress });
+      await download(fresh.url, kept, { check: fresh.check, onProgress, onRetry });
       await fs.promises.writeFile(buildFile, fresh.build);
       build = fresh.build;
     } else if (have) {
