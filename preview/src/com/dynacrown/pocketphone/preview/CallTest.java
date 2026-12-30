@@ -122,7 +122,7 @@ final class CallTest {
 		eq("call: no pictures from outside, none too large, none empty", 1, out.size());
 		for (int i = 0; i < 300; i++) srv.handle("A", say(Protocol.CALL_FRAME, "d", "AAAA", "k", false, "n", 3 + i, "b", i % 4, "c", i));
 		int strips = count(out, "B", Protocol.CALL_FRAME);
-		eq("call: no more strips a second than a phone films", true, strips <= (Protocol.CALL_FPS + 4) * Protocol.CALL_BANDS && strips >= Protocol.CALL_FPS * Protocol.CALL_BANDS);
+		eq("call: no more packets of pictures a second than a phone films", true, strips <= (Protocol.CALL_FPS + 4) * Protocol.CALL_BANDS && strips >= Protocol.CALL_FPS * Protocol.CALL_BANDS);
 		eq("call: strip and count are passed on", true, count(out, "B", "\"b\":3") > 0 && count(out, "B", "\"c\":7}") == 1);
 		now[0] += 1000;
 		out.clear();
@@ -172,57 +172,74 @@ final class CallTest {
 		eq("call: nonsense starts no call", null, srv.calls.peer("A"));
 	}
 
+	/** How far two pictures are apart: the mean difference of a colour part, 0 to 255. */
+	static double apart(int[] a, int[] b) {
+		if (a == null || b == null || a.length != b.length || a.length == 0) return 255;
+		long sum = 0;
+		for (int i = 0; i < a.length; i++) {
+			sum += Math.abs((a[i] >> 16 & 255) - (b[i] >> 16 & 255)) + Math.abs((a[i] >> 8 & 255) - (b[i] >> 8 & 255)) + Math.abs((a[i] & 255) - (b[i] & 255));
+		}
+		return sum / (3.0 * a.length);
+	}
+
 	/** How a picture is packed. */
 	private static void pictures() {
 		java.util.Random r = new java.util.Random(4);
-		int[] px = new int[Calls.W * Calls.H];
-		for (int i = 0; i < px.length; i++) px[i] = 0xFF000000 | (i % Calls.W) * 4 << 16 | (i / Calls.W) * 2 << 8 | 0x40;
-		byte[] a = Calls.raw(px);
-		int nb = Calls.BAND_BYTES, off = nb * 2;
-		byte[] strip = java.util.Arrays.copyOfRange(a, off, off + nb);
-		String whole = Calls.pack(a, null, off);
-		eq("call: a strip of a picture survives packing", true, java.util.Arrays.equals(strip, Calls.unpack(whole)));
-		int[] next = px.clone();
-		for (int k = 0; k < 40; k++) next[r.nextInt(next.length)] = 0xFFFFFFFF;
-		byte[] b = Calls.raw(next);
-		String diff = Calls.pack(b, a, off);
-		eq("call: a strip that hardly changed is far smaller", true, diff.length() * 4 < whole.length());
-		byte[] back = Calls.unpack(diff);
-		for (int i = 0; i < back.length; i++) back[i] ^= a[off + i];
-		eq("call: and comes back right", true, java.util.Arrays.equals(java.util.Arrays.copyOfRange(b, off, off + nb), back));
-		int[] noise = new int[px.length];
-		for (int i = 0; i < noise.length; i++) noise[i] = r.nextInt();
-		byte[] wild = Calls.raw(noise);
-		boolean fits = true;
-		for (int band = 0; band < Calls.BANDS; band++) fits &= Calls.pack(wild, null, band * nb).length() <= Protocol.CALL_FRAME_CHARS;
-		eq("call: even pure noise fits, strip by strip", true, fits);
-		eq("call: the strips make up the picture", Calls.W * Calls.H * 2, Calls.BANDS * nb);
-		eq("call: the size of a packet leaves room for a strip", true, Protocol.CALL_FRAME_CHARS + 100 < Protocol.MAX_C2S_CHARS);
-		eq("call: not a picture", true, Calls.unpack("!!") == null && Calls.unpack("") == null && Calls.unpack("AAAA") == null);
+		int w = Calls.W, h = Calls.H;
+		int[] px = new int[w * h];
+		for (int i = 0; i < px.length; i++) px[i] = 0xFF000000 | (i % w) * 255 / w << 16 | (i / w) * 255 / h << 8 | 0x40;
+		eq("call: a picture has four times the pixels the screen counts", true, w == Phone.W * 2 && h == Phone.H * 2);
+		byte[] jpg = com.dynacrown.pocketphone.core.Jpg.encode(px, w, h, 0.6f);
+		com.dynacrown.pocketphone.core.Jpg.Pic back = com.dynacrown.pocketphone.core.Jpg.decode(jpg, w, h);
+		eq("call: a picture survives packing", true, back != null && back.w() == w && back.h() == h && apart(px, back.px()) < 3);
+		eq("call: packed, it is a small part of its pixels", true, jpg.length * 20 < w * h * 3);
+		int[] size = com.dynacrown.pocketphone.core.Jpg.size(jpg);
+		eq("call: its size is read without unpacking it", w + "x" + h, size[0] + "x" + size[1]);
+		byte[] cut = java.util.Arrays.copyOf(jpg, jpg.length - 7);
+		eq("call: not a picture", true, com.dynacrown.pocketphone.core.Jpg.size(new byte[40]) == null && com.dynacrown.pocketphone.core.Jpg.size(cut) == null
+				&& com.dynacrown.pocketphone.core.Jpg.decode("nonsense, no picture".getBytes(), w, h) == null);
+		eq("call: a picture larger than allowed is not unpacked", null, com.dynacrown.pocketphone.core.Jpg.decode(jpg, w - 1, h));
+		eq("call: the size of a packet leaves room for a part", true, Protocol.CALL_FRAME_CHARS + 100 < Protocol.MAX_C2S_CHARS);
 
-		// A whole picture through sender and phone: every pixel, as far as two bytes hold a colour.
+		// A whole picture through sender and receiver.
 		Calls.Sender sender = new Calls.Sender();
 		List<String> first = sender.picture(px);
-		eq("call: the first picture goes whole, in strips", true, first.size() == Calls.BANDS && first.stream().allMatch(x -> x.contains("\"k\":true")));
-		eq("call: a picture that stands still costs nothing", 0, sender.picture(px).size());
-		int[] moved = px.clone();
-		moved[5] = 0xFFFFFFFF;
-		List<String> one = sender.picture(moved);
-		eq("call: one changed corner sends one strip", true, one.size() == 1 && one.get(0).contains("\"b\":0") && one.get(0).length() < 400);
-		int whole2 = 0;
-		for (int k = 0; k < 40; k++) {
-			moved[r.nextInt(moved.length)] ^= 0x808080;
-			for (String x : sender.picture(moved)) if (x.contains("\"k\":true")) whole2++;
-		}
-		eq("call: every strip goes whole about once a second", true, whole2 >= Calls.BANDS * 2 - 1 && whole2 <= Calls.BANDS * 2 + 1);
-		// Too short, and too long: one strip exactly or nothing.
-		java.util.zip.Deflater d = new java.util.zip.Deflater();
-		byte[] big = new byte[nb + 10], buf = new byte[nb + 200];
-		d.setInput(big);
-		d.finish();
-		String tooLong = java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(buf, d.deflate(buf)));
-		d.end();
-		eq("call: a picture with something after it is refused", null, Calls.unpack(tooLong));
+		eq("call: a calm picture travels in one packet", true, first.size() == 1 && first.get(0).contains("\"k\":true") && first.get(0).contains("\"b\":0"));
+		Calls.Receiver rec = new Calls.Receiver();
+		for (String x : first) rec.take(Json.readObject(x));
+		eq("call: and arrives", true, rec.view() != null && rec.w() == w && rec.h() == h && rec.frames() == 1 && apart(px, rec.view()) < 4);
+		for (int k = 0; k < 30; k++) sender.picture(px);
+		eq("call: calm pictures are packed as finely as it goes", Calls.Sender.FINEST, sender.quality());
+
+		// Pure noise is the worst a camera can see: it is squeezed harder until it fits the line.
+		int[] noise = new int[px.length];
+		for (int i = 0; i < noise.length; i++) noise[i] = r.nextInt() | 0xFF000000;
+		List<String> wild = List.of();
+		int tries = 0;
+		while (wild.isEmpty() && tries++ < 12) wild = sender.picture(noise);
+		boolean fits = !wild.isEmpty() && wild.size() <= Calls.PARTS;
+		for (String x : wild) fits &= Json.str(Json.readObject(x).get("d"), "").length() <= Protocol.CALL_FRAME_CHARS && x.length() < Protocol.MAX_C2S_CHARS;
+		eq("call: even pure noise travels, in a few packets", true, fits && wild.size() > 1 && sender.quality() < 0.5f);
+		eq("call: only the last packet of a picture says so", true, wild.get(wild.size() - 1).contains("\"k\":true") && !wild.get(0).contains("\"k\":true"));
+		for (String x : wild) rec.take(Json.readObject(x));
+		eq("call: the noise arrives too", true, rec.frames() == 2 && apart(noise, rec.view()) < 90);
+		int[] shown = rec.view();
+		// A packet lost on the way: the picture it belonged to is left out.
+		List<String> lost = sender.picture(noise);
+		for (int i = 0; i < lost.size(); i++) if (i != 1) rec.take(Json.readObject(lost.get(i)));
+		eq("call: a picture that lost a packet is not shown", true, rec.frames() == 2 && rec.view() == shown);
+		for (String x : sender.picture(px)) rec.take(Json.readObject(x));
+		eq("call: the next one shows again", true, rec.frames() == 3 && apart(px, rec.view()) < 12);
+		// Packets of two pictures mixed up, and things that are no picture at all.
+		List<String> one = sender.picture(noise), two = sender.picture(noise);
+		rec.take(Json.readObject(one.get(0)));
+		for (int i = 1; i < two.size(); i++) rec.take(Json.readObject(two.get(i)));
+		rec.take(Json.readObject(say(Protocol.CALL_FRAME, "d", "not a picture", "k", true, "n", 77, "b", 0, "c", 1)));
+		rec.take(Json.readObject(say(Protocol.CALL_FRAME, "d", "AAAA", "k", true, "n", 78, "b", 9, "c", 2)));
+		rec.take(Json.readObject(say(Protocol.CALL_FRAME, "d", "x".repeat(Protocol.CALL_FRAME_CHARS + 1), "k", true, "n", 79, "b", 0, "c", 3)));
+		eq("call: mixed-up packets and nonsense show nothing", 3, rec.frames());
+		rec.reset();
+		eq("call: forgotten", true, rec.view() == null && rec.frames() == 0);
 	}
 
 	private static short[] tone(int samples, double hz, int loud) {
@@ -480,14 +497,14 @@ final class CallTest {
 		// What the phone shows is what the other side filmed, pixel for pixel.
 		int[] filmed = sim.host.callBotView;
 		boolean same = filmed != null;
-		for (int i = 0; same && i < filmed.length; i++) same = (filmed[i] & 0xF8FCF8) == (p.calls.peerView()[i] & 0xF8FCF8);
-		eq("call: every pixel arrives", true, same);
-		eq("call: a picture is as fine as the screen", true, Calls.W == Phone.W && Calls.H == Phone.H);
+		same = same && apart(filmed, p.calls.peerView()) < 6;
+		eq("call: the picture arrives as it was filmed", true, same);
+		eq("call: a picture is twice as fine as the screen counts", true, Calls.W == Phone.W * 2 && Calls.H == Phone.H * 2 && p.calls.peerW() == Calls.W && p.calls.peerH() == Calls.H);
 		// The picture really is on the screen, at twice its size: compare a pixel.
 		int[] theirs = p.calls.peerView();
 		int[] screen = sim.renderPixels(-100, -100);
 		int sx = 20, sy = 120;
-		eq("call: their picture fills the screen", theirs[sy * Calls.W + sx] & 0xFFFFFF, screen[(Sim.OY + sy) * Sim.VW + Sim.OX + sx] & 0xFFFFFF);
+		eq("call: their picture fills the screen", theirs[sy * 2 * Calls.W + sx * 2] & 0xFFFFFF, screen[(Sim.OY + sy) * Sim.VW + Sim.OX + sx] & 0xFFFFFF);
 		eq("call: name and time lie over it", true, sim.textDrawn("Steve") && sim.textDrawn("0:0"));
 
 		tap(sim, CallApp.CAM_X, CallApp.BAR_Y);
@@ -514,17 +531,14 @@ final class CallTest {
 		int[] good = p.calls.peerView().clone();
 		int had = p.calls.framesGot();
 		// One strip that claims to follow a packet that never came, and one that is no picture at all.
-		p.onPacket(say(Protocol.CALL_FRAME, "d", Calls.pack(new byte[Calls.W * Calls.H * 2], null, 0), "k", false, "n", 999_999, "b", 1, "c", 999_999));
+		String black = java.util.Base64.getEncoder().encodeToString(com.dynacrown.pocketphone.core.Jpg.encode(new int[Calls.W * Calls.H], Calls.W, Calls.H, 0.5f));
+		p.onPacket(say(Protocol.CALL_FRAME, "d", black, "k", true, "n", 999_999, "b", 1, "c", 999_999));
 		p.onPacket(say(Protocol.CALL_FRAME, "d", "not a picture", "k", true, "n", 5, "b", 0, "c", 1_000_000));
-		p.onPacket(say(Protocol.CALL_FRAME, "d", Calls.pack(new byte[Calls.W * Calls.H * 2], null, 0), "k", true, "n", 6, "b", 9, "c", 1_000_001));
-		eq("call: a picture out of turn is not shown", true, java.util.Arrays.equals(good, p.calls.peerView()));
+		p.onPacket(say(Protocol.CALL_FRAME, "d", black, "k", true, "n", 6, "b", 9, "c", 1_000_001));
+		eq("call: a picture out of turn is not shown", true, java.util.Arrays.equals(good, p.calls.peerView()) && p.calls.framesGot() == had);
 		ticks(sim, 4);
-		// Differences cannot be trusted now; strips that have not come whole since stay as they were.
-		ticks(sim, 45);
 		int[] filmed2 = sim.host.callBotView;
-		boolean right = true;
-		for (int i = 0; right && i < filmed2.length; i++) right = (filmed2[i] & 0xF8FCF8) == (p.calls.peerView()[i] & 0xF8FCF8);
-		eq("call: within a second every strip is right again", true, right && p.calls.framesGot() > had);
+		eq("call: the next picture is right again", true, apart(filmed2, p.calls.peerView()) < 6 && p.calls.framesGot() > had);
 		p.calls.hangUp();
 		ticks(sim, 50);
 	}

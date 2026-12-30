@@ -655,8 +655,12 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("the game shows the camera its picture before the phone is drawn over it (" + seen[1] + " times)", seen[1] > 0);
 			check("the camera looks at the world while the phone is shown (" + seen[0] + " pictures in a second)", seen[0] >= 5);
 			report.add("     the camera, full screen: " + pace(context) + "; the phone's own part " + context.computeOnClient(mc -> PocketPhoneClient.drawing()));
+			String textures = context.computeOnClient(mc -> PocketPhoneClient.textures());
+			int drawn = context.computeOnClient(mc -> PocketPhoneClient.texturesDrawn());
+			check("the camera's picture goes to the graphics card whole, as a texture (" + textures + ")", drawn > 0);
 			tap(context, 63, 188);
 			context.waitTicks(40);
+			report.add("     " + context.computeOnClient(mc -> PocketPhoneClient.cameraSizes()) + "; the window is " + context.computeOnClient(mc -> mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight()));
 			check("the camera keeps a photo", photos() == before + 1);
 			check("the phone stays in the hand for the photo", phoneShown(context));
 			picture(context, "8-after-the-photo");
@@ -679,7 +683,7 @@ public class PhoneGameTest implements FabricClientGameTest {
 			} catch (NumberFormatException e) {
 				// No video.
 			}
-			check("a video is upright and moves with the player (" + film + ")", film.startsWith("126x224") && fresh >= 10);
+			check("a video is upright, four pixels for each one the phone's screen counts, and moves with the player (" + film + ")", film.startsWith("252x448") && fresh >= 10);
 			context.waitTicks(10);
 			picture(context, "8a-video-full-screen");
 

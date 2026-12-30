@@ -9,10 +9,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.zip.DataFormatException;
-import java.util.zip.Deflater;
-import java.util.zip.Inflater;
 
+import com.dynacrown.pocketphone.core.Jpg;
 import com.dynacrown.pocketphone.core.Json;
 import com.dynacrown.pocketphone.core.Protocol;
 
@@ -21,12 +19,12 @@ import com.dynacrown.pocketphone.core.Protocol;
  * passes things on; this class keeps what the phone knows about the call, films the pictures of
  * a video call and unpacks the ones that arrive, and keeps the list of past calls.
  *
- * <p>A picture is {@link Protocol#CALL_W} by {@link Protocol#CALL_H} pixels of two bytes each
- * (5 bits red, 6 green, 5 blue). It travels as {@link Protocol#CALL_BANDS} strips, each
- * compressed, in base64, in a packet of its own. Most strips are sent as the difference from
- * the same strip of the picture before, and not at all when nothing in them changed, so a view
- * that stands still costs next to nothing; once a second each strip goes whole, and a phone that
- * missed a packet leaves the strips alone until their next whole one.
+ * <p>A picture is {@link Protocol#CALL_W} by {@link Protocol#CALL_H} pixels: twice as wide and
+ * twice as high as the phone's screen counts, so that it is still sharp where the screen is shown
+ * large. It travels as a JPEG ({@link Jpg}), in base64, cut into at most
+ * {@link Protocol#CALL_BANDS} packets. Every picture is whole in itself, so one that loses a
+ * packet on the way is simply left out and the next one shows again. How hard the pictures are
+ * squeezed follows the line: see {@link Sender}.
  *
  * <p>Sound: see {@link Voice}.
  */
@@ -45,8 +43,10 @@ public final class Calls {
 	}
 
 	public static final int W = Protocol.CALL_W, H = Protocol.CALL_H;
-	public static final int BANDS = Protocol.CALL_BANDS, BAND_BYTES = W * (H / BANDS) * 2;
-	private static final int KEY_EVERY = 20;
+	/** The largest picture a phone unpacks: four times the screen's own count each way. */
+	public static final int MAX_W = Phone.W * 4, MAX_H = Phone.H * 4;
+	/** Packets one picture may take. */
+	public static final int PARTS = Protocol.CALL_BANDS;
 	private static final int LOG_MAX = 40;
 	/** Ticks the last screen of a call stays up. */
 	private static final int OVER_TICKS = 36;
@@ -69,13 +69,9 @@ public final class Calls {
 	private boolean peerCam = true, peerMuted;
 	private int[] myView, peerView;
 	private final Sender sender = new Sender();
+	private final Receiver receiver = new Receiver();
 	private final Voice voice;
-	private final byte[] gotRaw = new byte[W * H * 2];
-	private final int[] gotView = new int[W * H];
-	/** Strips that are not to be trusted until they arrive whole: at first, all of them. */
-	private final boolean[] stale = new boolean[BANDS];
-	private int seen;
-	private long gotN, gotC;
+	private int peerW = W, peerH = H;
 	private int framesGot;
 	private int budgetFrom, budgetChars;
 	private int unseen;
@@ -147,6 +143,15 @@ public final class Calls {
 	/** The newest picture from the other side; null before the first whole one. */
 	public int[] peerView() {
 		return peerView;
+	}
+
+	/** How wide and how high {@link #peerView()} is: the other phone decides that. */
+	public int peerW() {
+		return peerW;
+	}
+
+	public int peerH() {
+		return peerH;
 	}
 
 	/** The sound of the call: how loud each side is, and whether there is a microphone. */
@@ -366,10 +371,7 @@ public final class Calls {
 
 	private void forgetPicture() {
 		peerView = null;
-		seen = 0;
-		gotN = 0;
-		gotC = 0;
-		java.util.Arrays.fill(stale, true);
+		receiver.reset();
 	}
 
 	// ---------------------------------------------------------------- every tick
@@ -418,73 +420,109 @@ public final class Calls {
 		}
 	}
 
-	/** Turns pictures into the packets that carry them. One for each side of a call. */
+	/**
+	 * Turns pictures into the packets that carry them. One for each side of a call.
+	 *
+	 * <p>It aims at a number of characters for a picture, which is what the line allows in a second
+	 * divided by the pictures filmed in it. A picture that came out larger makes the next ones
+	 * rougher, a smaller one makes them finer again: a view full of leaves and a wall of stone both
+	 * arrive at the pace the camera films.
+	 */
 	public static final class Sender {
+		public static final float ROUGHEST = 0.25f, FINEST = 0.82f;
 		private final String type;
-		private byte[] sent;
+		private final int aim;
+		private float quality = 0.6f;
 		private long n, c;
 
 		public Sender() {
-			this(Protocol.CALL_FRAME);
+			this(Protocol.CALL_FRAME, Protocol.CALL_BUDGET_CHARS / Protocol.CALL_FPS);
 		}
 
 		/** For pictures that travel under another name than those of a call, as the ones of a live stream do. */
 		public Sender(String type) {
+			this(type, Protocol.CALL_BUDGET_CHARS / Protocol.CALL_FPS);
+		}
+
+		/** {@code aim}: how many characters a picture should take. */
+		public Sender(String type, int aim) {
 			this.type = type;
+			this.aim = Math.max(2000, aim);
 		}
 
-		/** The next picture goes whole. */
+		/** Every picture is whole in itself; there is nothing to begin again. Kept for those who ask after a gap. */
 		public void reset() {
-			sent = null;
 		}
 
-		/** The packets for one picture: one for each strip that changed, or is due to go whole. */
+		/** How hard the pictures are squeezed just now: {@link #ROUGHEST} to {@link #FINEST}. */
+		public float quality() {
+			return quality;
+		}
+
+		/** The packets for one picture of {@link Calls#W} by {@link Calls#H}. */
 		public List<String> picture(int[] px) {
-			byte[] now = raw(px);
+			return picture(px, W, H);
+		}
+
+		/** The packets for one picture; none when it cannot be packed small enough to travel. */
+		public List<String> picture(int[] px, int w, int h) {
 			List<String> out = new ArrayList<>();
+			byte[] jpg = Jpg.encode(px, w, h, quality);
+			if (jpg == null) return out;
+			String d = Base64.getEncoder().encodeToString(jpg);
+			int len = d.length();
+			if (len > aim * 6 / 5) quality = Math.max(ROUGHEST, quality - (len > aim * 2 ? 0.12f : 0.05f));
+			else if (len < aim * 3 / 4) quality = Math.min(FINEST, quality + 0.02f);
+			// Too large for the packets a picture may take: left out, and the next one is rougher.
+			if (len > Protocol.CALL_FRAME_CHARS * PARTS) return out;
 			n++;
-			for (int b = 0; b < BANDS; b++) {
-				// Each strip goes whole once a second, the strips taking turns.
-				boolean key = sent == null || (n + b * (KEY_EVERY / BANDS)) % KEY_EVERY == 0;
-				int off = b * BAND_BYTES;
-				if (!key && java.util.Arrays.equals(now, off, off + BAND_BYTES, sent, off, off + BAND_BYTES)) continue;
-				String d = pack(now, key ? null : sent, off);
-				if (d.length() > Protocol.CALL_FRAME_CHARS) {
-					key = true;
-					d = pack(now, null, off);
-				}
-				out.add(Json.write(Json.map("t", type, "d", d, "k", key, "n", n, "b", b, "c", ++c)));
+			int parts = (len + Protocol.CALL_FRAME_CHARS - 1) / Protocol.CALL_FRAME_CHARS;
+			for (int b = 0; b < parts; b++) {
+				String part = d.substring(b * Protocol.CALL_FRAME_CHARS, Math.min(len, (b + 1) * Protocol.CALL_FRAME_CHARS));
+				out.add(Json.write(Json.map("t", type, "d", part, "k", b == parts - 1, "n", n, "b", b, "c", ++c)));
 			}
-			sent = now;
 			return out;
 		}
 	}
 
 	/** Puts the packets of a {@link Sender} together again into pictures. */
 	public static final class Receiver {
-		private final byte[] raw = new byte[W * H * 2];
-		private final int[] view = new int[W * H];
-		private final boolean[] stale = new boolean[BANDS];
-		private int seen;
+		private final StringBuilder got = new StringBuilder();
 		private long gotN, gotC;
+		private int next;
+		private boolean whole;
+		private int[] view;
+		private int w, h;
 		private int frames;
 
 		public Receiver() {
 			reset();
 		}
 
-		/** Nothing received counts any more: every strip has to come whole again. */
+		/** Nothing received counts any more. */
 		public void reset() {
-			seen = 0;
+			got.setLength(0);
 			gotN = 0;
 			gotC = 0;
+			next = 0;
+			whole = false;
 			frames = 0;
-			java.util.Arrays.fill(stale, true);
+			view = null;
+			w = 0;
+			h = 0;
 		}
 
-		/** The picture as far as it has arrived; null until every strip has been here once. */
+		/** The newest picture; null until one has arrived whole. A new picture is a new array. */
 		public int[] view() {
-			return seen == (1 << BANDS) - 1 ? view : null;
+			return view;
+		}
+
+		public int w() {
+			return w;
+		}
+
+		public int h() {
+			return h;
 		}
 
 		/** Pictures received since the last {@link #reset}. */
@@ -492,136 +530,54 @@ public final class Calls {
 			return frames;
 		}
 
-		/** Takes one packet. */
-		public void take(Map<String, Object> p) {
+		/** Takes one packet. True when it completed a picture. */
+		public boolean take(Map<String, Object> p) {
 			String d = Json.str(p.get("d"), "");
 			int b = (int) Json.num(p.get("b"), -1);
-			if (b < 0 || b >= BANDS || d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
-			boolean key = Json.bool(p.get("k"), false);
+			if (b < 0 || b >= PARTS || d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return false;
+			boolean last = Json.bool(p.get("k"), false);
 			long n = Json.num(p.get("n"), 0), count = Json.num(p.get("c"), 0);
-			// A packet was lost on the way: differences mean nothing until a strip comes whole again.
-			if (count != gotC + 1) java.util.Arrays.fill(stale, true);
+			boolean inTurn = count == gotC + 1;
 			gotC = count;
-			if (!key && stale[b]) return;
-			byte[] body = unpack(d);
-			if (body == null) {
-				stale[b] = true;
-				return;
-			}
-			int off = b * BAND_BYTES;
-			if (key) {
-				System.arraycopy(body, 0, raw, off, BAND_BYTES);
-				seen |= 1 << b;
-				stale[b] = false;
-			} else {
-				for (int i = 0; i < BAND_BYTES; i++) raw[off + i] ^= body[i];
-			}
-			for (int i = off / 2; i < (off + BAND_BYTES) / 2; i++) {
-				int v = (raw[i * 2] & 255) << 8 | raw[i * 2 + 1] & 255;
-				int r = v >> 11 & 31, g = v >> 5 & 63, bl = v & 31;
-				view[i] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | bl << 3 | bl >> 2;
-			}
-			if (n != gotN) {
+			if (b == 0) {
+				// A picture begins: whatever was left of the one before is dropped.
+				got.setLength(0);
 				gotN = n;
-				frames++;
+				next = 0;
+				whole = true;
+			} else if (!inTurn || n != gotN || b != next) {
+				// A packet was lost on the way: this picture is left out.
+				whole = false;
 			}
+			if (!whole) return false;
+			got.append(d);
+			next++;
+			if (!last) return false;
+			whole = false;
+			byte[] jpg;
+			try {
+				jpg = Base64.getDecoder().decode(got.toString());
+			} catch (IllegalArgumentException e) {
+				return false;
+			} finally {
+				got.setLength(0);
+			}
+			Jpg.Pic pic = Jpg.decode(jpg, MAX_W, MAX_H);
+			if (pic == null) return false;
+			view = pic.px();
+			w = pic.w();
+			h = pic.h();
+			frames++;
+			return true;
 		}
 	}
 
 	private void picture(Map<String, Object> p) {
-		String d = Json.str(p.get("d"), "");
-		int b = (int) Json.num(p.get("b"), -1);
-		if (b < 0 || b >= BANDS || d.isEmpty() || d.length() > Protocol.CALL_FRAME_CHARS) return;
-		boolean key = Json.bool(p.get("k"), false);
-		long n = Json.num(p.get("n"), 0), count = Json.num(p.get("c"), 0);
-		// A packet was lost on the way: differences mean nothing until a strip comes whole again.
-		if (count != gotC + 1) java.util.Arrays.fill(stale, true);
-		gotC = count;
-		if (!key && stale[b]) return;
-		byte[] body = unpack(d);
-		if (body == null) {
-			stale[b] = true;
-			return;
-		}
-		int off = b * BAND_BYTES;
-		if (key) {
-			System.arraycopy(body, 0, gotRaw, off, BAND_BYTES);
-			if (stale[b]) seen |= 1 << b;
-			stale[b] = false;
-		} else {
-			for (int i = 0; i < BAND_BYTES; i++) gotRaw[off + i] ^= body[i];
-		}
-		for (int i = off / 2; i < (off + BAND_BYTES) / 2; i++) {
-			int v = (gotRaw[i * 2] & 255) << 8 | gotRaw[i * 2 + 1] & 255;
-			int r = v >> 11 & 31, g = v >> 5 & 63, bl = v & 31;
-			gotView[i] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | bl << 3 | bl >> 2;
-		}
-		if (n != gotN) {
-			gotN = n;
-			framesGot++;
-		}
-		// Shown once every strip has been here.
-		if (seen == (1 << BANDS) - 1) peerView = gotView;
-	}
-
-	/** The pixels as two bytes each. */
-	public static byte[] raw(int[] px) {
-		byte[] b = new byte[W * H * 2];
-		for (int i = 0; i < W * H; i++) {
-			int c = px[i];
-			int v = (c >> 19 & 31) << 11 | (c >> 10 & 63) << 5 | c >> 3 & 31;
-			b[i * 2] = (byte) (v >> 8);
-			b[i * 2 + 1] = (byte) v;
-		}
-		return b;
-	}
-
-	/** Compresses the strip that starts at {@code off}, as it is or as its difference from {@code before}. */
-	public static String pack(byte[] now, byte[] before, int off) {
-		byte[] body = new byte[BAND_BYTES];
-		for (int i = 0; i < BAND_BYTES; i++) body[i] = before == null ? now[off + i] : (byte) (now[off + i] ^ before[off + i]);
-		Deflater def = new Deflater(Deflater.BEST_SPEED);
-		try {
-			def.setInput(body);
-			def.finish();
-			byte[] buf = new byte[body.length + 256];
-			int n = 0;
-			while (!def.finished() && n < buf.length) n += def.deflate(buf, n, buf.length - n);
-			// Did not fit even this buffer: say so with something no limit lets through.
-			if (!def.finished()) return "x".repeat(Protocol.CALL_FRAME_CHARS + 1);
-			return Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(buf, n));
-		} finally {
-			def.end();
-		}
-	}
-
-	/** The bytes of one strip, or null when the text is not exactly that. */
-	public static byte[] unpack(String d) {
-		byte[] in;
-		try {
-			in = Base64.getDecoder().decode(d);
-		} catch (IllegalArgumentException e) {
-			return null;
-		}
-		byte[] out = new byte[BAND_BYTES];
-		Inflater inf = new Inflater();
-		try {
-			inf.setInput(in);
-			int n = 0;
-			while (n < out.length) {
-				int got = inf.inflate(out, n, out.length - n);
-				if (got == 0) break;
-				n += got;
-			}
-			// Exactly one strip: not less, and nothing after it.
-			if (n != out.length) return null;
-			if (!inf.finished() && inf.inflate(new byte[1]) != 0) return null;
-			return inf.finished() ? out : null;
-		} catch (DataFormatException e) {
-			return null;
-		} finally {
-			inf.end();
-		}
+		if (!receiver.take(p)) return;
+		framesGot++;
+		peerView = receiver.view();
+		peerW = receiver.w();
+		peerH = receiver.h();
 	}
 
 	// ---------------------------------------------------------------- the list of past calls

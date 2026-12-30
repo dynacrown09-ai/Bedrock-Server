@@ -52,7 +52,7 @@ public final class ComposeApp extends App {
 		}
 		int[] px = null;
 		if (photo != null) {
-			px = phone.host.photoPixels(photo, Protocol.IMG_W, Protocol.IMG_H);
+			px = phone.host.photoPixels(photo, Protocol.IMG_HD_W, Protocol.IMG_HD_H);
 			if (px == null) {
 				phone.toast("Photo is still loading");
 				return;
@@ -95,9 +95,9 @@ public final class ComposeApp extends App {
 			y += 24;
 		} else {
 			int ix = (Phone.W - Protocol.IMG_W * 2) / 2;
-			int[] px = phone.host.photoPixels(photo, Protocol.IMG_W, Protocol.IMG_H);
+			int[] px = phone.host.photoPixels(photo, Protocol.IMG_HD_W, Protocol.IMG_HD_H);
 			if (px != null) {
-				Draw.image(g, px, Protocol.IMG_W, Protocol.IMG_H, ix, y, 2);
+				g.image(px, Protocol.IMG_HD_W, Protocol.IMG_HD_H, ix, y, Protocol.IMG_W * 2, Protocol.IMG_H * 2);
 			} else {
 				g.fill(ix, y, Protocol.IMG_W * 2, Protocol.IMG_H * 2, Theme.CARD);
 				Draw.textC(g, "Loading...", Phone.W / 2, y + Protocol.IMG_H - 4, Theme.DIM);

@@ -82,7 +82,9 @@ final class FakeHost implements Host {
 	private final Map<String, int[]> shots = new java.util.HashMap<>();
 	/** Photos the camera took here: upright, the whole of what the screen showed. */
 	private final Map<String, int[]> tall = new java.util.HashMap<>();
-	private static final int TALL_W = 126, TALL_H = 224;
+	/** A photo is kept four times as fine as the screen counts, each way. */
+	private static final int TALL_W = 504, TALL_H = 896;
+	private final Map<String, int[]> cutPhotos = new java.util.HashMap<>();
 	private static final int SHOT_W = 116;
 	private static final int SHOT_H = 72;
 	/** Blocks walked and degrees turned in one tick while {@link #moving}. */
@@ -193,16 +195,16 @@ final class FakeHost implements Host {
 		social(ME, -25 * 3600_000L, Protocol.DB_FRIEND, "to", ALEX, "op", "accept");
 		social(MINA, -2 * 3600_000L, Protocol.DB_FRIEND, "to", ME, "op", "add");
 		social(OLD, -50 * 3600_000L, Protocol.DB_POST, "text", "Iron farm is finished. 400 ingots an hour, help yourselves from the chest by the portal.");
-		social(STEVE, -9 * 3600_000L, Protocol.DB_POST, "text", "Sunset from the top of the mountain", "img", Social.encode(photoPixels("steve-sunset-1.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(STEVE, -9 * 3600_000L, Protocol.DB_POST, "text", "Sunset from the top of the mountain", "img", Social.pack(photoPixels("steve-sunset-1.png", Protocol.IMG_HD_W, Protocol.IMG_HD_H)));
 		social(ALEX, -9 * 3600_000L + 60_000, Protocol.DB_LIKE, "id", 2);
 		social(MINA, -8 * 3600_000L, Protocol.DB_LIKE, "id", 2);
 		social(MINA, -8 * 3600_000L + 5000, Protocol.DB_COMMENT, "id", 2, "text", "wow, where is that?");
 		social(STEVE, -7 * 3600_000L, Protocol.DB_COMMENT, "id", 2, "text", "north of spawn, around -200 900");
-		social(ME, -6 * 3600_000L, Protocol.DB_POST, "text", "Bridge is done at last!", "img", Social.encode(photoPixels("my-bridge-4.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(ME, -6 * 3600_000L, Protocol.DB_POST, "text", "Bridge is done at last!", "img", Social.pack(photoPixels("my-bridge-4.png", Protocol.IMG_HD_W, Protocol.IMG_HD_H)));
 		social(ALEX, -5 * 3600_000L, Protocol.DB_LIKE, "id", 3);
 		social(ALEX, -5 * 3600_000L + 5000, Protocol.DB_COMMENT, "id", 3, "text", "looks great");
 		social(MINA, -90 * 60_000L, Protocol.DB_POST, "text", "Looking for builders for a castle project. Bring stone bricks and ideas!");
-		social(ALEX, -12 * 60_000L, Protocol.DB_POST, "text", "Found a village with a blacksmith", "img", Social.encode(photoPixels("alex-village-2.png", Protocol.IMG_W, Protocol.IMG_H)));
+		social(ALEX, -12 * 60_000L, Protocol.DB_POST, "text", "Found a village with a blacksmith", "img", Social.pack(photoPixels("alex-village-2.png", Protocol.IMG_HD_W, Protocol.IMG_HD_H)));
 		social(STEVE, -10 * 60_000L, Protocol.DB_LIKE, "id", 5);
 		// Money and things to sell. Dollars are emeralds and coins are gold nuggets.
 		pockets.put(ME, "minecraft:emerald", 24, "");
@@ -268,7 +270,7 @@ final class FakeHost implements Host {
 		int n = postSeq++;
 		String who = new String[] {ALEX, STEVE, MINA}[n % 3];
 		boolean pic = n % 2 == 1;
-		social(who, 0, Protocol.DB_POST, "text", texts[n % texts.length], "img", pic ? Social.encode(photoPixels("friend-post-" + n + ".png", Protocol.IMG_W, Protocol.IMG_H)) : "");
+		social(who, 0, Protocol.DB_POST, "text", texts[n % texts.length], "img", pic ? Social.pack(photoPixels("friend-post-" + n + ".png", Protocol.IMG_HD_W, Protocol.IMG_HD_H)) : "");
 	}
 
 	/** Packets from the server arrive here; ours go to the phone, the rest to the scripted players. */
@@ -1347,7 +1349,11 @@ final class FakeHost implements Host {
 	@Override
 	public int[] photoPixels(String name, int w, int h) {
 		int[] up = tall.get(name);
-		if (up != null) return com.dynacrown.pocketphone.phone.Clip.cut(up, TALL_W, TALL_H, w, h);
+		if (up != null) {
+			// The same array for the same question, as the game answers: a picture on the screen is not made anew for every frame.
+			if (cutPhotos.size() > 60) cutPhotos.clear();
+			return cutPhotos.computeIfAbsent(name + "@" + w + "x" + h, k -> com.dynacrown.pocketphone.phone.Clip.cut(up, TALL_W, TALL_H, w, h));
+		}
 		int[] shot = shots.get(name);
 		if (shot != null) {
 			int[] small = new int[w * h];

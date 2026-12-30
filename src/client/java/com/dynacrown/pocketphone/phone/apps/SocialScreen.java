@@ -51,7 +51,8 @@ abstract class SocialScreen extends App {
 		if (lines > 0) cy += 2;
 		if (p.hasImage) {
 			if (p.image != null) {
-				Draw.image(g, p.image, Protocol.IMG_W, Protocol.IMG_H, CARD_X + 5, cy, 2);
+				int iw = Social.width(p.image);
+				g.image(p.image, iw, p.image.length / iw, CARD_X + 5, cy, Protocol.IMG_W * 2, Protocol.IMG_H * 2);
 			} else {
 				g.fill(CARD_X + 5, cy, Protocol.IMG_W * 2, Protocol.IMG_H * 2, Theme.CARD_HI);
 				Icons.drawC(g, "image", Phone.W / 2, cy + Protocol.IMG_H, Theme.DIM);

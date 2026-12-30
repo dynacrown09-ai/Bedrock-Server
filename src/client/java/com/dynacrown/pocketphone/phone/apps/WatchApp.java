@@ -87,7 +87,7 @@ public final class WatchApp extends App {
 		}
 		int[] px = l.view();
 		if (px != null) {
-			g.image(px, Calls.W, Calls.H, 0, 0, Phone.W, Phone.H);
+			g.image(px, l.viewW(), l.viewH(), 0, 0, Phone.W, Phone.H);
 		} else {
 			g.gradient(0, 0, Phone.W, Phone.H, 0xFF1C2638, 0xFF06080C);
 			Ui.avatar(g, phone, want, l.watchName(), Phone.W / 2, 92, 16);

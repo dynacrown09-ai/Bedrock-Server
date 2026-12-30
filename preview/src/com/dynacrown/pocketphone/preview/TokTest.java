@@ -53,11 +53,18 @@ final class TokTest {
 	private static List<int[]> frames(int n, int seed) {
 		List<int[]> frames = new ArrayList<>();
 		java.util.Random r = new java.util.Random(seed);
-		int[] px = new int[Clip.PW * Clip.PH];
+		int tint = r.nextInt(64);
 		for (int f = 0; f < n; f++) {
-			px = px.clone();
-			// A picture that changes a little from one to the next, as a filmed one does.
-			for (int k = 0; k < 500; k++) px[r.nextInt(px.length)] = 0xFF000000 | r.nextInt(0x1000000) & 0xF8FCF8;
+			// A sky, ground and a block that moves a little from one picture to the next, as a filmed one does.
+			int[] px = new int[Clip.PW * Clip.PH];
+			int bx = 20 + (f * 7 + seed * 13) % (Clip.PW - 80), by = 150 + (f * 3) % 120;
+			for (int y = 0; y < Clip.PH; y++) {
+				for (int x = 0; x < Clip.PW; x++) {
+					int c = y < 240 ? 0xFF000000 | (90 + tint + y / 4) << 16 | (150 + y / 4) << 8 | 235 : 0xFF000000 | (70 + tint) << 16 | (150 - (y - 240) / 4) << 8 | 60;
+					if (x >= bx && x < bx + 60 && y >= by && y < by + 60) c = 0xFF8A5A2B + (f % 16 << 8);
+					px[y * Clip.PW + x] = c;
+				}
+			}
 			frames.add(px);
 		}
 		return frames;
@@ -128,7 +135,7 @@ final class TokTest {
 		byte[] many = good.clone();
 		many[9] = 0x7F;
 		eq("video: more pictures than the camera can film", -1, ClipBook.frames(many));
-		eq("video: the longest the camera films still fits the limit", true, 19 + Protocol.CLIP_MAX_FRAMES * Clip.PW * Clip.PH * 2 < Protocol.TOK_MAX_BYTES + 60_000 && ClipBook.frames(video(Protocol.CLIP_MAX_FRAMES, 2)) == 400);
+		eq("video: the longest the camera films still fits the limit", true, 19 + Protocol.CLIP_MAX_FRAMES * (4 + Protocol.CLIP_FRAME_BYTES) <= Protocol.TOK_MAX_BYTES && ClipBook.frames(video(Protocol.CLIP_MAX_FRAMES, 2)) == 400);
 		// Videos from before the camera got faster: half as many pictures a second, the same twenty seconds.
 		byte[] slow = Clip.bytes(1_700_000_000_000L, frames(200, 3), Protocol.CLIP_FPS_OLD);
 		eq("video: twenty seconds at the old speed are accepted", "200 10", ClipBook.frames(slow) + " " + ClipBook.fps(slow));
@@ -138,12 +145,23 @@ final class TokTest {
 		eq("video: a speed no camera films at", -1, ClipBook.frames(fast));
 		eq("video: the old speed plays at the old speed", 20_000, Clip.read(slow).millis());
 		eq("video: what the server takes, the phone can play", 12, Clip.read(good).frames.size());
-		eq("video: the camera films upright, the whole of the phone's screen", "126x224 126x224 true", Clip.PW + "x" + Clip.PH + " " + Clip.W + "x" + Clip.H + " " + (Clip.W == Phone.W && Clip.H == Phone.H));
-		eq("video: a new one says its shape", "126x224", Clip.read(good).w + "x" + Clip.read(good).h);
+		eq("video: the camera films upright, four pixels for each one the phone's screen counts", "252x448 126x224 true", Clip.PW + "x" + Clip.PH + " " + Clip.W + "x" + Clip.H + " " + (Clip.W == Phone.W && Clip.H == Phone.H));
+		eq("video: a new one says its shape", "252x448", Clip.read(good).w + "x" + Clip.read(good).h);
 		// A video from before they were upright: lying on its side. It still plays, in its own shape.
 		byte[] lying = oldVideo(3, Clip.OLD_W, Clip.OLD_H, 20);
 		Clip lay = Clip.read(lying);
 		eq("video: one that lies on its side is still taken and keeps its shape", "3 216x120", ClipBook.frames(lying) + " " + (lay == null ? null : lay.w + "x" + lay.h));
+		// One from 0.4: upright, as fine as the screen counts, plain pixels. It still plays.
+		byte[] before = oldVideo(3, Clip.W, Clip.H, 20);
+		Clip was4 = Clip.read(before);
+		eq("video: one filmed before 0.5.0 is still taken and plays", "3 126x224 ff0000ff", ClipBook.frames(before) + " " + (was4 == null ? null : was4.w + "x" + was4.h + " " + Integer.toHexString(was4.frames.get(2)[0])));
+		// What says it is a new video but holds no pictures is none.
+		byte[] fake = good.clone();
+		for (int i = 23; i < 60; i++) fake[i] = 0;
+		eq("video: pictures that are no pictures", -1, ClipBook.frames(fake));
+		byte[] huge = good.clone();
+		huge[4] = 0x7E;
+		eq("video: a size no screen has", "-1 true", ClipBook.frames(huge) + " " + (Clip.read(huge) == null));
 		eq("video: and is shown whole, in the middle of the screen", "0,77,126,70", java.util.Arrays.toString(Clip.fit(216, 120, 0, 0, Phone.W, Phone.H)).replaceAll("[\\[\\] ]", ""));
 		eq("video: an upright one fills the screen", "0,0,126,224", java.util.Arrays.toString(Clip.fit(Clip.PW, Clip.PH, 0, 0, Phone.W, Phone.H)).replaceAll("[\\[\\] ]", ""));
 

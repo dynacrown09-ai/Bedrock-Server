@@ -46,10 +46,13 @@ final class ViewTest {
 
 	/** How many of some pixels along the edges and in the middle of the display show the picture. */
 	private static int same(int[] screen, int[] picture) {
+		// A picture finer than the display: the display shows every k-th pixel of it.
+		int k = 1;
+		while (picture.length > Phone.W * k * Phone.H * k) k++;
 		int[][] spots = {{2, 60}, {123, 60}, {2, 120}, {123, 120}, {63, 60}, {30, 100}, {96, 130}, {63, 120}};
 		int n = 0;
 		for (int[] s : spots) {
-			if (at(screen, s[0], s[1]) == (picture[s[1] * Clip.PW + s[0]] | 0xFF000000)) n++;
+			if (at(screen, s[0], s[1]) == (picture[s[1] * k * Phone.W * k + s[0] * k] | 0xFF000000)) n++;
 		}
 		return n;
 	}
@@ -67,12 +70,13 @@ final class ViewTest {
 		CameraApp cam = new CameraApp();
 		p.launch(cam);
 		int[] px = ticks(sim, 2);
-		int[] first = sim.host.viewPixels(Clip.PW, Clip.PH, false);
+		int[] first = sim.host.viewPixels(CameraApp.viewW(false), CameraApp.viewH(false), false);
+		eq("the viewfinder is four times as fine as the screen counts, each way", Phone.W * 4 + "x" + Phone.H * 4, CameraApp.viewW(false) + "x" + CameraApp.viewH(false));
 		eq("the camera has the whole screen", true, cam.fullScreen());
 		eq("and the picture reaches every edge of it", 8, same(px, first));
 		// The player walks on: so does the picture, without the phone being put away.
 		px = ticks(sim, 30);
-		int[] later = sim.host.viewPixels(Clip.PW, Clip.PH, false);
+		int[] later = sim.host.viewPixels(CameraApp.viewW(false), CameraApp.viewH(false), false);
 		int moved = 0;
 		for (int i = 0; i < first.length; i++) if (first[i] != later[i]) moved++;
 		eq("the picture is what the player sees now, not what they saw before", true, moved > first.length / 20 && same(px, later) == 8);
@@ -98,7 +102,7 @@ final class ViewTest {
 		List<String> clips = Clip.list(Clip.dir(sim.host));
 		Clip clip = clips.isEmpty() ? null : Clip.load(Clip.dir(sim.host), clips.get(0));
 		eq("the button again stops and keeps it", true, !cam.recording() && clip != null && clip.frames.size() >= 40);
-		eq("the video is upright, one pixel for each of the screen's", "126x224", clip == null ? null : clip.w + "x" + clip.h);
+		eq("the video is upright, four pixels for each of the screen's", "252x448", clip == null ? null : clip.w + "x" + clip.h);
 		int changes = 0;
 		for (int i = 1; clip != null && i < clip.frames.size(); i++) {
 			if (!java.util.Arrays.equals(clip.frames.get(i - 1), clip.frames.get(i))) changes++;
@@ -138,7 +142,7 @@ final class ViewTest {
 		ticks(sim, 45);
 		tap(sim, 20, Phone.TOP + 40);
 		px = ticks(sim, 1);
-		int[] photo = sim.host.photoPixels(photos.get(0), Phone.W, Phone.H);
+		int[] photo = sim.host.photoPixels(photos.get(0), Phone.W * GalleryApp.FINE, Phone.H * GalleryApp.FINE);
 		eq("a tap on one shows it over the whole screen", "true 8 true", gallery.fullScreen() + " " + same(px, photo) + " " + sim.textDrawn("1 of " + photos.size()));
 		tap(sim, Phone.W - 10, Phone.H / 2);
 		px = ticks(sim, 1);

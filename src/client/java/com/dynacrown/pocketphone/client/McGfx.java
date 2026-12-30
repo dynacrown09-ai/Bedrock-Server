@@ -29,6 +29,7 @@ final class McGfx implements Gfx {
 		this.g = g;
 		this.font = font;
 		this.fine = Math.max(1, fine);
+		McTex.frame();
 		inStratum = 0;
 		afterText = false;
 		count = 0;
@@ -93,11 +94,25 @@ final class McGfx implements Gfx {
 		return s == null || s.isEmpty() ? 0 : font.width(s);
 	}
 
-	/** As many pixels of the picture as the screen has room for, drawn as runs of one colour. */
+	/**
+	 * A large picture is handed to the graphics card whole, with every pixel it has ({@link McTex}).
+	 * A small one, and any picture where that does not work, is drawn as runs of one colour: as many
+	 * of its pixels as the screen has room for, and for a large picture at most two for each pixel
+	 * the phone counts, each way, so that it stays a number of shapes the game can take.
+	 */
 	@Override
 	public void image(int[] px, int w, int h, int x, int y, int dw, int dh) {
 		if (px == null || w <= 0 || h <= 0 || px.length < w * h || dw <= 0 || dh <= 0) return;
+		if (w * h >= McTex.MIN_PIXELS && McTex.on()) {
+			shape();
+			if (McTex.draw(g, px, w, h, x, y, dw, dh)) {
+				// What comes next lies over the picture.
+				afterText = true;
+				return;
+			}
+		}
 		int f = Math.max(1, Math.min(fine, Math.min(w / dw, h / dh)));
+		if (dw * dh >= McTex.MIN_PIXELS) f = Math.min(f, 2);
 		int cols = dw * f, rows = dh * f;
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);

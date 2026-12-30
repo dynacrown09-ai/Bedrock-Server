@@ -122,7 +122,7 @@ public final class CallApp extends App {
 		g.fill(0, 0, Phone.W, Phone.H, 0xFF000000);
 		int[] theirs = c.peerView();
 		if (theirs != null && c.peerCam()) {
-			g.image(theirs, Calls.W, Calls.H, 0, 0, Phone.W, Phone.H);
+			g.image(theirs, c.peerW(), c.peerH(), 0, 0, Phone.W, Phone.H);
 		} else {
 			g.gradient(0, 0, Phone.W, Phone.H, 0xFF1C2638, 0xFF06080C);
 			face(g, c, 92, true);

@@ -282,7 +282,8 @@ public class PocketPhoneClient implements ClientModInitializer {
 	static void screenGone(PhoneScreen which) {
 		if (which == null || which != screen) return;
 		screen = null;
-		PocketPhone.LOGGER.info("The phone is put away (drawing it took {} ms a picture, {} shapes)", String.format(java.util.Locale.ROOT, "%.2f", which.drawMillis()), which.shapes());
+		PocketPhone.LOGGER.info("The phone is put away (drawing it took {} ms a picture, {} shapes; pictures as textures: {})", String.format(java.util.Locale.ROOT, "%.2f", which.drawMillis()), which.shapes(), McTex.state());
+		McTex.releaseAll();
 		if (phone != null) {
 			try {
 				phone.close();
@@ -302,6 +303,21 @@ public class PocketPhoneClient implements ClientModInitializer {
 			if (!told) PocketPhone.LOGGER.error("The phone's camera stumbled", e);
 			told = true;
 		}
+	}
+
+	/** For the test in the game: whether large pictures go to the graphics card as textures, and how many did. */
+	public static String textures() {
+		return McTex.state();
+	}
+
+	public static int texturesDrawn() {
+		return McTex.on() ? McTex.drawn() : -1;
+	}
+
+	/** For the test in the game: how large the camera's own picture is, and how large the newest photo. */
+	public static String cameraSizes() {
+		McHost h = host;
+		return h == null ? "no phone" : h.sizes();
 	}
 
 	/** For the game test: live pictures taken so far, and how often the game offered one. */

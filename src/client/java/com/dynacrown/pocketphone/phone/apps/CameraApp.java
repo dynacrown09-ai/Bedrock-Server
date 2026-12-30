@@ -30,8 +30,9 @@ public final class CameraApp extends App {
 
 	private boolean selfie;
 	private boolean video;
-	private List<int[]> filming;
+	private Clip.Maker filming;
 	private int[] view;
+	private int viewW, viewH;
 	private int ticks;
 	/** Ticks left of the white blink that says a photo was taken. */
 	private int flash;
@@ -59,9 +60,27 @@ public final class CameraApp extends App {
 		if (filming == null) video = on;
 	}
 
+	/**
+	 * How fine the picture in the viewfinder is. A video is filmed as it is shown. A photo is kept
+	 * far larger than any screen, so its viewfinder is as fine as a phone's screen gets.
+	 */
+	public static int viewW(boolean video) {
+		return video ? Clip.PW : Phone.W * 4;
+	}
+
+	public static int viewH(boolean video) {
+		return video ? Clip.PH : Phone.H * 4;
+	}
+
+	private void look() {
+		viewW = viewW(video);
+		viewH = viewH(video);
+		view = phone.host.viewPixels(viewW, viewH, selfie);
+	}
+
 	@Override
 	public void opened() {
-		view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
+		look();
 	}
 
 	@Override
@@ -69,14 +88,13 @@ public final class CameraApp extends App {
 		// Every tick: the speed of a video, and of the viewfinder.
 		ticks++;
 		if (flash > 0) flash--;
-		view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
+		look();
 		if (filming == null) return;
 		if (view == null) {
 			finish();
 			return;
 		}
-		filming.add(view.clone());
-		if (filming.size() >= Clip.MAX_FRAMES) finish();
+		if (!filming.add(view, viewW, viewH) || filming.size() >= Clip.MAX_FRAMES) finish();
 	}
 
 	/** The round button: takes a photo, or starts and stops a video. */
@@ -92,13 +110,13 @@ public final class CameraApp extends App {
 			phone.toast("No picture to film");
 		} else {
 			phone.sound(Host.Sound.SHUTTER);
-			filming = new ArrayList<>();
+			filming = new Clip.Maker();
 			ticks = 0;
 		}
 	}
 
 	private void finish() {
-		List<int[]> frames = filming;
+		Clip.Maker frames = filming;
 		filming = null;
 		if (frames == null) return;
 		if (frames.size() < MIN_FRAMES) {
@@ -106,7 +124,7 @@ public final class CameraApp extends App {
 			return;
 		}
 		try {
-			Clip.save(Clip.dir(phone.host), phone.host.nowMillis(), frames);
+			frames.save(Clip.dir(phone.host), phone.host.nowMillis());
 			phone.sound(Host.Sound.SHUTTER);
 			phone.toast("Video saved, " + Clip.time(frames.size() * 1000L / Clip.FPS));
 		} catch (IOException e) {
@@ -141,7 +159,7 @@ public final class CameraApp extends App {
 		boolean rec = filming != null;
 		// The picture: all of the screen.
 		if (view != null) {
-			g.image(view, Clip.PW, Clip.PH, 0, 0, Phone.W, Phone.H);
+			g.image(view, viewW, viewH, 0, 0, Phone.W, Phone.H);
 		} else {
 			g.fill(0, 0, Phone.W, Phone.H, 0xFF12151A);
 			BigIcon.draw(g, selfie ? "person" : "camera", Phone.W / 2, 84, 2, Theme.DIM);
@@ -223,7 +241,7 @@ public final class CameraApp extends App {
 				if (filming != null) return;
 				phone.click();
 				selfie = !selfie;
-				view = phone.host.viewPixels(Clip.PW, Clip.PH, selfie);
+				look();
 			});
 		}
 	}

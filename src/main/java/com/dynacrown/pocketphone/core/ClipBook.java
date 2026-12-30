@@ -268,6 +268,9 @@ public final class ClipBook {
 	public static int frames(byte[] data) {
 		int head = 19;
 		if (data == null || data.length <= head) return -1;
+		boolean hd = true;
+		for (int i = 0; i < 4; i++) hd &= data[i] == Protocol.CLIP_MAGIC_HD.charAt(i);
+		if (hd) return framesHd(data);
 		for (int i = 0; i < 4; i++) {
 			if (data[i] != Protocol.CLIP_MAGIC.charAt(i)) return -1;
 		}
@@ -298,6 +301,33 @@ public final class ClipBook {
 		} finally {
 			inf.end();
 		}
+	}
+
+	/**
+	 * The same for a video of JPEG pictures: the head, then picture after picture, each one a JPEG
+	 * of the size the head names, and nothing after the last. Nothing is unpacked for it.
+	 */
+	private static int framesHd(byte[] data) {
+		int head = 19;
+		int w = (data[4] & 255) << 8 | (data[5] & 255), h = (data[6] & 255) << 8 | (data[7] & 255), fps = data[8] & 255;
+		int count = (data[9] & 255) << 8 | (data[10] & 255);
+		// The screen's shape, one to four times its count.
+		int k = w / Protocol.CLIP_TALL_W;
+		if (k < 1 || k > 4 || w != Protocol.CLIP_TALL_W * k || h != Protocol.CLIP_TALL_H * k) return -1;
+		boolean slow = fps == Protocol.CLIP_FPS_OLD;
+		int most = slow ? Protocol.CLIP_MAX_FRAMES * Protocol.CLIP_FPS_OLD / Protocol.CLIP_FPS : Protocol.CLIP_MAX_FRAMES;
+		if (!slow && fps != Protocol.CLIP_FPS || count < 1 || count > most) return -1;
+		int at = head;
+		for (int i = 0; i < count; i++) {
+			if (at + 4 > data.length) return -1;
+			int len = (data[at] & 255) << 24 | (data[at + 1] & 255) << 16 | (data[at + 2] & 255) << 8 | data[at + 3] & 255;
+			at += 4;
+			if (len < 16 || len > Protocol.CLIP_FRAME_BYTES || at + len > data.length) return -1;
+			int[] size = Jpg.size(data, at, len);
+			if (size == null || size[0] != w || size[1] != h) return -1;
+			at += len;
+		}
+		return at == data.length ? count : -1;
 	}
 
 	// ---------------------------------------------------------------- watching

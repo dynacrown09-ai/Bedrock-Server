@@ -84,7 +84,7 @@ public final class Social {
 	}
 
 	public void post(String text, int[] pixels) {
-		host.send(Json.write(Json.map("t", Protocol.DB_POST, "text", text, "img", pixels == null ? "" : encode(pixels))));
+		host.send(Json.write(Json.map("t", Protocol.DB_POST, "text", text, "img", pixels == null ? "" : pack(pixels))));
 	}
 
 	public void like(long id) {
@@ -234,9 +234,41 @@ public final class Social {
 		return Base64.getEncoder().encodeToString(out.toByteArray());
 	}
 
-	/** Reverse of {@link #encode}. Returns null for anything that is not exactly one photo. */
+	/**
+	 * A photo for a post, as fine as it can be sent. {@link Protocol#IMG_HD_W} by
+	 * {@link Protocol#IMG_HD_H} pixels become a JPEG, squeezed harder until it fits the limit;
+	 * {@link Protocol#IMG_W} by {@link Protocol#IMG_H} pixels, or a Java that writes no JPEG, give
+	 * the small kind of before.
+	 */
+	public static String pack(int[] px) {
+		int w = Protocol.IMG_HD_W, h = Protocol.IMG_HD_H;
+		if (px.length != w * h) return encode(px);
+		for (float q = 0.85f; q > 0.04f; q -= q > 0.3f ? 0.15f : 0.1f) {
+			byte[] jpg = com.dynacrown.pocketphone.core.Jpg.encode(px, w, h, q);
+			if (jpg == null) break;
+			// A little under the limit: thirty posts travel in one packet.
+			if (jpg.length <= 6600) return Base64.getEncoder().encodeToString(jpg);
+		}
+		return encode(Clip.shrink(px, w, h, Protocol.IMG_W, Protocol.IMG_H));
+	}
+
+	/** How wide a photo from {@link #decode} is; its height follows from its length. */
+	public static int width(int[] px) {
+		return px != null && px.length == Protocol.IMG_HD_W * Protocol.IMG_HD_H ? Protocol.IMG_HD_W : Protocol.IMG_W;
+	}
+
+	/** Reverse of {@link #pack} and {@link #encode}. Returns null for anything that is not exactly one photo of one of the two sizes. */
 	public static int[] decode(String b64) {
 		if (b64.isEmpty() || b64.length() > Protocol.IMG_MAX_CHARS) return null;
+		// A JPEG begins with FF D8 FF, which is "/9j/" in Base64.
+		if (b64.startsWith("/9j/")) {
+			try {
+				com.dynacrown.pocketphone.core.Jpg.Pic pic = com.dynacrown.pocketphone.core.Jpg.decode(Base64.getDecoder().decode(b64), Protocol.IMG_HD_W, Protocol.IMG_HD_H);
+				return pic != null && pic.w() == Protocol.IMG_HD_W && pic.h() == Protocol.IMG_HD_H ? pic.px() : null;
+			} catch (IllegalArgumentException e) {
+				return null;
+			}
+		}
 		int n = Protocol.IMG_W * Protocol.IMG_H;
 		byte[] raw = new byte[n * 3];
 		Inflater inf = new Inflater();

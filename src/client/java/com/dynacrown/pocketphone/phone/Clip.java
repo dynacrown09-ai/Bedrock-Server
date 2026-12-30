@@ -14,30 +14,36 @@ import java.util.stream.Stream;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
+import com.dynacrown.pocketphone.core.Jpg;
 import com.dynacrown.pocketphone.core.Protocol;
 
 /**
  * A short video filmed with the phone's camera: small pictures, a few a second, kept in one
  * file in the {@code videos} folder of the phone's data.
  *
- * <p>File layout: {@code "PPV1"}, width and height (2 bytes each), pictures a second (1 byte),
- * number of pictures (2 bytes), time of filming (8 bytes), then the pictures, deflated. A pixel
- * takes two bytes (5 bits red, 6 green, 5 blue). The first picture is stored as it is, each
- * following one as its difference from the one before, so parts that do not move cost nothing.
+ * <p>File layout since 0.5.0: {@code "PPV2"}, width and height (2 bytes each), pictures a second
+ * (1 byte), number of pictures (2 bytes), time of filming (8 bytes), then each picture as its
+ * length (4 bytes) and a JPEG. The camera films upright, {@link #PW} by {@link #PH}: the shape of
+ * the phone's screen, twice as wide and twice as high as the screen counts. Pictures are unpacked
+ * as they are shown, so a video of twenty seconds takes a few megabytes of memory, not hundreds.
  *
- * <p>The camera films upright, {@link #PW} by {@link #PH}: the shape of the phone's screen, which
- * a video fills. Before that videos lay on their side ({@link #OLD_W} by {@link #OLD_H}), and at
- * first they were half and a quarter as wide and high. Such files still play: they are read with
- * every pixel repeated, and shown as large as the screen has room for. {@link #w} and {@link #h}
- * say which shape a video has.
+ * <p>Files from before begin with {@code "PPV1"}: the same head, then the pictures deflated, two
+ * bytes a pixel, each as its difference from the one before. They were as fine as the screen
+ * counts ({@link #W} by {@link #H}); before that videos lay on their side ({@link #OLD_W} by
+ * {@link #OLD_H}), and at first they were half and a quarter as wide and high. All of them still
+ * play. {@link #w} and {@link #h} say which shape a video has.
  */
 public final class Clip {
-	/** What the camera films: one pixel of the video for one of the phone's screen, all of it. */
-	public static final int PW = Protocol.CLIP_TALL_W;
-	public static final int PH = Protocol.CLIP_TALL_H;
+	/** What the camera films: four pixels of the video for one the phone's screen counts. */
+	public static final int PW = Protocol.CLIP_HD_W;
+	public static final int PH = Protocol.CLIP_HD_H;
 	/** The room a video takes on the phone's screen: the whole of it. */
-	public static final int W = PW;
-	public static final int H = PH;
+	public static final int W = Protocol.CLIP_TALL_W;
+	public static final int H = Protocol.CLIP_TALL_H;
+	/** How hard a video's pictures are squeezed at first, and the size in bytes one of them should keep under. */
+	private static final float QUALITY = 0.82f;
+	private static final int AIM_BYTES = 30_000;
+	private static final byte[] MAGIC_HD = {'P', 'P', 'V', '2'};
 	/** The shape videos had before they were upright. */
 	public static final int OLD_W = Protocol.CLIP_W;
 	public static final int OLD_H = Protocol.CLIP_H;
@@ -118,35 +124,85 @@ public final class Clip {
 	}
 
 	private static void write(OutputStream raw, long now, List<int[]> frames, int fps) throws IOException {
-		{
-			DataOutputStream head = new DataOutputStream(raw);
-			head.write(MAGIC);
-			head.writeShort(PW);
-			head.writeShort(PH);
-			head.writeByte(fps);
-			head.writeShort(frames.size());
-			head.writeLong(now);
-			head.flush();
-			DeflaterOutputStream z = new DeflaterOutputStream(raw);
-			byte[] buf = new byte[PW * PH * 2];
-			int[] before = new int[PW * PH];
-			for (int[] f : frames) {
-				for (int i = 0; i < PW * PH; i++) {
-					int v = pack(f[i]);
-					int d = v ^ before[i];
-					before[i] = v;
-					buf[i * 2] = (byte) (d >> 8);
-					buf[i * 2 + 1] = (byte) d;
-				}
-				z.write(buf);
+		Maker m = new Maker();
+		for (int[] f : frames) {
+			// As fine as the camera films, or as fine as the screen counts (a video from before, saved again).
+			boolean fine = f.length == PW * PH;
+			if (!fine && f.length != W * H) throw new IOException("a picture of another size than the camera's");
+			if (!m.add(f, fine ? PW : W, fine ? PH : H)) throw new IOException("a picture could not be packed");
+		}
+		m.write(raw, now, fps);
+	}
+
+	/**
+	 * A video while it is being filmed: every picture is packed the moment it comes, so twenty
+	 * seconds of filming take a few megabytes, and saving is only writing them out.
+	 */
+	public static final class Maker {
+		private final List<byte[]> packed = new ArrayList<>();
+		private float quality = QUALITY;
+		private int w, h;
+
+		/** Takes the next picture. False when it has another size than the first, or cannot be packed. */
+		public boolean add(int[] px, int w, int h) {
+			if (packed.isEmpty()) {
+				this.w = w;
+				this.h = h;
+			} else if (w != this.w || h != this.h) {
+				return false;
 			}
-			z.finish();
+			if (packed.size() >= MAX_FRAMES * 5) return false;
+			byte[] jpg = Jpg.encode(px, w, h, quality);
+			// A picture too large is packed again, rougher, until it fits; the ones after it start rougher too.
+			if (jpg != null && jpg.length > AIM_BYTES) {
+				quality = Math.max(0.3f, quality - (jpg.length > AIM_BYTES * 3 / 2 ? 0.15f : 0.05f));
+				for (float q = 0.3f; jpg != null && jpg.length > Protocol.CLIP_FRAME_BYTES && q > 0.01f; q -= 0.14f) jpg = Jpg.encode(px, w, h, q);
+			} else if (jpg != null && jpg.length < AIM_BYTES * 2 / 3) {
+				quality = Math.min(QUALITY, quality + 0.02f);
+			}
+			if (jpg == null || jpg.length > Protocol.CLIP_FRAME_BYTES) return false;
+			packed.add(jpg);
+			return true;
+		}
+
+		/** Pictures taken so far. */
+		public int size() {
+			return packed.size();
+		}
+
+		public String save(Path dir, long now) throws IOException {
+			if (packed.isEmpty()) throw new IOException("nothing was filmed");
+			Files.createDirectories(dir);
+			String name = String.format("video-%013d%s", now, EXT);
+			for (int n = 2; Files.exists(dir.resolve(name)); n++) name = String.format("video-%013d-%d%s", now, n, EXT);
+			Path tmp = dir.resolve(name + ".tmp");
+			try (OutputStream raw = new java.io.BufferedOutputStream(Files.newOutputStream(tmp))) {
+				write(raw, now, FPS);
+			}
+			Files.move(tmp, dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			return name;
+		}
+
+		void write(OutputStream raw, long now, int fps) throws IOException {
+			if (packed.isEmpty()) throw new IOException("nothing was filmed");
+			DataOutputStream out = new DataOutputStream(raw);
+			out.write(MAGIC_HD);
+			out.writeShort(w);
+			out.writeShort(h);
+			out.writeByte(fps);
+			out.writeShort(packed.size());
+			out.writeLong(now);
+			for (byte[] jpg : packed) {
+				out.writeInt(jpg.length);
+				out.write(jpg);
+			}
+			out.flush();
 		}
 	}
 
 	/** Reads a whole video, or only its first {@code limit} pictures. Null when the file cannot be read. */
 	public static Clip load(Path dir, String name, int limit) {
-		try (InputStream raw = Files.newInputStream(dir.resolve(name))) {
+		try (InputStream raw = new java.io.BufferedInputStream(Files.newInputStream(dir.resolve(name)))) {
 			return read(raw, limit);
 		} catch (IOException | RuntimeException e) {
 			return null;
@@ -183,12 +239,13 @@ public final class Clip {
 			DataInputStream head = new DataInputStream(raw);
 			byte[] magic = new byte[4];
 			head.readFully(magic);
+			if (java.util.Arrays.equals(magic, MAGIC_HD)) return readHd(head, limit);
 			if (!java.util.Arrays.equals(magic, MAGIC)) return null;
 			int w = head.readUnsignedShort(), h = head.readUnsignedShort(), fps = head.readUnsignedByte();
 			int count = head.readUnsignedShort();
 			long created = head.readLong();
 			// Upright as the camera films now, or lying as before; those used to be half, and before that a quarter, as wide and high.
-			boolean tall = w == PW && h == PH;
+			boolean tall = w == W && h == H;
 			int grow = tall ? 1 : w > 0 && OLD_W % w == 0 ? OLD_W / w : 0;
 			if (grow != 1 && grow != 2 && grow != 4 || !tall && h * grow != OLD_H || fps < 1 || count < 1 || count > 2000) return null;
 			DataInputStream z = new DataInputStream(new InflaterInputStream(raw));
@@ -212,6 +269,69 @@ public final class Clip {
 			return c;
 		} catch (IOException | RuntimeException e) {
 			return null;
+		}
+	}
+
+	/** A video of JPEG pictures: they are kept packed and unpacked when somebody looks at one. */
+	private static Clip readHd(DataInputStream in, int limit) throws IOException {
+		int w = in.readUnsignedShort(), h = in.readUnsignedShort(), fps = in.readUnsignedByte();
+		int count = in.readUnsignedShort();
+		long created = in.readLong();
+		int k = w / W;
+		if (k < 1 || k > 4 || w != W * k || h != H * k || fps < 1 || count < 1 || count > 2000) return null;
+		int n = Math.min(count, limit);
+		List<byte[]> packed = new ArrayList<>(n);
+		for (int i = 0; i < n; i++) {
+			int len = in.readInt();
+			if (len < 16 || len > Protocol.CLIP_FRAME_BYTES) return null;
+			byte[] jpg = new byte[len];
+			in.readFully(jpg);
+			packed.add(jpg);
+		}
+		Clip c = new Clip(w, h, fps, created, new Packed(packed, w, h));
+		c.total = count;
+		return c;
+	}
+
+	/** Pictures that stay packed until one is asked for; the last few asked for are kept unpacked. */
+	private static final class Packed extends java.util.AbstractList<int[]> {
+		private static final int KEPT = 4;
+		private final List<byte[]> packed;
+		private final int w, h;
+		private final int[] which = new int[KEPT];
+		private final int[][] kept = new int[KEPT][];
+		private int turn;
+
+		Packed(List<byte[]> packed, int w, int h) {
+			this.packed = packed;
+			this.w = w;
+			this.h = h;
+			java.util.Arrays.fill(which, -1);
+		}
+
+		@Override
+		public int size() {
+			return packed.size();
+		}
+
+		@Override
+		public synchronized int[] get(int i) {
+			for (int k = 0; k < KEPT; k++) {
+				if (which[k] == i && kept[k] != null) return kept[k];
+			}
+			Jpg.Pic pic = Jpg.decode(packed.get(i), w, h);
+			int[] px;
+			if (pic != null && pic.w() == w && pic.h() == h) {
+				px = pic.px();
+			} else {
+				// A picture that cannot be read shows black; the video goes on.
+				px = new int[w * h];
+				java.util.Arrays.fill(px, 0xFF000000);
+			}
+			which[turn] = i;
+			kept[turn] = px;
+			turn = (turn + 1) % KEPT;
+			return px;
 		}
 	}
 

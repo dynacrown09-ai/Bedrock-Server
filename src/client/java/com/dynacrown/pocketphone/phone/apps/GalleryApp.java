@@ -16,6 +16,9 @@ import com.dynacrown.pocketphone.phone.Scroller;
 import com.dynacrown.pocketphone.phone.Theme;
 
 public final class GalleryApp extends App {
+	/** How many of a photo's pixels the viewer asks for, for each pixel the screen counts. */
+	public static final int FINE = 4;
+
 	private static final int TW = 18;
 	private static final int TH = 12;
 	private static final int CELL_W = TW * 2;
@@ -216,7 +219,8 @@ public final class GalleryApp extends App {
 	private void viewer(Gfx g, int mx, int my, List<String> photos) {
 		// The photo: all of the screen. One that lies on its side keeps its shape, on black.
 		boolean wide = phone.host.photoWide(viewing);
-		int pw = Phone.W, ph = wide ? Phone.W * 9 / 16 : Phone.H;
+		// Four of the photo's pixels for each one the screen counts, each way: as fine as a phone's screen gets.
+		int pw = Phone.W * FINE, ph = wide ? Phone.W * FINE * 9 / 16 : Phone.H * FINE;
 		int[] px = phone.host.photoPixels(viewing, pw, ph);
 		if (px != null) {
 			wholeScreen(g, px, pw, ph, 0);

@@ -49,7 +49,7 @@ public final class Live {
 	private long hearts;
 	private boolean muted, selfie;
 	private int[] myView;
-	private final Calls.Sender sender = new Calls.Sender(Protocol.LIVE_FRAME);
+	private final Calls.Sender sender = new Calls.Sender(Protocol.LIVE_FRAME, Protocol.LIVE_BUDGET_CHARS / Protocol.LIVE_FPS);
 	private int ticks, budgetFrom, budgetChars;
 	private boolean mic;
 	private final short[] heard = new short[FRAME * 6];
@@ -162,6 +162,15 @@ public final class Live {
 	/** The picture of the stream we watch; null until one has arrived whole. */
 	public int[] view() {
 		return joined ? receiver.view() : null;
+	}
+
+	/** How wide and how high {@link #view()} is. */
+	public int viewW() {
+		return receiver.w();
+	}
+
+	public int viewH() {
+		return receiver.h();
 	}
 
 	/** The lines written under the stream we are in, oldest first. */

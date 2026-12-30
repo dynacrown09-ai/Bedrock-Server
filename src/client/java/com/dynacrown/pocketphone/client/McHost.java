@@ -46,9 +46,13 @@ import net.minecraft.world.level.storage.LevelResource;
  * <p>Every answer has a harmless one for the moments when the game has no world or no player.
  */
 final class McHost implements Host {
-	/** Photos are kept this large: enough for the phone's screen several times over. */
-	/** The shape of the phone's screen, and how high a photo is kept at most. */
-	private static final int PW = 126, PH = 224, PHOTO_H = 720;
+	/**
+	 * The shape of the phone's screen, and how high a photo is kept at most: as high as the game's
+	 * window, up to a 4K one. A photo is the game's own picture, pixel for pixel, cut upright.
+	 */
+	private static final int PW = 126, PH = 224, PHOTO_H = 2160;
+	/** Pixels of photos kept ready for the screen, all together: about 48 MB. */
+	private static final int READY_PIXELS = 12_000_000;
 
 	private final Minecraft mc;
 	private final Path dir;
@@ -56,6 +60,10 @@ final class McHost implements Host {
 	private final PhoneAudio audio = new PhoneAudio();
 	/** What the camera sees: the game's picture as it was when the phone was taken out, or after the last photo. */
 	private int[] view;
+	private int wantRows;
+	private long rowsAt;
+	private int readyPixels;
+	private String lastPhoto;
 	private int viewW, viewH;
 	/** Where the game draws its picture. */
 	private RenderTarget target;
@@ -324,8 +332,8 @@ final class McHost implements Host {
 		grabbed = true;
 		RenderTarget t = target();
 		if (t == null) return;
-		// The game makes the picture smaller itself, by whole steps: twice the phone's height is plenty.
-		grab(null, Math.max(1, t.height / (2 * PH)), null);
+		// The game makes the picture smaller itself, by whole steps: as small as still has every row that was asked for.
+		grab(null, Math.max(1, t.height / Math.max(2 * PH, wantRows)), null);
 	}
 
 	/** Once a tick. {@code shown}: the phone is in front of the player, so the camera may turn around. */
@@ -365,6 +373,11 @@ final class McHost implements Host {
 
 	int draws() {
 		return draws;
+	}
+
+	/** For the test in the game: "the camera sees 854x480, the newest photo is 270x480". */
+	String sizes() {
+		return "the camera sees " + (view == null ? "nothing" : viewW + "x" + viewH) + ", the newest photo is " + (lastPhoto == null ? "none" : lastPhoto);
 	}
 
 	private boolean grab(String saveAs, int step, Runnable after) {
@@ -435,6 +448,7 @@ final class McHost implements Host {
 			img.setRGB(0, 0, pw, ph, shot, 0, pw);
 			Files.createDirectories(photoDir());
 			ImageIO.write(img, "png", photoDir().resolve(name).toFile());
+			lastPhoto = pw + "x" + ph;
 			photoNames = null;
 			wide.put(name, false);
 		} catch (IOException | RuntimeException e) {
@@ -481,6 +495,11 @@ final class McHost implements Host {
 	public int[] viewPixels(int w, int h, boolean selfie) {
 		if (w <= 0 || h <= 0) return new int[0];
 		// Someone looks through the camera: from now on, and for a little while, the picture is taken live.
+		// How fine: the finest anybody asked for lately. A photo's viewfinder asks for more rows than a call does.
+		if (clock > wantUntil || h >= wantRows || clock - rowsAt > 10) {
+			wantRows = h;
+			rowsAt = clock;
+		}
 		wantUntil = clock + 3;
 		wantSelfie = selfie;
 		if (view != null) return fit(view, viewW, viewH, w, h);
@@ -540,8 +559,12 @@ final class McHost implements Host {
 			out = new int[w * h];
 			java.util.Arrays.fill(out, 0xFF20242C);
 		}
-		if (small.size() > 200) small.clear();
+		if (small.size() > 200 || readyPixels + out.length > READY_PIXELS) {
+			small.clear();
+			readyPixels = 0;
+		}
 		small.put(key, out);
+		readyPixels += out.length;
 		return out;
 	}
 

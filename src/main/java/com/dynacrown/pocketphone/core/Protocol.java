@@ -100,6 +100,13 @@ public final class Protocol {
 	public static final int IMG_W = 54;
 	public static final int IMG_H = 30;
 	public static final int IMG_MAX_CHARS = 12_000;
+	/**
+	 * Since 0.5.0 a post's photo is a JPEG, four times as wide and as high, within the same limit.
+	 * The server never looked into a photo, so it takes both kinds; a phone from before shows such
+	 * a post without its photo.
+	 */
+	public static final int IMG_HD_W = 216;
+	public static final int IMG_HD_H = 120;
 	/** Shortest time between two posts by the same player, in milliseconds. */
 	public static final long POST_COOLDOWN_MS = 5000;
 
@@ -206,15 +213,15 @@ public final class Protocol {
 	/** S2C: {peer, name, video}: both are in the call now. */
 	public static final String CALL_ON = "call.on";
 	/**
-	 * A video call's pictures: upright like the phone and twice as fine as its screen, which they
-	 * fill. A picture travels as {@link #CALL_BANDS} strips, one packet each, so that even a
-	 * strip that does not compress at all fits in a packet.
+	 * A video call's pictures: upright like the phone, and twice as wide and twice as high as its
+	 * screen counts, so four times the pixels of the pictures before 0.5.0. A picture is a JPEG and
+	 * travels in base64, cut into at most {@link #CALL_BANDS} packets.
 	 */
-	public static final int CALL_W = 126;
-	public static final int CALL_H = 224;
+	public static final int CALL_W = 252;
+	public static final int CALL_H = 448;
 	public static final int CALL_BANDS = 4;
 	public static final int CALL_FPS = 20;
-	/** Longest packed strip, in characters; it has to fit in {@link #MAX_C2S_CHARS} with the rest. */
+	/** Longest part of a picture in one packet, in characters; it has to fit in {@link #MAX_C2S_CHARS} with the rest. */
 	public static final int CALL_FRAME_CHARS = 19_200;
 	/** Most characters of pictures a phone sends in a second; beyond it, it films less often. */
 	public static final int CALL_BUDGET_CHARS = 400_000;
@@ -367,6 +374,17 @@ public final class Protocol {
 	 */
 	public static final int CLIP_TALL_W = 126;
 	public static final int CLIP_TALL_H = 224;
+	/**
+	 * What the camera films since 0.5.0: twice as wide and twice as high again, each picture a JPEG.
+	 * Such a file begins with {@link #CLIP_MAGIC_HD}; after the same head as before, every picture
+	 * follows as its length (4 bytes) and its bytes. A picture may be one to four times the size
+	 * the screen counts, in the screen's shape.
+	 */
+	public static final String CLIP_MAGIC_HD = "PPV2";
+	public static final int CLIP_HD_W = 252;
+	public static final int CLIP_HD_H = 448;
+	/** The largest picture of such a video, in bytes: twenty seconds of them still fit in {@link #TOK_MAX_BYTES}. */
+	public static final int CLIP_FRAME_BYTES = 56_000;
 	/** Pictures a second: one for every tick of the game. Older videos have half as many and still play. */
 	public static final int CLIP_FPS = 20;
 	public static final int CLIP_FPS_OLD = 10;

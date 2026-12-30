@@ -1029,26 +1029,34 @@ public final class SelfTest {
 		List<String> names = Clip.list(Clip.dir(sim.host));
 		eq("the video is saved", 1, names.size());
 		Clip clip = Clip.load(Clip.dir(sim.host), names.get(0));
-		eq("the saved video", "126x224, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
+		eq("the saved video", "252x448, 30 pictures, 20 a second, 1500 ms", clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + clip.fps + " a second, " + clip.millis() + " ms");
 		eq("the world moved while filming", false, java.util.Arrays.equals(clip.frames.get(0), clip.frames.get(29)));
 		Clip poster = Clip.load(Clip.dir(sim.host), names.get(0), 1);
 		eq("the first picture alone can be read, with the full length", "1 1500 true",
 				poster.frames.size() + " " + poster.totalMillis() + " " + java.util.Arrays.equals(poster.frames.get(0), clip.frames.get(0)));
-		// Saving loses a little colour (5-6-5 bits); saving what was loaded loses nothing more.
+		// A video handed on (by Bluetooth, from DynaTok) is the same file: nothing is packed a second time.
 		Path copy = Files.createTempDirectory(tmp, "copy");
-		String again = Clip.save(copy, 5, clip.frames);
-		Clip second = Clip.load(copy, again);
-		boolean same = second.frames.size() == clip.frames.size();
+		String again = Clip.keep(copy, 5, Files.readAllBytes(Clip.dir(sim.host).resolve(names.get(0))));
+		Clip second = again == null ? null : Clip.load(copy, again);
+		boolean same = second != null && second.frames.size() == clip.frames.size();
 		for (int i = 0; same && i < clip.frames.size(); i++) same = java.util.Arrays.equals(second.frames.get(i), clip.frames.get(i));
-		eq("a video survives saving and loading", true, same);
-		int worst = 0;
+		eq("a video handed on is the same video, picture for picture", true, same);
+		// Packing loses a little: measured here against what the camera saw.
 		int[] live = sim.host.viewPixels(Clip.PW, Clip.PH, false);
 		Clip.save(copy, 6, List.of(live));
 		int[] back = Clip.load(copy, Clip.list(copy).get(0)).frames.get(0);
+		long off = 0;
 		for (int i = 0; i < live.length; i++) {
-			for (int sh = 0; sh <= 16; sh += 8) worst = Math.max(worst, Math.abs((live[i] >> sh & 255) - (back[i] >> sh & 255)));
+			for (int sh = 0; sh <= 16; sh += 8) off += Math.abs((live[i] >> sh & 255) - (back[i] >> sh & 255));
 		}
-		eq("colours change by 7 at most", true, worst <= 7);
+		double mean = off / (live.length * 3.0);
+		System.out.printf("   (a filmed picture differs from what the camera saw by %.2f of 255 on average)%n", mean);
+		eq("a filmed picture stays close to what the camera saw", true, mean < 4);
+		// A video filmed before 0.5.0, as fine as the screen counts, still plays.
+		List<int[]> smallFrames = new ArrayList<>();
+		for (int i = 0; i < 3; i++) smallFrames.add(sim.host.viewPixels(Clip.W, Clip.H, false));
+		Clip small = Clip.read(Clip.bytes(7, smallFrames));
+		eq("a video as fine as the screen counts keeps its size", "126x224 3", small == null ? null : small.w + "x" + small.h + " " + small.frames.size());
 		eq("a video file is small", true, Clip.size(Clip.dir(sim.host), names.get(0)) < 15 * Clip.PW * Clip.PH);
 
 		cam.videoMode(true);
@@ -1306,6 +1314,22 @@ public final class SelfTest {
 		java.util.Random noise = new java.util.Random(1);
 		for (int i = 0; i < pic.length; i++) pic[i] = 0xFF000000 | noise.nextInt(0x1000000);
 		String worst = com.dynacrown.pocketphone.phone.Social.encode(pic);
+		// Since 0.5.0 a post's photo is four times as wide and as high, and still fits.
+		int[] big = new int[Protocol.IMG_HD_W * Protocol.IMG_HD_H];
+		for (int i = 0; i < big.length; i++) big[i] = 0xFF000000 | noise.nextInt(0x1000000);
+		String worstBig = com.dynacrown.pocketphone.phone.Social.pack(big);
+		int[] bigBack = com.dynacrown.pocketphone.phone.Social.decode(worstBig);
+		eq("a post's photo of nothing but noise still fits the limit, in one of the two sizes", true, worstBig.length() <= Protocol.IMG_MAX_CHARS && bigBack != null);
+		int[] scene = new int[big.length];
+		for (int i = 0; i < scene.length; i++) {
+			int x = i % Protocol.IMG_HD_W, y = i / Protocol.IMG_HD_W;
+			scene[i] = y < 70 ? 0xFF000000 | (100 + y) << 16 | (160 + y / 2) << 8 | 240 : (x / 12 + y / 12) % 2 == 0 ? 0xFF4C9A2A : 0xFF3E7F22;
+		}
+		String fine = com.dynacrown.pocketphone.phone.Social.pack(scene);
+		int[] sceneBack = com.dynacrown.pocketphone.phone.Social.decode(fine);
+		eq("a post's photo travels at 216 by 120, sixteen times the pixels of before", "216 25920 true", com.dynacrown.pocketphone.phone.Social.width(sceneBack) + " " + (sceneBack == null ? 0 : sceneBack.length) + " " + (fine.length() <= Protocol.IMG_MAX_CHARS));
+		eq("a small photo from an older phone is still read", Protocol.IMG_W, com.dynacrown.pocketphone.phone.Social.width(com.dynacrown.pocketphone.phone.Social.decode(worst)));
+		eq("what begins like a picture but is none is no photo", null, com.dynacrown.pocketphone.phone.Social.decode("/9j/AAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
 		eq("noisy photo still fits the limit", true, worst.length() <= Protocol.IMG_MAX_CHARS);
 		int[] round = com.dynacrown.pocketphone.phone.Social.decode(worst);
 		eq("photo survives the round trip (4 bits per channel)", true, round != null && (round[7] & 0xF0F0F0) == (pic[7] & 0xF0F0F0) && (round[999] & 0xF0F0F0) == (pic[999] & 0xF0F0F0));
