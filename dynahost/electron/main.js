@@ -14,7 +14,11 @@ const flag = (name) => {
 // --selftest <file.png>: open the window, save a picture of it, and leave. For the build's own check.
 const selftest = flag('selftest');
 const demo = args.includes('--demo');
-if (flag('home')) app.setPath('userData', path.resolve(flag('home')));
+// Servers, backups and downloads live in a folder of their own in the user's folder (C:\\Users\\you\\DynaHost):
+// easy to find, and not in a place that OneDrive copies while a server writes to it.
+const HOME = flag('home') ? path.resolve(flag('home')) : path.join(app.getPath('home'), 'DynaHost');
+// A self test keeps the window's own odds and ends apart, so that it can run beside an open DynaHost.
+if (selftest) app.setPath('userData', path.join(HOME, '.window'));
 
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 let core = null;
@@ -40,7 +44,8 @@ function show() {
 }
 
 async function start() {
-  const home = app.getPath('userData');
+  const home = HOME;
+  fs.mkdirSync(home, { recursive: true });
   core = new App({ home, demo });
   await core.listen();
   Menu.setApplicationMenu(null);
@@ -81,9 +86,25 @@ async function start() {
 
 async function takePicture(file) {
   try {
-    const shot = flag('shot-server');
+    const js = (code) => win.webContents.executeJavaScript(code);
     // Wait until the page has drawn itself (the list of servers, or the welcome), then one more moment.
-    await win.webContents.executeJavaScript(`new Promise((done) => { const t = setInterval(() => { if (document.querySelector('.welcome, .head')) { clearInterval(t); setTimeout(done, ${shot ? 2500 : 800}); } }, 100); })`);
+    await js(`new Promise((done) => { const t = setInterval(() => { if (document.querySelector('.welcome, .head')) { clearInterval(t); setTimeout(done, 800); } }, 100); })`);
+    if (args.includes('--selftest-start')) {
+      // Press Start as a person would, and wait until the server says it is up (at most six minutes).
+      const up = await js(`new Promise((done) => {
+        const start = [...document.querySelectorAll('.head .btn')].find((b) => b.textContent.includes('Start'));
+        if (!start) return done('no Start button');
+        start.click();
+        const t0 = Date.now();
+        const t = setInterval(() => {
+          const pill = document.querySelector('.head .pill');
+          if (pill && pill.classList.contains('running')) { clearInterval(t); setTimeout(() => done('running'), 2500); }
+          else if (Date.now() - t0 > 360000) { clearInterval(t); done('not up after six minutes: ' + (pill ? pill.textContent : '?')); }
+        }, 250);
+      })`);
+      console.log(`selftest: ${up}`);
+      if (up !== 'running') process.exitCode = 3;
+    }
     const text = await win.webContents.executeJavaScript('document.body.innerText');
     const image = await win.webContents.capturePage();
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -91,7 +112,7 @@ async function takePicture(file) {
     fs.writeFileSync(file.replace(/\.png$/i, '.txt'), text);
     leaving = true;
     await core.close();
-    app.exit(0);
+    app.exit(process.exitCode || 0);
   } catch (e) {
     console.error(e);
     app.exit(1);

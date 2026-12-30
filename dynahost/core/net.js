@@ -92,9 +92,10 @@ function lanAddress() {
   const found = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const a of list || []) {
-      if (a.family !== 'IPv4' || a.internal) continue;
+      // 169.254.x.x is what a computer gives itself when no network answers: nobody can reach it there.
+      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.')) continue;
       // Addresses that only this computer's own virtual machines can reach come last.
-      const virtual = /vEthernet|VirtualBox|VMware|WSL|Hyper-V|docker|Loopback/i.test(name) || a.address.startsWith('169.254.');
+      const virtual = /vEthernet|VirtualBox|VMware|WSL|Hyper-V|docker|Loopback/i.test(name);
       found.push({ address: a.address, virtual });
     }
   }

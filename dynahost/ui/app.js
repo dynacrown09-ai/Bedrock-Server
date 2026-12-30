@@ -14,8 +14,12 @@ function h(tag, attrs, ...kids) {
     else if (k === 'checked' || k === 'disabled' || k === 'hidden' || k === 'selected') el[k] = !!v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
   return el;
+}
+/** Puts these, and only these, into an element. Lists are spread out; nothing (null, false) is left out. */
+function put(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((kid) => kid != null && kid !== false));
 }
 
 const S = { info: null, servers: new Map(), id: null, tab: 'console', path: '', editing: null, history: [], historyAt: 0 };
@@ -57,10 +61,10 @@ async function tryTo(work, button) {
 function sheet(title, content, buttons, narrow) {
   const close = () => {
     $('modal').hidden = true;
-    $('modal').replaceChildren();
+    put($('modal'));
   };
   const box = h('div', { class: 'sheet' + (narrow ? ' narrow' : ''), role: 'dialog', 'aria-label': title }, h('header', null, h('h2', null, title), h('button', { class: 'btn small', onclick: close, 'aria-label': 'Close' }, '✕')), h('div', { class: 'in' }, content), buttons ? h('footer', null, buttons(close)) : null);
-  $('modal').replaceChildren(box);
+  put($('modal'), box);
   $('modal').hidden = false;
   const first = box.querySelector('input, select, textarea, footer .btn');
   if (first) first.focus();
@@ -93,13 +97,13 @@ function copy(text) {
 /* ---------- the list of servers ---------- */
 function drawSide() {
   const list = [...S.servers.values()];
-  $('servers').replaceChildren(
+  put($('servers'), 
     ...list.map((s) =>
       h('button', { class: 'srv' + (s.id === S.id ? ' on' : ''), onclick: () => open(s.id) }, h('span', { class: 'dot ' + s.state, title: STATES[s.state] }), h('div', null, h('b', null, s.name), h('small', null, `${s.softwareName} ${s.version || ''} · ${s.state === 'running' ? s.players.length + ' playing' : STATES[s.state]}`))),
     ),
     list.length ? null : h('div', { class: 'empty' }, 'No servers yet.'),
   );
-  $('foot').replaceChildren(S.info.demo ? h('span', { class: 'demo' }, 'Preview: the servers here are stand-ins that only talk like a server. Nobody can join them.') : null, `DynaHost ${S.info.version}`);
+  put($('foot'), S.info.demo ? h('span', { class: 'demo' }, 'Preview: the servers here are stand-ins that only talk like a server. Nobody can join them.') : null, `DynaHost ${S.info.version}`);
 }
 
 function open(id) {
@@ -115,12 +119,12 @@ function drawMain() {
   const s = cur();
   const main = $('main');
   if (!s) {
-    main.replaceChildren(
+    put(main, 
       h('div', { class: 'welcome' }, h('img', { src: 'icon.png', alt: '' }), h('h1', null, 'Your own Minecraft server'), h('p', null, 'DynaHost runs Minecraft servers on this PC. Pick a kind, a version and a game, and it fetches what is needed, starts the server and tells you the address your friends type in.'), h('p', null, h('button', { class: 'btn gold', style: 'padding:12px 26px;font-size:16px', onclick: newServer }, 'Create a server'))),
     );
     return;
   }
-  main.replaceChildren(h('div', { class: 'head', id: 'head' }), h('div', { class: 'body', id: 'body' }));
+  put(main, h('div', { class: 'head', id: 'head' }), h('div', { class: 'body', id: 'body' }));
   drawHead();
   drawTab();
 }
@@ -144,7 +148,7 @@ function drawHead() {
     if (s.bedrock) chips.push(h('div', { class: 'chip' }, h('small', null, 'Bedrock'), h('code', null, `${s.lan || 'this PC'} port ${s.bedrockPort}`)));
     chips.push(h('div', { class: 'chip' }, h('small', null, 'Friends elsewhere'), h('button', { class: 'btn link', onclick: farAway }, 'How?')));
   }
-  head.replaceChildren(
+  put(head, 
     h('div', { class: 'row' }, h('h1', { title: s.name }, s.name), h('span', { class: 'pill ' + s.state }, STATES[s.state]), h('span', { class: 'grow' }), buttons),
     h('p', { class: 'sub' }, `${s.softwareName}${s.version ? ' ' + s.version : ''}${s.presetName && s.preset !== 'survival' ? ' · ' + s.presetName : ''}${s.modpack ? ' · ' + s.modpack.title : ''} · ${s.ram} MB${s.state === 'running' ? ` · ${s.players.length} playing` : ''}${s.playCommand && s.state === 'running' ? ` · players type ${s.playCommand}` : ''}`),
     chips.length ? h('div', { class: 'addr' }, chips) : h('div', { style: 'height:10px' }),
@@ -174,7 +178,7 @@ function drawTab() {
   const id = S.id;
   const tab = S.tab;
   Promise.resolve(draw(body)).catch((e) => {
-    if (S.id === id && S.tab === tab) body.replaceChildren(h('div', { class: 'problem' }, e.message));
+    if (S.id === id && S.tab === tab) put(body, h('div', { class: 'problem' }, e.message));
   });
 }
 /** True while the screen still shows what an answer was asked for. */
@@ -203,18 +207,18 @@ async function tabConsole(body) {
     else if (e.key === 'ArrowUp' && S.historyAt > 0) input.value = S.history[--S.historyAt];
     else if (e.key === 'ArrowDown' && S.historyAt < S.history.length) input.value = S.history[++S.historyAt] || '';
   });
-  body.replaceChildren(log, h('div', { class: 'cmd' }, input, h('button', { class: 'btn', onclick: send }, 'Send')));
+  put(body, log, h('div', { class: 'cmd' }, input, h('button', { class: 'btn', onclick: send }, 'Send')));
   const { lines } = await get(`servers/${id}/console`);
   if (!still(id, 'console')) return;
   log.dataset.last = lines.length ? lines[lines.length - 1].n : 0;
-  log.replaceChildren(...lines.map(lineEl), lines.length ? null : h('div', { class: 'app' }, 'Nothing yet. Press Start, and what the server says appears here.'));
+  put(log, ...lines.map(lineEl), lines.length ? null : h('div', { class: 'app' }, 'Nothing yet. Press Start, and what the server says appears here.'));
   log.scrollTop = log.scrollHeight;
 }
 function addLine(id, l) {
   const log = $('log');
   if (!log || id !== S.id || S.tab !== 'console' || Number(log.dataset.last || 0) >= l.n) return;
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-  if (log.dataset.last === '0') log.replaceChildren();
+  if (log.dataset.last === '0') put(log);
   log.dataset.last = l.n;
   log.append(lineEl(l));
   while (log.childElementCount > 1500) log.firstElementChild.remove();
@@ -238,7 +242,7 @@ async function tabPlayers(body) {
   const group = (title, names, none, buttons) => h('div', { class: 'card' }, h('h3', null, `${title} (${names.length})`), names.length ? h('div', { class: 'list' }, names.map((n) => h('div', { class: 'item' }, h('span', { class: 'name' }, n), buttons(n)))) : h('div', { class: 'empty' }, none));
   const b = (label, handler, cls) => h('button', { class: 'btn small ' + (cls || ''), disabled: !p.running, onclick: handler }, label);
   const who = h('input', { type: 'text', id: 'who', placeholder: 'Player name', value: keep, maxlength: '24' });
-  body.replaceChildren(
+  put(body, 
     p.running ? null : h('div', { class: 'job' }, 'The lists below are as the server left them. To change them, start the server: it is the server that looks each player up.'),
     h('div', { class: 'card' }, h('h3', null, 'A player by name'), h('div', { class: 'rowf' }, who, b('Make admin', act('op')), b('Add to guest list', act('allow')), b('Ban', act('ban', null, banAsk), 'red'))),
     h('div', { class: 'grid2' },
@@ -258,7 +262,7 @@ async function tabAddons(body) {
   const data = await get(`servers/${id}/addons`);
   if (!still(id, 'addons')) return;
   if (!data.kind) {
-    body.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'No add-ons on this kind of server'), h('p', null, `A ${s.softwareName} server is the plain game. For plugins make a Paper server, for mods a Fabric or NeoForge server.`)));
+    put(body, h('div', { class: 'card' }, h('h3', null, 'No add-ons on this kind of server'), h('p', null, `A ${s.softwareName} server is the plain game. For plugins make a Paper server, for mods a Fabric or NeoForge server.`)));
     return;
   }
   const word = data.kind === 'mods' ? 'mod' : 'plugin';
@@ -273,17 +277,17 @@ async function tabAddons(body) {
   const search = h('input', { type: 'search', placeholder: `Search Modrinth for ${word}s that fit ${s.softwareName} ${s.version || ''}`, value: S.addonQuery || '' });
   const find = async () => {
     S.addonQuery = search.value.trim();
-    results.replaceChildren(h('div', { class: 'empty' }, 'Searching…'));
+    put(results, h('div', { class: 'empty' }, 'Searching…'));
     const r = await tryTo(() => get(`servers/${id}/addons/search?q=${encodeURIComponent(S.addonQuery)}`));
-    if (!r || !still(id, 'addons')) return results.replaceChildren();
-    results.replaceChildren(
+    if (!r || !still(id, 'addons')) return put(results);
+    put(results, 
       r.example ? h('div', { class: 'empty' }, 'Preview: these are examples. The real app searches Modrinth.') : null,
       ...r.hits.map((x) => h('div', { class: 'item' }, h('span', { class: 'name' }, h('b', null, x.title), ` by ${x.author}`, h('small', null, x.description)), h('span', { class: 'meta' }, `${x.downloads >= 1e6 ? (x.downloads / 1e6).toFixed(1) + 'M' : Math.round(x.downloads / 1000) + 'K'} downloads`), h('button', { class: 'btn small gold', onclick: (e) => tryTo(async () => { const done = await post(`servers/${id}/addons/install`, { project: x.project, title: x.title }); toast(`Installed: ${done.installed.join(', ')}`); again(done); }, e.currentTarget) }, 'Install'))),
       r.hits.length ? null : h('div', { class: 'empty' }, `Nothing found for this server's kind and version.`),
     );
   };
   search.addEventListener('keydown', (e) => e.key === 'Enter' && find());
-  body.replaceChildren(
+  put(body, 
     bedrock,
     h('div', { class: 'card' }, h('div', { class: 'rowf' }, h('h3', { style: 'flex:1;margin:0' }, `Installed ${word}s (${data.items.length})`), data.items.length ? h('button', { class: 'btn small', onclick: (e) => tryTo(async () => { const r = await post(`servers/${id}/addons/update`); toast(r.updated.length ? `Updated: ${r.updated.join(', ')}` : 'Everything is up to date.'); again(r); }, e.currentTarget) }, 'Update all') : null),
       data.items.length ? h('div', { class: 'list', style: 'margin-top:8px' }, data.items.map((a) => h('div', { class: 'item' + (a.enabled ? '' : ' off') }, h('label', { class: 'switch', title: a.enabled ? 'On' : 'Off' }, h('input', { type: 'checkbox', checked: a.enabled, 'aria-label': `${a.title} on`, onchange: (e) => tryTo(() => post(`servers/${id}/addons/toggle`, { file: a.file, enabled: e.target.checked })).then(again) }), h('i')), h('span', { class: 'name' }, a.title, h('small', null, a.file)), h('span', { class: 'meta' }, `${a.version && a.version !== 'latest' ? a.version + ' · ' : ''}${size(a.size)}`), h('button', { class: 'btn small red', onclick: async (e) => (await confirmBox(`Remove this ${word}?`, `${a.title} is deleted from the server. Its settings stay.`, 'Remove', true)) && tryTo(() => post(`servers/${id}/addons/remove`, { file: a.file }), e.currentTarget).then(again) }, 'Remove')))) : h('div', { class: 'empty' }, `None yet. Find some below, or put .jar files into the "${data.kind}" folder under Files.`)),
@@ -308,7 +312,7 @@ async function tabFiles(body) {
     toast('Uploaded.');
     drawTab();
   } });
-  body.replaceChildren(
+  put(body, 
     h('div', { class: 'rowf', style: 'margin-bottom:8px' }, crumbs, h('span', { class: 'grow' }), pick, h('button', { class: 'btn small', onclick: () => pick.click() }, 'Upload'), h('button', { class: 'btn small', onclick: async () => { const name = await askText('New folder', 'Its name:', '', 'Create'); if (name) await tryTo(() => post(`servers/${id}/files/mkdir`, { path: join(name) })).then(drawTab); } }, 'New folder'), inApp ? h('button', { class: 'btn small', onclick: () => window.dynahost.openFolder(cur().folder) }, 'Open in Explorer') : null),
     h('div', { class: 'card' }, data.items.length ? h('div', { class: 'list' }, data.items.map((f) => h('div', { class: 'item' }, h('span', { class: 'name', style: f.dir || f.text ? 'cursor:pointer' : null, title: f.dir ? 'Open the folder' : f.text ? 'Edit' : null, tabindex: f.dir || f.text ? '0' : null, role: f.dir || f.text ? 'button' : null, onclick: () => (f.dir ? go(join(f.name)) : f.text ? ((S.editing = join(f.name)), drawTab()) : null), onkeydown: (e) => e.key === 'Enter' && e.currentTarget.click() }, (f.dir ? '📁 ' : f.text ? '📄 ' : '📦 ') + f.name), h('span', { class: 'meta' }, f.dir ? '' : size(f.size)), f.dir ? null : h('a', { class: 'btn small', href: `api/servers/${id}/download?path=${encodeURIComponent(join(f.name))}`, download: f.name }, 'Save a copy'), h('button', { class: 'btn small', onclick: async () => { const name = await askText('Rename', 'The new name:', f.name, 'Rename'); if (name && name !== f.name) await tryTo(() => post(`servers/${id}/files/rename`, { path: join(f.name), name })).then(drawTab); } }, 'Rename'), h('button', { class: 'btn small red', onclick: async () => (await confirmBox('Delete?', `"${f.name}"${f.dir ? ' and everything in it' : ''} is deleted for good.`, 'Delete', true)) && tryTo(() => post(`servers/${id}/files/delete`, { path: join(f.name) })).then(drawTab) }, 'Delete')))) : h('div', { class: 'empty' }, 'This folder is empty.')),
   );
@@ -328,7 +332,7 @@ async function editFile(body) {
   const area = h('textarea', { class: 'editor', spellcheck: 'false', 'aria-label': file });
   area.value = data.text;
   const back = () => ((S.editing = null), drawTab());
-  body.replaceChildren(
+  put(body, 
     h('div', { class: 'rowf', style: 'margin-bottom:10px' }, h('b', { style: 'flex:1' }, file), h('button', { class: 'btn', onclick: async () => (area.value === data.text || (await confirmBox('Leave without saving?', 'Your changes to this file are lost.', 'Leave', true))) && back() }, 'Close'), h('button', { class: 'btn gold', onclick: (e) => tryTo(async () => { const r = await api('PUT', `servers/${id}/file`, { path: file, text: area.value }); data.text = area.value; toast(r.restartNeeded ? 'Saved. Restart the server for it to take effect.' : 'Saved.'); }, e.currentTarget) }, 'Save')),
     area,
   );
@@ -349,7 +353,7 @@ async function tabBackups(body) {
     if (r) toast(`The world is in (${r.files} files).${r.kept ? ' The old one is in the backups.' : ''}`);
     if (still(id, 'backups')) drawTab();
   } });
-  body.replaceChildren(
+  put(body, 
     h('div', { class: 'card' }, h('h3', null, 'Back up the world'), h('p', null, data.worlds.length ? `Saves a copy of ${data.worlds.join(', ')} as a zip. Works while the server runs.` : 'This server has no world yet. Start it once and it makes one.'), h('div', { class: 'rowf' }, h('button', { class: 'btn gold', disabled: !data.worlds.length, onclick: (e) => tryTo(async () => { const r = await post(`servers/${id}/backups`, {}); toast(`Backup made (${size(r.size)}).`); if (still(id, 'backups')) drawTab(); }, e.currentTarget) }, 'Back up now'), inApp ? h('button', { class: 'btn', onclick: () => window.dynahost.openFolder(data.folder) }, 'Open the backups folder') : null)),
     h('div', { class: 'card' }, h('h3', null, `Backups (${data.items.length})`), data.items.length ? h('div', { class: 'list' }, data.items.map((b) => h('div', { class: 'item' }, h('span', { class: 'name' }, b.name.replace(/\.zip$/, ''), h('small', null, when(b.made))), h('span', { class: 'meta' }, size(b.size)), h('a', { class: 'btn small', href: `api/servers/${id}/backups/download?name=${encodeURIComponent(b.name)}`, download: b.name }, 'Save a copy'), h('button', { class: 'btn small', disabled: !stopped, title: stopped ? null : 'Stop the server first', onclick: async (e) => (await confirmBox('Put this backup back?', 'The world as it is now is replaced by this backup. What was built since is lost.', 'Put it back', true)) && tryTo(async () => { await post(`servers/${id}/backups/restore`, { name: b.name }); toast('The backup is back in place.'); }, e.currentTarget) }, 'Put back'), h('button', { class: 'btn small red', onclick: async () => (await confirmBox('Delete this backup?', 'It is deleted for good.', 'Delete', true)) && tryTo(() => post(`servers/${id}/backups/delete`, { name: b.name })).then(() => still(id, 'backups') && drawTab()) }, 'Delete')))) : h('div', { class: 'empty' }, 'No backups yet.')),
     h('div', { class: 'card' }, h('h3', null, 'Bring in a world'), h('p', null, 'A Java-edition world as a .zip (a single-player save, or one downloaded). The server must be stopped.'), pick, h('button', { class: 'btn', disabled: !stopped, onclick: () => pick.click() }, 'Choose a .zip')),
@@ -376,7 +380,7 @@ async function tabSettings(body) {
       toast(r.restartNeeded ? 'Saved. Restart the server for it to take effect.' : 'Saved.');
     }, e.currentTarget);
   const stopped = !['starting', 'running', 'stopping', 'installing'].includes(s.state);
-  body.replaceChildren(
+  put(body, 
     h('div', { class: 'card' }, h('h3', null, 'The server'), h('div', { class: 'form' },
       row('Name', text('name', { maxlength: '40' })),
       row('Memory (MB)', num('ram', 512, v.maxRam, 256), `This PC can spare up to ${v.maxRam} MB. 2048 is enough for a few friends; mod packs want 4096 or more.`),
@@ -440,10 +444,10 @@ function newServer() {
   async function findPacks(q) {
     const list = box.querySelector('#packs');
     if (!list) return;
-    list.replaceChildren(h('div', { class: 'empty' }, 'Searching…'));
+    put(list, h('div', { class: 'empty' }, 'Searching…'));
     const r = await tryTo(() => get(`packs/search?q=${encodeURIComponent(q)}`));
     if (!r || !list.isConnected) return;
-    list.replaceChildren(r.example ? h('div', { class: 'empty' }, 'Preview: these are examples. The real app searches Modrinth.') : null, ...r.hits.map((x) => h('button', { class: 'pick' + (o.pack && o.pack.project === x.project ? ' on' : ''), style: 'width:100%;margin-bottom:6px', onclick: () => { o.pack = x; if (!o.name) o.name = x.title.slice(0, 40); o.ram = Math.min(Math.max(o.ram, 4096), info.maxRam); draw(); } }, h('b', null, x.title), h('small', null, x.description))), r.hits.length ? null : h('div', { class: 'empty' }, 'Nothing found.'));
+    put(list, r.example ? h('div', { class: 'empty' }, 'Preview: these are examples. The real app searches Modrinth.') : null, ...r.hits.map((x) => h('button', { class: 'pick' + (o.pack && o.pack.project === x.project ? ' on' : ''), style: 'width:100%;margin-bottom:6px', onclick: () => { o.pack = x; if (!o.name) o.name = x.title.slice(0, 40); o.ram = Math.min(Math.max(o.ram, 4096), info.maxRam); draw(); } }, h('b', null, x.title), h('small', null, x.description))), r.hits.length ? null : h('div', { class: 'empty' }, 'Nothing found.'));
   }
   function draw() {
     const kind = info.software.find((x) => x.id === o.software);
@@ -457,11 +461,11 @@ function newServer() {
     if (o.mode === 'pack') {
       const q = h('input', { type: 'search', placeholder: 'Search Modrinth for a mod pack', onkeydown: (e) => e.key === 'Enter' && findPacks(e.target.value.trim()) });
       const old = box.querySelector('#packs');
-      box.replaceChildren(tabs, h('h4', null, 'Mod pack'), h('p', { style: 'color:var(--dim);margin-top:0' }, 'DynaHost makes a Fabric or NeoForge server of the right version and fills it with the pack\'s mods. Your friends install the same pack in their own game.'), h('div', { class: 'rowf', style: 'margin-bottom:8px' }, q, h('button', { class: 'btn', onclick: () => findPacks(q.value.trim()) }, 'Search')), old || h('div', { id: 'packs' }), h('h4', null, 'Name'), nameIn, common);
+      put(box, tabs, h('h4', null, 'Mod pack'), h('p', { style: 'color:var(--dim);margin-top:0' }, 'DynaHost makes a Fabric or NeoForge server of the right version and fills it with the pack\'s mods. Your friends install the same pack in their own game.'), h('div', { class: 'rowf', style: 'margin-bottom:8px' }, q, h('button', { class: 'btn', onclick: () => findPacks(q.value.trim()) }, 'Search')), old || h('div', { id: 'packs' }), h('h4', null, 'Name'), nameIn, common);
       if (old) for (const b of old.querySelectorAll('.pick')) b.classList.toggle('on', !!o.pack && b.firstChild.textContent === o.pack.title);
       return;
     }
-    box.replaceChildren(
+    put(box, 
       tabs,
       h('h4', null, 'Name'), nameIn,
       h('h4', null, 'Kind of server'),
@@ -542,5 +546,5 @@ async function boot() {
   listen();
 }
 boot().catch((e) => {
-  $('main').replaceChildren(h('div', { class: 'welcome' }, h('h1', null, 'DynaHost could not start'), h('p', null, e.message)));
+  put($('main'), h('div', { class: 'welcome' }, h('h1', null, 'DynaHost could not start'), h('p', null, e.message)));
 });

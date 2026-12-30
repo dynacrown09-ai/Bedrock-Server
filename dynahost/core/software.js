@@ -189,7 +189,7 @@ const DEMO_VERSIONS = {
 
 class Software {
   constructor({ home, demo }) {
-    this.cacheDir = path.join(home, 'cache');
+    this.cacheDir = path.join(home, 'downloads');
     this.demo = !!demo;
     this.standin = path.join(__dirname, 'demo', 'standin-server.jar');
     this.lists = new Map();
