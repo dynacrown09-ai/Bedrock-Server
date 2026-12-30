@@ -38,6 +38,10 @@ public final class Music {
 	private final Random random = new Random();
 	/** Songs that could not be played one after the other: after a whole round of them, the player stops trying. */
 	private int failedInARow;
+	/** Which way the list was last stepped through: a song that cannot be played is passed over the same way. */
+	private int lastBy = 1;
+	/** Shuffle: the songs that have not had their turn yet in this round. */
+	private final List<Integer> bag = new ArrayList<>();
 
 	Music(Phone phone) {
 		this.phone = phone;
@@ -97,6 +101,8 @@ public final class Music {
 			// No folder: no songs.
 		}
 		current = -1;
+		bag.clear();
+		roundDone = false;
 		for (int i = 0; i < songs.size(); i++) {
 			if (songs.get(i).file.equals(playing)) current = i;
 		}
@@ -125,7 +131,11 @@ public final class Music {
 		return shuffle;
 	}
 
+	private boolean roundDone;
+
 	public void shuffle(boolean on) {
+		bag.clear();
+		roundDone = false;
 		shuffle = on;
 	}
 
@@ -186,10 +196,33 @@ public final class Music {
 		if (songs().isEmpty()) return;
 		int n = songs.size();
 		int to;
+		lastBy = by < 0 ? -1 : 1;
 		if (shuffle && n > 1) {
-			do {
-				to = random.nextInt(n);
-			} while (to == current);
+			// Every song has its turn before one comes again.
+			bag.remove((Integer) current);
+			bag.removeIf(i -> i >= n || songs.get(i).failed);
+			if (bag.isEmpty()) {
+				// Once round, and no repeat: the music stops by itself there.
+				if (roundDone && !asked && repeat == REPEAT_OFF) {
+					roundDone = false;
+					deck.seek(0);
+					return;
+				}
+				for (int i = 0; i < n; i++) {
+					if (!songs.get(i).failed) bag.add(i);
+				}
+				// The song that plays when shuffling begins has had its turn.
+				if (!roundDone) bag.remove((Integer) current);
+				roundDone = true;
+			}
+			if (bag.isEmpty()) {
+				to = current;
+			} else {
+				int pick = random.nextInt(bag.size());
+				// Not the same song twice in a row where there is another.
+				if (bag.size() > 1 && bag.get(pick) == current) pick = (pick + 1) % bag.size();
+				to = bag.remove(pick);
+			}
 		} else {
 			to = current + by;
 			if (to >= n || to < 0) {
@@ -227,7 +260,7 @@ public final class Music {
 			s.failed = true;
 			phone.toast("Cannot play: " + deck.problem());
 			// On to one that can be played, but not round and round a folder of broken files.
-			if (++failedInARow < songs.size()) step(1, false);
+			if (++failedInARow < songs.size()) step(lastBy, false);
 		}
 	}
 

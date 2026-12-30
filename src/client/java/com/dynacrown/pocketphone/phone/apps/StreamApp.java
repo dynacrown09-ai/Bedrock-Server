@@ -97,7 +97,6 @@ public final class StreamApp extends App {
 			button(g, mx, my, 10, GO_Y, Phone.W - 20, 16, busy ? "Starting.." : "Go live", busy ? Theme.CARD_HI : Theme.RED, Theme.WHITE, this::goLive);
 		}
 		g.text("LIVE NOW", 8, top + CARD_H + 3, Theme.DIM);
-		if (!l.note().isEmpty()) Draw.textR(g, Draw.fit(g, l.note(), Phone.W - 62), Phone.W - 6, top + CARD_H + 3, Theme.SUB);
 
 		List<Live.Info> all = new java.util.ArrayList<>();
 		for (Live.Info i : l.lives()) {
@@ -105,11 +104,12 @@ public final class StreamApp extends App {
 		}
 		int h = Phone.BOTTOM - LIST_TOP;
 		if (all.isEmpty()) {
-			int cy = LIST_TOP + h / 2 - 14;
+			int cy = LIST_TOP + h / 2 - 22;
 			Icons.drawC(g, "stream", Phone.W / 2, cy, Theme.DIM);
 			Draw.textC(g, "Nobody is live", Phone.W / 2, cy + 14, Theme.SUB);
 			Draw.textC(g, "Streams of other players", Phone.W / 2, cy + 26, Theme.DIM);
 			Draw.textC(g, "appear here.", Phone.W / 2, cy + 36, Theme.DIM);
+			said(g, l);
 			return;
 		}
 		scroll.view(LIST_TOP, h);
@@ -139,6 +139,26 @@ public final class StreamApp extends App {
 		}
 		unclip(g);
 		scroll.bar(g, Phone.W);
+		said(g, l);
+	}
+
+	/** What went wrong or ended, in a strip at the bottom; a tap puts it away. */
+	private void said(Gfx g, Live l) {
+		if (l.note().isEmpty()) return;
+		List<String> lines = Draw.wrap(g, l.note(), Phone.W - 24);
+		int n = Math.min(3, lines.size()), bh = n * 10 + 7, by = Phone.BOTTOM - bh - 4;
+		Draw.round(g, 6, by, Phone.W - 12, bh, 4, 0xF0471C22);
+		for (int i = 0; i < n; i++) Draw.textC(g, lines.get(i), Phone.W / 2, by + 4 + i * 10, 0xFFFFD9D9);
+		hit(6, by, Phone.W - 12, bh, l::clearNote);
+	}
+
+	/** Lines of text under each other, centred; returns the y below them. */
+	static int wrapC(Gfx g, String text, int y, int color) {
+		for (String line : Draw.wrap(g, text, Phone.W - 20)) {
+			Draw.textC(g, line, Phone.W / 2, y, color);
+			y += 10;
+		}
+		return y;
 	}
 
 	/** Opens somebody's stream. */

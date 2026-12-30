@@ -148,7 +148,7 @@ public final class LiveBook {
 				lastStart.put(id, now);
 				if (streams.containsKey(id)) return;
 				if (streams.size() >= Protocol.LIVE_MAX) {
-					send(id, "t", Protocol.LIVE_ERR, "text", "Too many streams are on right now");
+					send(id, "t", Protocol.LIVE_ERR, "text", "Too many streams right now. Try again later.");
 					return;
 				}
 				unwatch(id);

@@ -81,10 +81,8 @@ public final class WatchApp extends App {
 			g.gradient(0, 0, Phone.W, Phone.H, 0xFF1C2638, 0xFF06080C);
 			overlayBar(g, mx, my);
 			Icons.drawC(g, "stream", Phone.W / 2, 92, Theme.DIM);
-			for (String line : Draw.wrap(g, l.note().isEmpty() ? "The stream has ended" : l.note(), Phone.W - 20)) {
-				Draw.textC(g, line, Phone.W / 2, 108, Theme.SUB);
-			}
-			button(g, mx, my, 28, 126, Phone.W - 56, 17, "Back", Theme.CARD_HI, Theme.WHITE, phone::pop);
+			int y = StreamApp.wrapC(g, l.note().isEmpty() ? "The stream has ended" : l.note(), 108, Theme.SUB);
+			button(g, mx, my, 28, y + 8, Phone.W - 56, 17, "Back", Theme.CARD_HI, Theme.WHITE, phone::pop);
 			return;
 		}
 		int[] px = l.view();

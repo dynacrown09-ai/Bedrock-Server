@@ -428,7 +428,7 @@ public final class SelfTest {
 		eq("installed apps are saved", "[radar]", Store.load(dir).apps().toString());
 		for (Catalog.Item i : Catalog.ITEMS) p.store.install(i.id());
 		eq("an app cannot be installed twice", Catalog.ITEMS.size(), p.store.apps().size());
-		eq("twenty store apps and two games fill three more pages", 4, p.home().pages());
+		eq("twenty store apps, two games and the phone's own nine fill four more pages", 5, p.home().pages());
 		p.goHome();
 		p.key(Key.RIGHT);
 		for (int i = 0; i < 60; i++) {
@@ -1202,6 +1202,16 @@ public final class SelfTest {
 	}
 
 	public static void main(String[] args) throws Exception {
+		// "SelfTest new": only the checks of the newest apps, for a quick look while working on them.
+		if (args.length > 0 && args[0].equals("new")) {
+			Path tmp = Files.createTempDirectory("pocketphone-new");
+			SoundTest.run(tmp);
+			LiveTest.run(tmp);
+			LockTest.run(tmp);
+			System.out.println(passed + " passed, " + failed + " failed");
+			if (failed > 0) System.exit(1);
+			return;
+		}
 		// --- JSON
 		String tricky = "a\"b\\c\n\t\u00e9\u4e2d \ud83d\ude00";
 		Map<String, Object> m = Json.readObject(Json.write(Json.map("s", tricky, "n", 12345678901L, "neg", -7, "b", true, "l", List.of(1, "x"), "o", Json.map("k", "v"))));
@@ -1533,6 +1543,9 @@ public final class SelfTest {
 		LinkTest.run(tmp);
 		TokTest.run(tmp);
 		BankTest.run(tmp);
+		SoundTest.run(tmp);
+		LiveTest.run(tmp);
+		LockTest.run(tmp);
 		ViewTest.run(tmp);
 		CloudTest.run(tmp);
 		CallTest.run(tmp);

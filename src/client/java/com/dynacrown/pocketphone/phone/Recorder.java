@@ -86,9 +86,19 @@ public final class Recorder {
 		phone.music.pause();
 		if (!host.mic(true)) return "No microphone found";
 		Path dir = dir();
-		String base = new SimpleDateFormat("yyyy-MM-dd HH.mm.ss").format(new Date(host.nowMillis()));
-		Path file = dir.resolve(base + ".wav");
-		for (int i = 2; Files.exists(file); i++) file = dir.resolve(base + " " + i + ".wav");
+		// "Recording 7": short enough to be read in the list; when it was made stands under it.
+		int number = 1;
+		for (Take t : takes()) {
+			if (t.name.startsWith("Recording ")) {
+				try {
+					number = Math.max(number, Integer.parseInt(t.name.substring(10).trim()) + 1);
+				} catch (NumberFormatException e) {
+					// A name of the player's own.
+				}
+			}
+		}
+		Path file = dir.resolve("Recording " + number + ".wav");
+		while (Files.exists(file)) file = dir.resolve("Recording " + ++number + ".wav");
 		try {
 			writer = new Wav.Writer(file, Voice.RATE);
 			writing = file;
@@ -249,6 +259,8 @@ public final class Recorder {
 		for (int i = 0; i < name.length() && b.length() < NAME_MAX; i++) {
 			char c = name.charAt(i);
 			if (c < 32 || "\\/:*?\"<>|".indexOf(c) >= 0) continue;
+			// What was taken out leaves no double space behind.
+			if (c == ' ' && (b.length() == 0 || b.charAt(b.length() - 1) == ' ')) continue;
 			b.append(c);
 		}
 		String s = b.toString().trim();

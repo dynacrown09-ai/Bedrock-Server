@@ -75,7 +75,7 @@ final class FakeHost implements Host {
 	private final Deque<String> inbox = new ArrayDeque<>();
 	private final List<Later> later = new ArrayList<>();
 	private final List<String> photos = new ArrayList<>();
-	private final PhoneServer book;
+	final PhoneServer book;
 	/** The land the pretend player walks through; the page draws the same one behind the phone. */
 	final World world = new World();
 	/** Photos taken in the preview: what the camera saw, {@link #SHOT_W} by {@link #SHOT_H}. */
@@ -703,6 +703,8 @@ final class FakeHost implements Host {
 	private final com.dynacrown.pocketphone.core.LockBook.Doors doors = new com.dynacrown.pocketphone.core.LockBook.Doors() {
 		@Override
 		public String blockAt(String dim, int x, int y, int z) {
+			// Far away: that part of the world is not loaded, and nothing is known about it.
+			if (Math.abs(x) >= 1000) return null;
 			FakeBlock b = FakeHost.this.blockAt(dim, x, y, z);
 			return b == null ? "minecraft:air" : b.id;
 		}
@@ -916,9 +918,17 @@ final class FakeHost implements Host {
 		return micOn;
 	}
 
+	/**
+	 * A real microphone hears the room all the time, also when nobody speaks. With this on, the pretend one
+	 * does so too: silence comes in whenever nothing else has for half a second.
+	 */
+	boolean quietRoom;
+	private long micFedAt = -1000;
+
 	/** Sound arrives at the microphone, now. What does not fit pushes out the oldest. */
 	void micFeed(short[] pcm, int n) {
 		if (!micOn) return;
+		micFedAt = tick;
 		if (n > micQueue.length) return;
 		int over = micHave + n - micQueue.length;
 		if (over > 0) {
@@ -995,6 +1005,10 @@ final class FakeHost implements Host {
 			micFeed(java.util.Arrays.copyOfRange(micScript, micScriptAt, micScriptAt + n), n);
 			micScriptAt += n;
 			if (micScriptAt >= micScript.length) micScript = null;
+		} else if (quietRoom && micOn && tick - micFedAt > 10) {
+			long at = micFedAt;
+			micFeed(new short[RATE / 20], RATE / 20);
+			micFedAt = at;
 		}
 		if (callWith == null) return;
 		if (botDeaf > 0) botDeaf--;

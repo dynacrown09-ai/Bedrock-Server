@@ -178,6 +178,9 @@ public final class PreviewServer {
 		int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
 		Path data = Path.of(args.length > 1 ? args[1] : "preview/out/data-live");
 		sim = new Sim(data, SCALE, true);
+		// As a real microphone does: the Voice Recorder runs on also while nobody speaks.
+		sim.host.quietRoom = true;
+		sim.host.demoSongs();
 		sim.phone.motion = true;
 		sim.demoData();
 		// The pretend player strolls about. The page draws the world itself from a few numbers

@@ -394,6 +394,8 @@ public final class LockBook {
 		if (!Files.isRegularFile(file)) return;
 		try {
 			Map<String, Object> all = Json.readObject(Files.readString(file, StandardCharsets.UTF_8));
+			// A file that is not what this class wrote: it is kept aside rather than written over with nothing.
+			if (!all.containsKey("locks")) throw new IllegalStateException("not a list of locks");
 			long now = clock.getAsLong();
 			for (Object o : Json.list(all.get("locks"))) {
 				Map<String, Object> m = Json.obj(o);

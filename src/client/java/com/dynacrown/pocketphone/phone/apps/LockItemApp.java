@@ -53,6 +53,12 @@ public final class LockItemApp extends App {
 	}
 
 	@Override
+	public void opened() {
+		// The seconds can be typed straight away.
+		phone.focus(secs);
+	}
+
+	@Override
 	public String action() {
 		return phone.locks.find(id) == null ? null : "edit";
 	}
@@ -76,7 +82,7 @@ public final class LockItemApp extends App {
 
 	public int seconds() {
 		try {
-			return Math.max(1, Math.min(Protocol.LOCK_MAX_SECS, Integer.parseInt(secs.text())));
+			return Math.max(0, Math.min(Protocol.LOCK_MAX_SECS, Integer.parseInt(secs.text())));
 		} catch (NumberFormatException e) {
 			return 0;
 		}

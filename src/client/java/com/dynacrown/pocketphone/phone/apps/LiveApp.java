@@ -58,8 +58,8 @@ public final class LiveApp extends App {
 			g.gradient(0, 0, Phone.W, Phone.H, 0xFF1C2638, 0xFF06080C);
 			overlayBar(g, mx, my);
 			Icons.drawC(g, "stream", Phone.W / 2, 92, Theme.DIM);
-			Draw.textC(g, l.note().isEmpty() ? "Your stream has ended" : l.note(), Phone.W / 2, 108, Theme.SUB);
-			button(g, mx, my, 28, 126, Phone.W - 56, 17, "Back", Theme.CARD_HI, Theme.WHITE, phone::pop);
+			int y = StreamApp.wrapC(g, l.note().isEmpty() ? "Your stream has ended" : l.note(), 108, Theme.SUB);
+			button(g, mx, my, 28, y + 8, Phone.W - 56, 17, "Back", Theme.CARD_HI, Theme.WHITE, phone::pop);
 			return;
 		}
 		int[] px = l.myView();

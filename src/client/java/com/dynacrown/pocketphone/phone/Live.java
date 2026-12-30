@@ -525,6 +525,13 @@ public final class Live {
 		for (int i = 0; i < FRAME; i++) sum += (long) mix[i] * mix[i];
 		double loud = Math.sqrt(sum / (double) FRAME);
 		myLevel = Math.max(myLevel, level(loud));
+		if (sum == 0) {
+			// Muted, and no music: nothing to send, and the next sound starts from a clean slate.
+			open = 0;
+			state[0] = 0;
+			state[1] = 0;
+			return;
+		}
 		if (loud >= OPEN_AT) open = HANG;
 		else if (open > 0) open--;
 		if (open <= 0 || viewers <= 0) return;

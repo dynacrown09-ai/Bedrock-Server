@@ -165,6 +165,19 @@ final class Sim {
 	 * reused for the next frame, so callers that keep it must copy it.
 	 */
 	/** For tests: draws a frame and tells whether some text on the screen contains {@code part}. */
+	/** For tests: everything written on the screen right now. */
+	java.util.List<String> texts() {
+		if (surface == null) renderPixels(-100, -100);
+		java.util.List<String> heard = new java.util.ArrayList<>();
+		surface.heard = heard;
+		try {
+			renderPixels(-100, -100);
+		} finally {
+			surface.heard = null;
+		}
+		return heard;
+	}
+
 	boolean textDrawn(String part) {
 		if (surface == null) renderPixels(-100, -100);
 		java.util.List<String> heard = new java.util.ArrayList<>();

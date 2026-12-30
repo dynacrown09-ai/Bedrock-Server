@@ -84,7 +84,7 @@ final class AppsTest {
 		eq("names and texts can be drawn by the phone's font", true, fits);
 		eq("every ready app opens something real", true, opens);
 		eq("every other app has nothing to open and says what it waits for", true, honest);
-		eq("thirty-four of them are ready", "34 34", ready + " " + Catalog.planReady());
+		eq("thirty-eight of them are ready", "38 38", ready + " " + Catalog.planReady());
 		eq("groups", "0 0 1 2 6 7 8 8", Catalog.PLAN.get(0).group() + " " + Catalog.PLAN.get(9).group() + " " + Catalog.PLAN.get(10).group() + " "
 				+ Catalog.PLAN.get(22).group() + " " + Catalog.PLAN.get(81).group() + " " + Catalog.PLAN.get(82).group() + " "
 				+ Catalog.PLAN.get(94).group() + " " + Catalog.PLAN.get(99).group());
@@ -93,7 +93,7 @@ final class AppsTest {
 		Sim sim = phone(tmp, "list");
 		Phone p = sim.phone;
 		p.launch(new StoreApp());
-		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("34 ready >"));
+		eq("the store points to the whole list", true, sim.textDrawn("100 apps") && sim.textDrawn("38 ready >"));
 		tap(sim, 60, 80);
 		eq("a tap opens it", "All apps", p.current().title());
 		eq("it starts with the first group", true, sim.textDrawn("CORE & SYSTEM") && sim.textDrawn("8/10") && sim.textDrawn("Settings") && sim.textDrawn("Manager"));
@@ -149,7 +149,7 @@ final class AppsTest {
 		p.store.install(Catalog.CHATGPT);
 		p.store.install(Catalog.SNAKE);
 		p.goHome();
-		eq("soon: an earlier download is kept off the home screen", "2 false true", p.home().pages() + " " + homeShows(sim, "ChatGPT") + " " + homeShows(sim, "Snake"));
+		eq("soon: an earlier download is kept off the home screen", "3 false true", p.home().pages() + " " + homeShows(sim, "ChatGPT") + " " + homeShows(sim, "Snake"));
 		p.launch(new StoreItemApp(gpt));
 		eq("soon: and its page does not open it", false, sim.textDrawn("Open") || sim.textDrawn("Installed") || sim.textDrawn("Remove"));
 		p.launch(new StoreApp());
