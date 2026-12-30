@@ -1,7 +1,8 @@
 # DynaHost, the desktop app that runs Minecraft servers on your own PC (folder dynahost/).
 # On Windows, this: tries DynaHost's own logic; lets it fetch and run real Minecraft servers;
 # builds the installer; opens the built app, presses Start and takes a picture of the window.
-# Green tick = all of that worked. The installer of the latest green build is on the release page "dynahost".
+# Green tick = all of that worked, including the in-app updater tests. The installer of the latest
+# green build is on the release page "dynahost".
 name: dynahost
 
 on:
