@@ -28,7 +28,12 @@ public class PocketPhoneClient implements ClientModInitializer {
 	private static McHost host;
 	private static Phone phone;
 	private static PhoneScreen screen;
-	private static KeyMapping openKey;
+	private static KeyMapping openKey, fillKey;
+	/** The name, in the game's controls, of the key that shows a video call or a game as large as the window. */
+	public static final String FILL_KEY = "key.pocketphone.full";
+	/** For the test in the game: the other side of a call that only this phone knows of. */
+	private static com.dynacrown.pocketphone.phone.Calls.Sender pretend;
+	private static int pretendTicks;
 	/** The name of the phone's key in the game's controls. Not the name 0.2.0 used: what was saved under that one was wrong on 26.4. */
 	public static final String OPEN_KEY = "key.pocketphone.phone";
 	/** Ticks until the camera's picture is taken, and until the phone comes back after it; -1 when neither is due. */
@@ -48,6 +53,17 @@ public class PocketPhoneClient implements ClientModInitializer {
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.warn("The phone gets no key of its own: {}", e.toString());
 		}
+		try {
+			// S: a video call that runs in the pocket comes up as large as the window, and inside the
+			// phone S makes a call or a game large and small again. The game's own S, walking backwards,
+			// stays what it is: the game lets two things share a key.
+			int s = McKeys.number("KEY_S");
+			if (s == Integer.MIN_VALUE) s = -1;
+			fillKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(FILL_KEY, s, KeyMapping.Category.MISC));
+		} catch (RuntimeException e) {
+			PocketPhone.LOGGER.warn("The phone gets no key for the large picture: {}", e.toString());
+		}
+		PocketHud.register();
 		ClientPlayNetworking.registerGlobalReceiver(PhonePackets.ToClient.TYPE, (packet, context) -> {
 			if (phone == null) return;
 			try {
@@ -79,6 +95,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 		Phone old = phone;
 		phone = null;
 		screen = null;
+		pretend = null;
 		shotIn = reopenIn = -1;
 		if (old != null) {
 			try {
@@ -99,6 +116,8 @@ public class PocketPhoneClient implements ClientModInitializer {
 			if (openKey != null) {
 				while (openKey.consumeClick()) open();
 			}
+			if (fillKey != null) fillKeyTick();
+			if (pretend != null) pretendFilms();
 			phone.tick();
 			host.cameraTick(screen != null);
 			if (shotIn >= 0 && shotIn-- == 0) {
@@ -139,6 +158,93 @@ public class PocketPhoneClient implements ClientModInitializer {
 		// What the game shows now, before the phone is in front of it, is what the camera will look at.
 		host.look();
 		show(false);
+	}
+
+	/**
+	 * S with the phone in the pocket. With a video call on, the phone comes out with the call as
+	 * large as the window; otherwise the press is counted and thrown away, S is for walking then.
+	 *
+	 * <p>Only a fresh press does it. A key that is held sends presses over and over: one that was
+	 * held before the call began (walking backwards), or is still held after it put the phone back,
+	 * must not bring the phone out again and again.
+	 */
+	private static void fillKeyTick() {
+		boolean pressed = false;
+		while (fillKey.consumeClick()) pressed = true;
+		if (fillQuiet > 0) {
+			// Just put away: as long as presses keep coming, the key has not been let go.
+			fillQuiet = pressed ? FILL_QUIET_TICKS : fillQuiet - 1;
+			fillFresh = false;
+			return;
+		}
+		if (pressed) {
+			boolean act = fillFresh && screen == null && phone.callInPocket();
+			fillFresh = false;
+			if (act) {
+				boolean held = fillKey.isDown();
+				open();
+				if (screen != null) {
+					phone.fillFromPocket();
+					screen.fillKeyHeld(held);
+				}
+			}
+		}
+		if (screen == null && !fillKey.isDown()) fillFresh = true;
+	}
+
+	private static final int FILL_QUIET_TICKS = 6;
+	private static boolean fillFresh = true;
+	private static int fillQuiet;
+
+	/** Whether this key is the one for the large picture, as the game's controls have it now. */
+	static boolean isFillKey(net.minecraft.client.input.KeyEvent e) {
+		try {
+			return fillKey != null && fillKey.matches(e);
+		} catch (RuntimeException ex) {
+			return false;
+		}
+	}
+
+	/** What is written on the key for the large picture: "S", or what the player has put in its place. */
+	static String fillKeyName() {
+		try {
+			if (fillKey == null || fillKey.isUnbound()) return "S";
+			String name = fillKey.getTranslatedKeyMessage().getString();
+			return name == null || name.isBlank() || name.length() > 12 ? "S" : name.toUpperCase(java.util.Locale.ROOT);
+		} catch (RuntimeException e) {
+			return "S";
+		}
+	}
+
+	static Phone phone() {
+		return phone;
+	}
+
+	static boolean screenShown() {
+		return screen != null;
+	}
+
+	/** The pretended other side of a call films: a sky, a hill and a sun that wanders, twenty times a second. */
+	private static void pretendFilms() {
+		if (phone == null || phone.calls.state() != com.dynacrown.pocketphone.phone.Calls.State.ACTIVE) {
+			pretend = null;
+			return;
+		}
+		int w = Protocol.CALL_W, h = Protocol.CALL_H, t = pretendTicks++;
+		int[] px = new int[w * h];
+		int sunX = 40 + t * 3 % (w - 80), sunY = 90;
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				int hill = h * 62 / 100 + (int) (18 * Math.sin((x + t) / 37.0));
+				int c;
+				if (y > hill) c = ((x / 28 + y / 28) & 1) == 0 ? 0xFF4E9A3C : 0xFF458A35;
+				else c = 0xFF000000 | (90 + y / 6) << 16 | (150 + y / 8) << 8 | 235;
+				int dx = x - sunX, dy = y - sunY;
+				if (dx * dx + dy * dy < 26 * 26) c = 0xFFFFE27A;
+				px[y * w + x] = c;
+			}
+		}
+		for (String packet : pretend.picture(px)) phone.onPacket(packet);
 	}
 
 	private static void show(boolean again) {
@@ -187,6 +293,35 @@ public class PocketPhoneClient implements ClientModInitializer {
 	public static String test(String what) {
 		if (phone == null) return "no phone";
 		switch (what) {
+			case "video call" -> {
+				// Somebody rings with video and the call is taken: all of it only in this phone.
+				String who = "00000000-0000-0000-0000-00000000c0de";
+				phone.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map(
+						"t", Protocol.CALL_RING, "from", who, "name", "Alex", "video", true)));
+				phone.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map(
+						"t", Protocol.CALL_ON, "peer", who, "name", "Alex", "video", true)));
+				pretend = new com.dynacrown.pocketphone.phone.Calls.Sender();
+				pretendTicks = 0;
+				return phone.calls.state() + (phone.calls.video() ? " video" : " voice");
+			}
+			case "video call end" -> {
+				phone.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map("t", Protocol.CALL_END)));
+				pretend = null;
+				return String.valueOf(phone.calls.state());
+			}
+			case "call" -> {
+				return phone.calls.state() + ", " + phone.calls.framesGot() + " pictures";
+			}
+			case "size" -> {
+				return phone.filling() ? "large" : phone.callInPocket() ? "pocket" : phone.canFill() ? "small" : "none";
+			}
+			case "game" -> {
+				phone.launch(new com.dynacrown.pocketphone.phone.apps.SnakeApp());
+				return "asked";
+			}
+			case "pocket drawn" -> {
+				return String.valueOf(PocketHud.drawn());
+			}
 			case "torch on" -> phone.torch(true);
 			case "torch off" -> phone.torch(false);
 			case "pay in" -> phone.bank.payIn(3, 0);
@@ -279,9 +414,15 @@ public class PocketPhoneClient implements ClientModInitializer {
 	}
 
 	/** The phone's screen is no longer shown, whoever took it away. */
+	/** For the test in the game: what the key for the large picture is waiting for. */
+	public static String fillKeyState() {
+		return (fillFresh ? "fresh" : "held") + (fillQuiet > 0 ? ", quiet " + fillQuiet : "");
+	}
+
 	static void screenGone(PhoneScreen which) {
 		if (which == null || which != screen) return;
 		screen = null;
+		fillQuiet = FILL_QUIET_TICKS;
 		PocketPhone.LOGGER.info("The phone is put away (drawing it took {} ms a picture, {} shapes; pictures as textures: {})", String.format(java.util.Locale.ROOT, "%.2f", which.drawMillis()), which.shapes(), McTex.state());
 		McTex.releaseAll();
 		if (phone != null) {

@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.5.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.6.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -40,7 +40,32 @@ item, the right click, the clicks and the keys are checked, on each of the three
 0.4.0 it also locks a chest and a door, tries to open and to break them, puts a hopper under the
 chest, opens both from the phone, plays an .ogg file and starts a stream. Since 0.4.1 it goes at
 the locked chest and door the way mobs, redstone, TNT, a piston, a hopper on top and a hopper
-minecart do.
+minecart do. Since 0.6.0 it pretends a video call, looks for it in the corner with the phone put
+away, and presses S for full screen and back, in the call and in a game.
+
+**0.6.0** gives the **S** key a job in the phone: full screen.
+
+- **A video call goes on while you walk.** Put the phone away during a video call (Escape, or a
+  click beside it) and the call stays on: the other player's picture sits small in the top left
+  corner of the game with their name, the time, and "Press S for full screen". You hear each other
+  as before. The other player sees what you see meanwhile, because the front camera only works
+  with the phone in your hand.
+- **S brings the call up full screen** from there, and **S again puts it back** in the corner.
+  While a video call is in the pocket S does that instead of walking backwards; with no video
+  call S walks backwards as always.
+- **With the phone out, S makes a video call or a game full screen and small again.** The little
+  button with four corners under your own picture does the same for the mouse. The words "Press
+  S for full screen" show for five seconds when a video call begins and when a game opens.
+- **What full screen is:** the phone is upright, so its display is made as high as the window and
+  the frame is left out; the rest of the window goes dark, in a call with the other side's
+  picture spread over it, dimmed. That is about 7% larger in a window 480 pixels high and about
+  20% larger at 1080p. The picture is not turned on its side.
+- **In games S no longer steers.** Munch, Snake, Ore Merge and Block Drop used S for "down"; use
+  the down arrow there. W, A and D still steer.
+- The key can be changed in the game's controls under Miscellaneous ("Pocket Phone: full
+  screen"); the phone then names the new key instead of S. The game shows it in red beside "Walk
+  Backwards" because both are S; both work.
+- This needs the mod only on your side. A voice call has no picture and stays as it was.
 
 **0.5.0** makes the phone's pictures finer. Server and players need the same version for calls,
 streams and DynaTok; the rest works as before.
@@ -153,7 +178,7 @@ Friends List in 26.4.
   - Danger Dash (three-lane endless run), Snake, Ore Merge (slide ores together up to netherite)
 - Two games, best scores kept on the phone:
   - Brick Breaker: hold Left/Right to move the paddle (or drag it), Space launches the ball
-  - Munch, a maze chase: steer with W/A/S/D (arrow keys and swipes work too), P pauses
+  - Munch, a maze chase: steer with the arrow keys (W, A, D and swipes work too), P pauses
 - Screen Time: time on the phone today and over the last seven days, time per app, how often the
   phone was taken out, alerts received, and an optional daily limit that reminds you once
 - Passcode (Settings, Security): four digits that the phone asks for every time it is taken out.

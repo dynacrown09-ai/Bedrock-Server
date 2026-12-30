@@ -116,7 +116,14 @@ final class McGfx implements Gfx {
 		int cols = dw * f, rows = dh * f;
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
-		if (f > 1) g.pose().scale(1f / f, 1f / f);
+		if (dw > w || dh > h) {
+			// Shown larger than it is (the dimmed picture behind a call that fills the window): coarse will do.
+			cols = Math.min(w, 63);
+			rows = Math.min(h, 112);
+			g.pose().scale(dw / (float) cols, dh / (float) rows);
+		} else if (f > 1) {
+			g.pose().scale(1f / f, 1f / f);
+		}
 		for (int row = 0; row < rows; row++) {
 			int from = (row * h / rows) * w;
 			int start = 0, cur = px[from];

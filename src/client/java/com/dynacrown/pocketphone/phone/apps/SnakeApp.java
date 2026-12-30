@@ -10,7 +10,7 @@ import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
 
-/** Snake: steer with W/A/S/D or the arrow keys, eat apples, do not hit the wall or yourself. */
+/** Snake: steer with the arrow keys (S is the key for the large picture), eat apples, do not hit the wall or yourself. */
 public final class SnakeApp extends GameApp {
 	public static final String SCORE_KEY = "snake";
 	public static final int COLS = 20;
@@ -211,7 +211,7 @@ public final class SnakeApp extends GameApp {
 		} else if (paused) {
 			overlay(g, cy, "Paused", "Tap or press P", null);
 		} else if (state == State.READY) {
-			overlay(g, cy, "Ready", "W A S D or arrows", "to steer");
+			overlay(g, cy, "Ready", "Arrow keys", "to steer");
 		}
 	}
 
@@ -221,7 +221,7 @@ public final class SnakeApp extends GameApp {
 			case LEFT, A -> steer(-1, 0);
 			case RIGHT, D -> steer(1, 0);
 			case UP, W -> steer(0, -1);
-			case DOWN, S -> steer(0, 1);
+			case DOWN -> steer(0, 1);
 			case SPACE, ENTER -> {
 				if (state == State.OVER) restart();
 				else if (state == State.READY) state = State.PLAYING;

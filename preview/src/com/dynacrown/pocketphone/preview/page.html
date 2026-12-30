@@ -14,6 +14,9 @@
   #world { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
   #c { position: relative; display: block; width: min(462px, calc(100vw - 32px), calc((100vh - 32px) * 462 / 756)); height: auto; aspect-ratio: 462 / 756;
        image-rendering: pixelated; touch-action: none; cursor: pointer; outline: none; }
+  #stage.filled { background: #05070a; }
+  #stage.filled #world { opacity: 0; }
+  #stage.filled #c { transform: scale(1.125); }
   /* Beside the text, the phone stays in view while the text and the buttons scroll. */
   @media (min-width: 720px) { #stage { position: sticky; top: 16px; } }
   aside { flex: 0 1 340px; }
@@ -45,10 +48,10 @@
     <p>This is the phone exactly as the mod draws it, held up in a pretend world that you walk through. Click the apps, drag or scroll lists, and type with your keyboard. <kbd>Esc</kbd> goes back.</p>
     <p><b>Camera and video:</b> the Camera shows the world behind the phone. Choose VIDEO and press the red button (or <kbd>Space</kbd>) to film up to 20 seconds; press it again to stop. Watch it under Photos, tab Videos.</p>
     <p><b>Dyna Cloud:</b> the phone first asks you to sign in. Your name is Dynacrown; make up any password of 6 characters or more and type it twice. It is kept for this preview only. Settings, Account signs out again.</p>
-    <p><b>Calls:</b> open Phone (the green handset in the dock), then People. The handset rings a player, the camera rings with video; Alex and Steve pick up. Or press &ldquo;A friend calls you&rdquo; below. The pictures of a video call are real, and so is the sound: press &ldquo;Microphone: off&rdquo; below to let the phone hear you (your browser asks first), and the friend says back what it hears. &ldquo;Speak a test sound&rdquo; does that without a microphone.</p>
+    <p><b>Calls:</b> open Phone (the green handset in the dock), then People. The handset rings a player, the camera rings with video; Alex and Steve pick up. Or press &ldquo;A friend calls you&rdquo; below. The pictures of a video call are real, and so is the sound: press &ldquo;Microphone: off&rdquo; below to let the phone hear you (your browser asks first), and the friend says back what it hears. &ldquo;Speak a test sound&rdquo; does that without a microphone. In a video call <kbd>S</kbd> shows it full screen and <kbd>S</kbd> again goes back. <kbd>Esc</kbd> puts the phone away while the call goes on, small, in the corner; <kbd>S</kbd> brings it up full screen from there.</p>
     <p><b>Bluetooth games:</b> in Settings, open Bluetooth, switch it on and press Pair beside Alex. Then tap Alex: &ldquo;Play a game&rdquo; offers Three in a Row, Four in a Row, Sea Battle and Phone Pong, and Alex plays back. In Pong, move the paddle with the pointer or <kbd>&larr;</kbd> <kbd>&rarr;</kbd>.</p>
     <p>The other players are scripted: write to Alex or Steve and they answer. Post on DynaBook and they like and comment; add Steve as a friend and he accepts.</p>
-    <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
+    <p><b>Games:</b> in Bricks, hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move and press <kbd>Space</kbd> to launch the ball. In Munch, steer with the arrow keys. In any game <kbd>S</kbd> shows it full screen, and <kbd>S</kbd> again goes back. <kbd>P</kbd> pauses. On a touch screen, drag the paddle or swipe to steer.</p>
     <p><b>DynaAPP Store:</b> open it from the home screen and press GET; the new apps appear on the second home page. In Danger Dash, <kbd>A</kbd> <kbd>D</kbd> change lane and <kbd>Space</kbd> jumps. With Mob Checker installed, press &ldquo;A monster sneaks up&rdquo; below to hear the alarm.</p>
 
     <p><b>DynaTok:</b> get it from the store. Film a video with the Camera, then tap <kbd>+</kbd> to post it; Alex, Steve and Mina watch, like and comment. <kbd>&darr;</kbd> or a swipe up shows the next video. &ldquo;Send&rdquo; copies a link or sends it to a friend; press &ldquo;A friend sends a video link&rdquo; below and tap the link in Messages.</p>
@@ -617,6 +620,9 @@
   const world = { sink: null, state: null, size: 0, mode: 'auto', stats: null, where: '' };
   try { world.mode = { auto: 'auto', low: 'low', off: 'off' }[localStorage.getItem('pocketphone-world')] || 'auto'; } catch (e) { /* no storage: start on auto */ }
   function worldState(text) {
+    // The S key: the display fills the window. Here that is the stage: the world goes dark and the frame's margin is cut away.
+    const st = document.getElementById('stage');
+    if (st && st.classList) st.classList.toggle('filled', text.split(' ')[9] === '1');
     world.state = text;
     if (world.sink) world.sink({ state: text });
   }

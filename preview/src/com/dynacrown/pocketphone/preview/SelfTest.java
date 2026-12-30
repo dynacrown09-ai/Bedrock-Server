@@ -149,7 +149,7 @@ public final class SelfTest {
 		GameBot.run(sim, 1);
 		eq("munch P pauses", sx + " " + sc, munch.playerX() + " " + munch.score());
 		p.key(Key.P);
-		p.key(Key.S);
+		p.key(Key.DOWN);
 		GameBot.run(sim, 0.2);
 		eq("munch resumes", true, munch.playing());
 		p.pop();
@@ -160,7 +160,7 @@ public final class SelfTest {
 		eq("munch W into a wall stays put", startX + "," + startY, munch.playerX() + "," + munch.playerY());
 		// A long game with random steering: must end in "game over" without anything going wrong.
 		java.util.Random r = new java.util.Random(3);
-		Key[] dirs = {Key.W, Key.A, Key.S, Key.D};
+		Key[] dirs = {Key.W, Key.A, Key.DOWN, Key.D};
 		int best = 0;
 		for (int i = 0; i < 4000 && !munch.gameOver(); i++) {
 			p.key(dirs[r.nextInt(4)]);

@@ -1,0 +1,76 @@
+package com.dynacrown.pocketphone.client;
+
+import com.dynacrown.pocketphone.PocketPhone;
+import com.dynacrown.pocketphone.phone.Phone;
+
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+/**
+ * A video call that goes on while the phone is in the pocket: the other side's picture, small, in
+ * the top left corner of the game, with the key that brings it up large. Drawn with the rest of
+ * what the game shows over the world, so it is there while the player walks, digs and builds.
+ */
+final class PocketHud implements HudElement {
+	private static final McGfx GFX = new McGfx();
+	private static boolean failed;
+	private static int drawn;
+
+	private PocketHud() {
+	}
+
+	static void register() {
+		try {
+			HudElementRegistry.addLast(PocketPhone.id("call_in_pocket"), new PocketHud());
+		} catch (RuntimeException | LinkageError e) {
+			PocketPhone.LOGGER.warn("A video call cannot be shown while the phone is in the pocket: {}", e.toString());
+		}
+	}
+
+	/** For the test in the game: how many times the small picture has been drawn. */
+	static int drawn() {
+		return drawn;
+	}
+
+	// Two shapes of the same method: the game calls the one its version knows.
+
+	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
+		draw(g);
+	}
+
+	public void extractRenderState(GuiGraphicsExtractor g) {
+		draw(g);
+	}
+
+	private static void draw(GuiGraphicsExtractor g) {
+		Phone phone = PocketPhoneClient.phone();
+		if (failed || phone == null || PocketPhoneClient.screenShown() || !phone.callInPocket()) return;
+		try {
+			Minecraft mc = Minecraft.getInstance();
+			int gui = Math.max(1, mc.getWindow().getGuiScale());
+			// Half the size the phone itself has in this window, in whole pixels of the monitor.
+			int whole = Math.max(1, (mc.getWindow().getHeight() - 8) / (Phone.H + 2 * Phone.BEZEL));
+			int fine = Math.max(1, (whole + 1) / 2);
+			float s = fine / (float) gui;
+			g.pose().pushMatrix();
+			g.pose().translate(6 * s, 6 * s);
+			g.pose().scale(s, s);
+			GFX.begin(g, mc.font, fine);
+			try {
+				phone.renderPocket(GFX);
+			} finally {
+				GFX.end();
+				g.pose().popMatrix();
+			}
+			drawn++;
+		} catch (RuntimeException e) {
+			// Better no small picture than no game: say why, once.
+			failed = true;
+			PocketPhone.LOGGER.error("The video call could not be shown in the corner", e);
+		}
+	}
+}

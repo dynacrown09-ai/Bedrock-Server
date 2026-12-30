@@ -19,6 +19,8 @@ public final class CallApp extends App {
 	/** Where the round buttons sit; public so the checks can tap them. */
 	public static final int BUTTON_Y = 176, LEFT_X = 34, RIGHT_X = 92, MID_X = Phone.W / 2;
 	public static final int BAR_Y = 199, MUTE_X = 21, CAM_X = 49, FLIP_X = 77, END_X = 105;
+	/** The button that shows a video call as large as the window, and small again. */
+	public static final int FILL_X = Phone.W - 15, FILL_Y = 84;
 	private static final int FACE_Y = 76;
 
 	@Override
@@ -147,6 +149,24 @@ public final class CallApp extends App {
 			g.fill(sx, sy, sw, sh, 0xFF14161B);
 			Icons.drawC(g, "person", sx + sw / 2, sy + sh / 2, Theme.DIM);
 		}
+
+		// Large and small: the same as the key, for the mouse.
+		int ex = FILL_X, ey = FILL_Y, er = 7;
+		boolean hot = over(mx, my, ex - er, ey - er, 2 * er + 1, 2 * er + 1);
+		Draw.circle(g, ex, ey, er, hot ? 0xE0444C5E : 0xC0303644);
+		int in = phone.filling() ? 1 : 3;
+		for (int sx2 = -1; sx2 <= 1; sx2 += 2) {
+			for (int sy2 = -1; sy2 <= 1; sy2 += 2) {
+				// Four corners: far apart to say "larger", close together to say "smaller".
+				int cx = ex + sx2 * in, cy = ey + sy2 * in;
+				g.fill(Math.min(cx, cx + sx2 * (phone.filling() ? 2 : -2)), cy, 3, 1, Theme.WHITE);
+				g.fill(cx, Math.min(cy, cy + sy2 * (phone.filling() ? 2 : -2)), 1, 3, Theme.WHITE);
+			}
+		}
+		hit(ex - er - 2, ey - er - 2, 2 * er + 5, 2 * er + 5, () -> {
+			phone.click();
+			phone.toggleFill();
+		});
 
 		g.gradient(0, 170, Phone.W, Phone.H - 170, 0x00000000, 0xD0000000);
 		boolean m = c.muted(), cam = c.camOn();

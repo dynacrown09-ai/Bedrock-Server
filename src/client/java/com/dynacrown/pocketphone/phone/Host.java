@@ -95,6 +95,11 @@ public interface Host {
 	/** Closes the phone screen. */
 	void closePhone();
 
+	/** What is written on the key that shows a video call or a game as large as the window. */
+	default String fillKey() {
+		return "S";
+	}
+
 	/**
 	 * Keeps what the camera sees as a photo: the world without the phone in front of it. Where the
 	 * game cannot hand out such a picture while the phone is shown, the phone steps aside for a

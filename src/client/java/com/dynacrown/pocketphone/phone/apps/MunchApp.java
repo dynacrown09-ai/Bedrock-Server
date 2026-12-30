@@ -10,7 +10,7 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /**
  * Munch: a maze game. Eat every crumb while four mobs hunt you; a golden apple turns the tables
- * for a few seconds. W/A/S/D (or the arrow keys, or a swipe) steer.
+ * for a few seconds. The arrow keys (or W, A and D, or a swipe) steer; S is the key for the large picture.
  */
 public final class MunchApp extends GameApp {
 	public static final String SCORE_KEY = "munch";
@@ -547,7 +547,7 @@ public final class MunchApp extends GameApp {
 		} else if (paused) {
 			overlay(g, cy, "Paused", "Tap or press P", null);
 		} else if (state == State.READY) {
-			overlay(g, cy, "Munch", "W A S D: move", "P: pause");
+			overlay(g, cy, "Munch", "Arrow keys: move", "P: pause");
 		} else if (state == State.GETSET) {
 			overlay(g, cy, level > 1 && lives == 3 ? "Level " + level : "Ready!", null, null);
 		}
@@ -610,7 +610,7 @@ public final class MunchApp extends GameApp {
 		switch (k) {
 			case W, UP -> steer(0);
 			case A, LEFT -> steer(1);
-			case S, DOWN -> steer(2);
+			case DOWN -> steer(2);
 			case D, RIGHT -> steer(3);
 			case P -> {
 				if (state == State.PLAYING) paused = !paused;

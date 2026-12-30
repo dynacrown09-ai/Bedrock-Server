@@ -21,6 +21,11 @@ abstract class GameApp extends App {
 	/** Advances the game by one step. */
 	abstract void step();
 
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	/** Call at the start of render: runs as many steps as real time has passed. */
 	protected final void advance() {
 		long now = phone.host.nowMillis();

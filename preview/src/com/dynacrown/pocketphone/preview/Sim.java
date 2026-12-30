@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 
 import com.dynacrown.pocketphone.phone.Draw;
+import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Store;
 
@@ -90,6 +91,61 @@ final class Sim {
 		if (!open) return;
 		open = false;
 		phone.close();
+	}
+
+	/**
+	 * A key, as the game hands it on. With the phone in the pocket only S is heard, and only
+	 * while a video call is on: it takes the phone out as large as the window.
+	 */
+	void key(Key k) {
+		if (open) {
+			phone.key(k);
+			pump();
+		} else if (k == Key.S && phone.callInPocket() && reopenIn < 0) {
+			openPhone();
+			phone.fillFromPocket();
+		}
+	}
+
+	/** Where the small picture of a call sits while the phone is in the pocket: the corner of the window. */
+	static final int POCKET_X = 5, POCKET_Y = 5;
+
+	/**
+	 * The game's window as the game lays it out, {@code w} phone pixels wide: the phone with the
+	 * world behind it; put away, the world and the small picture of a running video call in the
+	 * corner; filling the window, the display alone, as high as the window is.
+	 */
+	BufferedImage window(int w) {
+		boolean large = open && phone.filling();
+		int h = large ? Phone.H : VH;
+		ImageGfx g = new ImageGfx(w * scale, h * scale, scale);
+		if (large) {
+			int left = (w - Phone.W) / 2;
+			g.origin(left, 0);
+			phone.room(left, 0);
+			phone.render(g, -100, -100);
+		} else if (open) {
+			g.origin((w - Phone.W) / 2, OY);
+			phone.room(Phone.BEZEL, Phone.BEZEL);
+			phone.render(g, -100, -100);
+		} else {
+			g.fill(w / 2 - 4, h / 2, 9, 1, 0xC0FFFFFF);
+			g.fill(w / 2, h / 2 - 4, 1, 9, 0xC0FFFFFF);
+			g.origin(POCKET_X, POCKET_Y);
+			phone.renderPocket(g);
+		}
+		g.origin(0, 0);
+		g.finish();
+		int[] back = new int[w * h];
+		host.world.render(back, w, h, host.px, host.pz, host.yawDeg, World.dimOf(host.dim), host.clock, host.raining());
+		BufferedImage img = new BufferedImage(w * scale, h * scale, BufferedImage.TYPE_INT_RGB);
+		for (int y = 0; y < h * scale; y++) {
+			for (int x = 0; x < w * scale; x++) {
+				int c = g.px[y * g.width + x];
+				img.setRGB(x, y, c == ImageGfx.KEY ? back[y / scale * w + x / scale] : c);
+			}
+		}
+		return img;
 	}
 
 	private void pump() {
@@ -199,6 +255,8 @@ final class Sim {
 		g.reset();
 		if (open) {
 			g.origin(OX, OY);
+			// Filling the window, the display keeps its place here and the frame makes way: the page enlarges it.
+			phone.room(OX, OY);
 			int before = g.rects;
 			phone.render(g, mx, my);
 			lastRects = g.rects - before;
@@ -212,6 +270,11 @@ final class Sim {
 			for (int i = 0; i <= 9; i++) g.fill(VW / 2 - hw / 2 + i * 14, VH - 20, 1, 16, 0x60FFFFFF);
 			Draw.textC(g, "Phone closed", VW / 2, VH / 2 + 14, 0xFFFFFFFF);
 			Draw.textC(g, "Click to open it again", VW / 2, VH / 2 + 25, 0xD0FFFFFF);
+			if (phone.callInPocket()) {
+				g.origin(POCKET_X, POCKET_Y);
+				phone.renderPocket(g);
+				g.origin(0, 0);
+			}
 			if (host.alertTicks > 0) {
 				g.fill(VW - 112, 4, 108, 28, 0xF0202020);
 				g.fill(VW - 112, 4, 108, 1, 0xFF6A6A6A);

@@ -13,6 +13,11 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /** TNT Sweeper: uncover every block that hides no TNT. The numbers say how many TNT touch a block. */
 public final class SweeperApp extends App {
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	public static final String WINS_KEY = "sweeper";
 	public static final String TIME_KEY = "sweeper.time";
 	public static final int COLS = 9;

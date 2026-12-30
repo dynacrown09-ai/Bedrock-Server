@@ -12,6 +12,11 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /** Phone Pong over Bluetooth: your paddle at the bottom, the other phone's at the top. */
 public final class PongApp extends App {
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	/** The table on the screen: a tenth larger than {@link Pong} counts. */
 	public static final int X0 = 8, Y0 = Phone.TOP + 18, TW = 110, TH = 165;
 	private static final double S = TW / Pong.W;

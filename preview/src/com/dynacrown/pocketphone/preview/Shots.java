@@ -305,6 +305,9 @@ public final class Shots {
 		p.key(Key.UP);
 		GameBot.run(sim, 0.6);
 		shot(sim, "51-snake", "Snake");
+		p.key(Key.S);
+		window(sim, "e3-game-full-screen");
+		p.key(Key.S);
 		DashApp runner = new DashApp(9);
 		open(sim, runner);
 		shot(sim, "52-dash-ready", "Danger Dash: ready");
@@ -497,6 +500,20 @@ public final class Shots {
 		p.calls.toggleMute();
 		run(sim, 30);
 		shot(sim, "b5-call-video-back", "Video call: back camera, muted");
+		// The S key: the call in the pocket, and as large as the window.
+		p.calls.toggleMute();
+		sim.closePhone();
+		run(sim, 30);
+		window(sim, "e0-call-in-the-pocket");
+		sim.key(Key.S);
+		run(sim, 6);
+		window(sim, "e1-call-full-screen");
+		sim.key(Key.S);
+		run(sim, 6);
+		sim.openPhone();
+		if (p.locked()) p.unlock();
+		run(sim, 2);
+		window(sim, "e2-call-small");
 		sim.host.friendHangsUp();
 		run(sim, 60);
 		p.goHome();
@@ -870,6 +887,13 @@ public final class Shots {
 	private static void open(Sim sim, App app) {
 		sim.phone.goHome();
 		sim.phone.launch(app);
+	}
+
+	/** The whole window of the game, as the game lays it out; not part of the overview. */
+	private static void window(Sim sim, String file) throws IOException {
+		sim.phone.ticks = 0;
+		sim.window(420);
+		ImageIO.write(sim.window(420), "png", out.resolve(file + ".png").toFile());
 	}
 
 	private static void shot(Sim sim, String file, String label) throws IOException {

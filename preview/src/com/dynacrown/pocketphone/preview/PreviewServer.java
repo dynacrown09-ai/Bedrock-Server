@@ -68,7 +68,8 @@ public final class PreviewServer {
 
 	/** Tells the pages about the world when it changed. LOCK must be held. */
 	private static void world() {
-		String now = sim.host.worldState();
+		// A tenth number for the page: 1 while the display fills the window (the S key).
+		String now = sim.host.worldState() + (sim.open && sim.phone.filling() ? " 1" : " 0");
 		if (now.equals(world)) return;
 		world = now;
 		byte[] text = now.getBytes(StandardCharsets.ISO_8859_1);
@@ -746,7 +747,7 @@ public final class PreviewServer {
 			}
 			case "key" -> {
 				Key k = keyNamed(arg);
-				if (sim.open && k != null) sim.phone.key(k);
+				if (k != null) sim.key(k);
 			}
 			case "keyup" -> {
 				Key k = keyNamed(arg);

@@ -10,6 +10,11 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /** Four in a Row and Sea Battle, played over Bluetooth against the owner of a paired phone. */
 public final class BoardGameApp extends App {
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	/** Four in a Row: the board. */
 	public static final int CELL = 16, X0 = (Phone.W - Games.FOUR_W * CELL) / 2, Y0 = Phone.TOP + 34;
 	/** Sea Battle: their sea, large, and ours, small, under it. */

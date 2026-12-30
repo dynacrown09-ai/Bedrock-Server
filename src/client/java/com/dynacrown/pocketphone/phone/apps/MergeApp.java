@@ -11,9 +11,14 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /**
  * Ore Merge: slide all the ores one way; two of a kind fuse into the next ore. The aim is
- * netherite. Played with W/A/S/D, the arrow keys or swipes; there is no clock.
+ * netherite. Played with the arrow keys or swipes (S is the key for the large picture); there is no clock.
  */
 public final class MergeApp extends App {
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	public static final String SCORE_KEY = "merge";
 	public static final int LEFT = 0;
 	public static final int RIGHT = 1;
@@ -223,7 +228,7 @@ public final class MergeApp extends App {
 			case LEFT, A -> slide(LEFT);
 			case RIGHT, D -> slide(RIGHT);
 			case UP, W -> slide(UP);
-			case DOWN, S -> slide(DOWN);
+			case DOWN -> slide(DOWN);
 			default -> {
 				return false;
 			}

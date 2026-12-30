@@ -47,6 +47,11 @@ public abstract class App {
 		return false;
 	}
 
+	/** A game. The S key shows a game as large as the window, and small again. */
+	public boolean game() {
+		return false;
+	}
+
 	public void opened() {
 	}
 

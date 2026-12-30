@@ -22,6 +22,10 @@ final class PhoneScreen extends Screen {
 	/** Where the phone's display begins on the screen, and how large one of its pixels is there. */
 	private float originX, originY, scale = 1;
 	private boolean failed;
+	/** Whether the display fills the window in the picture drawn last: then no place is beside the phone. */
+	private boolean filled;
+	/** The key for the large picture is down: what it sends meanwhile is the same press, not a new one. */
+	private boolean fillKeyHeld;
 	private boolean wasLocked = true;
 	/** How long the phone's part of the last pictures took, for the log: nanoseconds and pictures. */
 	private long drawNanos;
@@ -45,6 +49,18 @@ final class PhoneScreen extends Screen {
 	private int layout(Minecraft mc) {
 		int bodyW = Phone.W + 2 * Phone.BEZEL, bodyH = Phone.H + 2 * Phone.BEZEL;
 		int gui = Math.max(1, mc.getWindow().getGuiScale());
+		filled = phone.filling();
+		if (filled) {
+			// A video call or a game with S pressed: the display alone, as high as the window is.
+			// Its pixels are no longer whole pixels of the monitor; in return nothing is left over.
+			float s = Math.min(height / (float) Phone.H, width / (float) Phone.W);
+			scale = s;
+			originX = (width - Phone.W * s) / 2f;
+			originY = (height - Phone.H * s) / 2f;
+			phone.room((int) Math.ceil(originX / s) + 1, (int) Math.ceil(originY / s) + 1);
+			return Math.max(1, Math.round(s * gui));
+		}
+		phone.room(Phone.BEZEL, Phone.BEZEL);
 		int real = Math.max(1, (mc.getWindow().getHeight() - 8) / bodyH);
 		real = Math.min(real, Math.max(1, (mc.getWindow().getWidth() - 8) / bodyW));
 		float s = real / (float) gui;
@@ -54,6 +70,11 @@ final class PhoneScreen extends Screen {
 		originX = (width - Phone.W * s) / 2f;
 		originY = (height - Phone.H * s) / 2f;
 		return real;
+	}
+
+	/** The phone was taken out with the key for the large picture, and the key is still down. */
+	void fillKeyHeld(boolean held) {
+		fillKeyHeld = held;
 	}
 
 	private int px(double screenX) {
@@ -193,6 +214,7 @@ final class PhoneScreen extends Screen {
 
 	/** Whether a place on the screen is on the phone, its frame included. */
 	private boolean onPhone(double x, double y) {
+		if (filled) return true;
 		int px = px(x), py = py(y);
 		return px >= -Phone.BEZEL - 2 && py >= -Phone.BEZEL - 2 && px < Phone.W + Phone.BEZEL + 2 && py < Phone.H + Phone.BEZEL + 2;
 	}
@@ -228,7 +250,14 @@ final class PhoneScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent e) {
-		Key k = e.isPaste() ? Key.PASTE : McKeys.of(e);
+		// The key for the large picture is S unless the player gave it another key in the game's controls.
+		boolean fill = !e.isPaste() && PocketPhoneClient.isFillKey(e);
+		if (fill && phone.canFill()) {
+			// A key held down says "pressed" again and again; large and small change once for each press.
+			if (fillKeyHeld) return true;
+			fillKeyHeld = true;
+		}
+		Key k = e.isPaste() ? Key.PASTE : fill ? Key.S : McKeys.of(e);
 		// The game's text for this key follows at once. If it never has, the key's own letter is kept ready.
 		if (!textCame && McText.canMakeLetters()) {
 			String letter = McText.letter(e);
@@ -250,6 +279,7 @@ final class PhoneScreen extends Screen {
 
 	@Override
 	public boolean keyReleased(KeyEvent e) {
+		if (PocketPhoneClient.isFillKey(e)) fillKeyHeld = false;
 		Key k = McKeys.of(e);
 		if (k != null) safely(() -> phone.keyUp(k));
 		return true;

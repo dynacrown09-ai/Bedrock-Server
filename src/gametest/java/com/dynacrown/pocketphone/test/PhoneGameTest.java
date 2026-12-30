@@ -105,6 +105,119 @@ public class PhoneGameTest implements FabricClientGameTest {
 		}
 	}
 
+	private static String size(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> PocketPhoneClient.test("size"));
+	}
+
+	/**
+	 * The S key: a video call goes on small in the corner while the phone is in the pocket, S
+	 * brings it up as large as the window and puts it back, and S makes a game large and small.
+	 * The other side of the call is pretended by the phone itself; no second player is here.
+	 */
+	private void largeAndSmall(ClientGameTestContext context) {
+		for (int i = 0; i < 4 && phoneShown(context); i++) {
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(5);
+		}
+		KeyMapping fillKey = context.computeOnClient(mc -> {
+			for (KeyMapping k : mc.options.keyMappings) if (k.getName().equals(PocketPhoneClient.FILL_KEY)) return k;
+			return null;
+		});
+		String on = fillKey == null ? "none" : fillKey.getDefaultKey().getName();
+		String back = context.computeOnClient(mc -> mc.options.keyDown.getDefaultKey().getName());
+		check("the key for the large picture is S, the key the game walks backwards with (" + on + ", " + back + ")", fillKey != null && on.endsWith(".s") && on.equals(back));
+		if (fillKey == null) return;
+
+		// With no call S is the game's: the phone stays in the pocket.
+		context.waitTicks(10);
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(10);
+		check("S with no call leaves the phone in the pocket", !phoneShown(context) && "none".equals(size(context)));
+		double before = context.computeOnClient(mc -> mc.player.getX() * 1000 + mc.player.getZ());
+		context.getInput().holdKey(fillKey);
+		context.waitTicks(12);
+		context.getInput().releaseKey(fillKey);
+		context.waitTicks(4);
+		double after = context.computeOnClient(mc -> mc.player.getX() * 1000 + mc.player.getZ());
+		check("S still walks backwards", before != after && !phoneShown(context));
+
+		String call = context.computeOnClient(mc -> PocketPhoneClient.test("video call"));
+		context.waitTicks(20);
+		int drawn = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
+		context.waitTicks(20);
+		int drawnLater = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
+		String going = context.computeOnClient(mc -> PocketPhoneClient.test("call"));
+		check("a video call goes on in the pocket and is drawn small in the corner (" + call + "; " + going + "; drawn " + drawn + ", then " + drawnLater + ")",
+				call.startsWith("ACTIVE") && "pocket".equals(size(context)) && !phoneShown(context) && drawn > 0 && drawnLater > drawn && !going.endsWith(", 0 pictures"));
+		picture(context, "14-video-call-in-the-pocket");
+
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(10);
+		check("S brings the call up as large as the window (" + size(context) + ")", phoneShown(context) && "large".equals(size(context)));
+		picture(context, "15-video-call-full-screen");
+		report.add("     the call as large as the window: " + pace(context) + "; pictures as textures: " + context.computeOnClient(mc -> PocketPhoneClient.textures()));
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(12);
+		check("S again puts it back in the pocket, the call still on (" + size(context) + ")", !phoneShown(context) && "pocket".equals(size(context)));
+
+		// A key that is held is one press: the phone comes out once and stays out.
+		context.getInput().holdKey(fillKey);
+		context.waitTicks(30);
+		boolean stays = phoneShown(context) && "large".equals(size(context));
+		context.getInput().releaseKey(fillKey);
+		context.waitTicks(5);
+		check("S held down brings it up once and it stays (" + size(context) + ")", stays && phoneShown(context) && "large".equals(size(context)));
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitTicks(12);
+		check("Escape puts the large call back in the pocket (" + size(context) + ")", !phoneShown(context) && "pocket".equals(size(context)));
+
+		// Taken out the usual way the call is small, and S makes it large and small with the phone staying out.
+		KeyMapping phoneKey = context.computeOnClient(mc -> {
+			for (KeyMapping k : mc.options.keyMappings) if (k.getName().equals(PocketPhoneClient.OPEN_KEY)) return k;
+			return null;
+		});
+		if (phoneKey != null) context.getInput().pressKey(phoneKey);
+		context.waitTicks(10);
+		String first = size(context);
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(6);
+		String second = size(context);
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(6);
+		check("with the phone out, S makes the call large and small again (" + first + ", " + second + ", " + size(context) + ")",
+				"small".equals(first) && "large".equals(second) && "small".equals(size(context)) && phoneShown(context));
+		picture(context, "16-video-call-small");
+		context.computeOnClient(mc -> PocketPhoneClient.test("video call end"));
+		context.waitTicks(80);
+		check("the call over, there is nothing to make large (" + size(context) + ")", "none".equals(size(context)));
+
+		// A game.
+		if (!phoneShown(context) && phoneKey != null) {
+			context.getInput().pressKey(phoneKey);
+			context.waitTicks(10);
+		}
+		if ("locked".equals(state(context))) {
+			context.getInput().pressKey(KEY_ENTER);
+			context.waitTicks(5);
+		}
+		context.computeOnClient(mc -> PocketPhoneClient.test("game"));
+		context.waitTicks(10);
+		first = size(context);
+		picture(context, "17-game-small");
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(6);
+		second = size(context);
+		picture(context, "18-game-full-screen");
+		context.getInput().pressKey(fillKey);
+		context.waitTicks(6);
+		check("S makes a game large and small again (" + first + ", " + second + ", " + size(context) + ")",
+				"small".equals(first) && "large".equals(second) && "small".equals(size(context)) && phoneShown(context));
+		for (int i = 0; i < 4 && phoneShown(context); i++) {
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(5);
+		}
+	}
+
 	private static int photos() {
 		try (Stream<Path> files = Files.list(Path.of("pocketphone", "photos"))) {
 			return (int) files.filter(p -> p.toString().endsWith(".png")).count();
@@ -762,6 +875,12 @@ public class PhoneGameTest implements FabricClientGameTest {
 				newerApps(context, world);
 			} catch (RuntimeException e) {
 				check("Music, the recorder, a stream and DynaLock could be tried (" + e + ")", false);
+			}
+
+			try {
+				largeAndSmall(context);
+			} catch (RuntimeException e) {
+				check("the key for the large picture could be tried (" + e + ")", false);
 			}
 
 			world.getServer().runCommand("clear @a");

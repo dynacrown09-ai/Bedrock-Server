@@ -10,6 +10,11 @@ import com.dynacrown.pocketphone.phone.Theme;
 
 /** Three in a Row, played over Bluetooth against the owner of a paired phone. */
 public final class TicTacApp extends App {
+	@Override
+	public boolean game() {
+		return true;
+	}
+
 	private static final int CELL = 30, X0 = (Phone.W - 3 * CELL) / 2, Y0 = Phone.TOP + 38;
 
 	@Override

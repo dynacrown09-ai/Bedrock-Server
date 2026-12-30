@@ -275,7 +275,7 @@ public final class DropApp extends GameApp {
 			case LEFT, A -> move(-1);
 			case RIGHT, D -> move(1);
 			case UP, W -> rotate();
-			case DOWN, S -> down();
+			case DOWN -> down();
 			case SPACE, ENTER -> drop();
 			case P -> paused = true;
 			default -> {

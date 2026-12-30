@@ -62,6 +62,163 @@ final class CallTest {
 		video(tmp);
 		incoming(tmp);
 		edges(tmp);
+		large(tmp);
+	}
+
+	/** How much of a picture's rectangle differs from the world behind it: 0 to 1. */
+	private static double covered(java.awt.image.BufferedImage with, java.awt.image.BufferedImage without, int x0, int y0, int w, int h) {
+		int n = 0;
+		for (int y = y0; y < y0 + h; y++) {
+			for (int x = x0; x < x0 + w; x++) if (with.getRGB(x, y) != without.getRGB(x, y)) n++;
+		}
+		return n / (double) (w * h);
+	}
+
+	/** The S key: a video call and a game as large as the window, and a call that goes on in the pocket. */
+	private static void large(Path tmp) throws Exception {
+		Sim sim = phone(tmp, "call-large");
+		Phone p = sim.phone;
+		sim.host.moving = false;
+		// Nothing to enlarge on the home screen, and not in a voice call.
+		eq("large: the home screen cannot fill the window", false, p.canFill());
+		p.key(Key.S);
+		eq("large: S does nothing there", false, p.filling());
+		p.calls.start(STEVE, "Steve", false);
+		ticks(sim, 80);
+		p.key(Key.S);
+		eq("large: a voice call stays as it is", "ACTIVE false false", p.calls.state() + " " + p.canFill() + " " + p.filling());
+		p.calls.hangUp();
+		ticks(sim, 60);
+
+		// A video call.
+		p.calls.start(ALEX, "Alex", true);
+		ticks(sim, 10);
+		eq("large: not while it still rings", false, p.canFill());
+		ticks(sim, 70);
+		eq("large: a video call can fill the window, and says with which key", true,
+				p.calls.state() == Calls.State.ACTIVE && p.canFill() && !p.filling() && sim.textDrawn("Press S for full screen"));
+		java.awt.image.BufferedImage small = sim.window(398);
+		eq("large: small, the phone stands in the window with its frame", "398x252", small.getWidth() + "x" + small.getHeight());
+		p.key(Key.S);
+		ticks(sim, 1);
+		eq("large: S makes it large, and says how to go back", true, p.filling() && sim.textDrawn("Press S to go back") && !sim.textDrawn("full screen"));
+		java.awt.image.BufferedImage big = sim.window(398);
+		eq("large: the display is as high as the window", "398x224", big.getWidth() + "x" + big.getHeight());
+		p.calls.hangUp();
+		ticks(sim, 60);
+		p.calls.start(ALEX, "Alex", true);
+		ticks(sim, 80);
+		eq("large: a new call starts small", "ACTIVE false", p.calls.state() + " " + p.filling());
+		tap(sim, CallApp.FILL_X, CallApp.FILL_Y);
+		eq("large: the button does what the key does", true, p.filling());
+		big = sim.window(398);
+		int keyed = 0;
+		for (int y = 0; y < big.getHeight(); y++) {
+			for (int x = 0; x < big.getWidth(); x++) if ((big.getRGB(x, y) & 0xFFFFFF) == (ImageGfx.KEY & 0xFFFFFF)) keyed++;
+		}
+		eq("large: the window is filled to its edges", 0, keyed);
+		ticks(sim, 110);
+		eq("large: the words go away after a few seconds", false, sim.textDrawn("Press S"));
+		int got = p.calls.framesGot(), seen = sim.host.callFramesSeen;
+		ticks(sim, 20);
+		eq("large: the call goes on, twenty pictures a second each way", "20 20", (p.calls.framesGot() - got) + " " + (sim.host.callFramesSeen - seen));
+		tap(sim, CallApp.MUTE_X, CallApp.BAR_Y);
+		eq("large: the call's buttons still work", true, p.calls.muted());
+		tap(sim, CallApp.MUTE_X, CallApp.BAR_Y);
+		p.key(Key.S);
+		eq("large: S again makes it small, the phone stays out", "false true", p.filling() + " " + sim.open);
+
+		// Into the pocket: the call goes on, small, in the corner of the window.
+		sim.closePhone();
+		ticks(sim, 2);
+		eq("large: put away, the video call goes on in the pocket", true, !sim.open && p.callInPocket() && p.calls.state() == Calls.State.ACTIVE);
+		got = p.calls.framesGot();
+		seen = sim.host.callFramesSeen;
+		ticks(sim, 40);
+		eq("large: pictures still come and go while walking", "40 40", (p.calls.framesGot() - got) + " " + (sim.host.callFramesSeen - seen));
+		List<String> words = sim.texts();
+		eq("large: the small picture names who it is and the key", true, words.contains("Alex") && words.contains("Press S for") && words.contains("full screen"));
+		java.awt.image.BufferedImage pocket = sim.window(398);
+		p.calls.toggleCam();
+		ticks(sim, 2);
+		sim.host.friendHangsUp();
+		ticks(sim, 60);
+		eq("large: the call is over when the other side ends it", "IDLE false", p.calls.state() + " " + p.callInPocket());
+		java.awt.image.BufferedImage walking = sim.window(398);
+		double in = covered(pocket, walking, Sim.POCKET_X, Sim.POCKET_Y, Phone.POCKET_W, Phone.POCKET_H);
+		double out = covered(pocket, walking, Sim.POCKET_X + Phone.POCKET_W + 4, 0, 300, Sim.VH);
+		eq("large: the small picture sits in the corner and nowhere else", true, in > 0.9 && out < 0.02);
+		eq("large: with no call there is no small picture", false, sim.textDrawn("full screen"));
+		sim.key(Key.S);
+		eq("large: S with no call leaves the phone in the pocket", false, sim.open);
+
+		// S from the pocket: large at once, and S again goes back to walking.
+		sim.host.friendCalls(ALEX, true);
+		ticks(sim, 6);
+		eq("large: a call that rings is not shown small", "RINGING false", p.calls.state() + " " + p.callInPocket());
+		sim.key(Key.S);
+		eq("large: S does not answer a call", "RINGING false", p.calls.state() + " " + sim.open);
+		sim.openPhone();
+		p.calls.accept();
+		ticks(sim, 30);
+		sim.closePhone();
+		ticks(sim, 5);
+		sim.key(Key.S);
+		ticks(sim, 1);
+		eq("large: S in the pocket brings the call up large", true, sim.open && p.filling() && p.calls.state() == Calls.State.ACTIVE && sim.textDrawn("Press S to go back"));
+		sim.key(Key.S);
+		ticks(sim, 2);
+		eq("large: S again puts it back in the pocket, the call still on", true, !sim.open && p.callInPocket() && !p.filling());
+		sim.key(Key.S);
+		ticks(sim, 1);
+		p.key(Key.ESCAPE);
+		ticks(sim, 2);
+		eq("large: Escape puts the phone away too", true, !sim.open && p.callInPocket());
+		sim.key(Key.S);
+		ticks(sim, 1);
+		sim.host.friendHangsUp();
+		ticks(sim, 3);
+		eq("large: when the call ends the display is small again", "false false", p.filling() + " " + p.canFill());
+		ticks(sim, 60);
+		sim.openPhone();
+		p.unlock();
+
+		// A game.
+		com.dynacrown.pocketphone.phone.apps.SnakeApp snake = new com.dynacrown.pocketphone.phone.apps.SnakeApp(6);
+		p.launch(snake);
+		ticks(sim, 1);
+		eq("large: a game can fill the window, and says with which key", true, p.canFill() && !p.filling() && sim.textDrawn("Press S for full screen"));
+		p.key(Key.S);
+		ticks(sim, 1);
+		eq("large: S makes the game large", true, p.filling() && sim.textDrawn("Press S to go back"));
+		big = sim.window(398);
+		eq("large: the game is as high as the window", "398x224", big.getWidth() + "x" + big.getHeight());
+		p.key(Key.SPACE);
+		p.key(Key.DOWN);
+		ticks(sim, 12);
+		eq("large: the game is played large", true, p.filling() && p.current() == snake);
+		p.key(Key.S);
+		eq("large: S makes the game small again, the phone stays out", "false true", p.filling() + " " + sim.open);
+		p.key(Key.S);
+		p.key(Key.ESCAPE);
+		ticks(sim, 1);
+		eq("large: leaving the game leaves the large display", "false false", p.filling() + " " + p.canFill());
+		p.launch(new com.dynacrown.pocketphone.phone.apps.MergeApp(11));
+		ticks(sim, 1);
+		eq("large: the next game starts small", "true false", p.canFill() + " " + p.filling());
+		p.key(Key.S);
+		sim.closePhone();
+		ticks(sim, 2);
+		sim.openPhone();
+		ticks(sim, 1);
+		eq("large: a locked phone is not large", false, p.locked() && p.filling());
+		// Where letters are text, S is a letter.
+		p.unlock();
+		p.goHome();
+		p.launch(new com.dynacrown.pocketphone.phone.apps.NotesApp());
+		ticks(sim, 1);
+		p.key(Key.S);
+		eq("large: other apps keep their S", "false false", p.canFill() + " " + p.filling());
 	}
 
 	private static String say(String type, Object... kv) {

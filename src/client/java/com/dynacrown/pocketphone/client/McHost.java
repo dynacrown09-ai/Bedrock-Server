@@ -292,6 +292,11 @@ final class McHost implements Host {
 		PocketPhoneClient.close();
 	}
 
+	@Override
+	public String fillKey() {
+		return PocketPhoneClient.fillKeyName();
+	}
+
 	// ---------------------------------------------------------------- camera and photos
 
 	private Path photoDir() {

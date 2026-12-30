@@ -182,6 +182,137 @@ public final class Phone {
 		return locked;
 	}
 
+	// ---------------------------------------------------------------- large and small
+
+	/** The small picture of a video call that goes on while the phone is in the pocket: its size in phone pixels. */
+	public static final int POCKET_W = 72, POCKET_H = 128;
+	private static final int HINT_MS = 5000;
+	private boolean big, bigFromPocket;
+	private Object hintFor;
+	private long hintAt;
+	private int roomX = BEZEL, roomY = BEZEL;
+
+	/** Whether what the phone shows now can fill the window: a video call that is on, or a game. */
+	public boolean canFill() {
+		if (calls.showing()) return calls.state() == Calls.State.ACTIVE && calls.video();
+		return !locked && cloud.ready() && focus == null && current().game();
+	}
+
+	/** True while the display is as large as the window. Whoever draws the phone lays it out so. */
+	public boolean filling() {
+		return big && canFill();
+	}
+
+	/** True while a video call is on and the phone is put away: it is shown small in a corner then. */
+	public boolean callInPocket() {
+		return !visible && calls.state() == Calls.State.ACTIVE && calls.video();
+	}
+
+	/**
+	 * The key for the large picture, pressed with the phone in the pocket and a video call on.
+	 * Whoever shows the phone takes it out first and then calls this. The same key puts it back.
+	 */
+	public void fillFromPocket() {
+		if (!canFill()) return;
+		big = true;
+		bigFromPocket = true;
+		hintAt = host.nowMillis();
+	}
+
+	/** Large, or small again. From the pocket's small picture it goes back there. */
+	public void toggleFill() {
+		if (!canFill()) return;
+		if (big && bigFromPocket) {
+			big = false;
+			bigFromPocket = false;
+			host.closePhone();
+			return;
+		}
+		big = !big;
+		bigFromPocket = false;
+		hintAt = host.nowMillis();
+	}
+
+	/**
+	 * How many phone pixels of window there are beside the display and above it. Only needed
+	 * while {@link #filling()}: the frame is left out then and those edges are filled.
+	 */
+	public void room(int beside, int above) {
+		roomX = Math.max(0, beside);
+		roomY = Math.max(0, above);
+	}
+
+	private void fillTick() {
+		if (big && !canFill()) {
+			big = false;
+			bigFromPocket = false;
+		}
+	}
+
+	/** Behind the large display: the whole window, dark; in a call the other side's picture spread over it, dimmed. */
+	private void backdrop(Gfx g) {
+		int w = W + 2 * roomX, h = H + 2 * roomY;
+		g.pushClip(-roomX, -roomY, w, h);
+		g.fill(-roomX, -roomY, w, h, 0xFF05070A);
+		int[] theirs = calls.showing() && calls.peerCam() ? calls.peerView() : null;
+		if (theirs != null && roomX > 0 && calls.peerW() > 0) {
+			int ih = Math.max(h, (int) Math.ceil(w * (double) calls.peerH() / calls.peerW()));
+			g.image(theirs, calls.peerW(), calls.peerH(), -roomX, H / 2 - ih / 2, w, ih);
+			g.fill(-roomX, -roomY, w, h, 0xC005070A);
+		}
+		g.popClip();
+	}
+
+	/** "Press S for full screen", for a few seconds after a game or a video call has come up, and after the key. */
+	private void fillHint(Gfx g) {
+		if (!canFill()) {
+			hintFor = null;
+			return;
+		}
+		Object what = calls.showing() ? calls : current();
+		long now = host.nowMillis();
+		if (what != hintFor) {
+			hintFor = what;
+			hintAt = now;
+		}
+		long since = now - hintAt;
+		if (since < 0 || since >= HINT_MS) return;
+		int a = since > HINT_MS - 500 ? (int) ((HINT_MS - since) * 255 / 500) : 255;
+		String s = "Press " + host.fillKey() + (big ? " to go back" : " for full screen");
+		int tw = g.textWidth(s), y = calls.showing() ? 152 : H - 30;
+		Draw.round(g, W / 2 - tw / 2 - 6, y, tw + 12, 14, 5, Draw.alpha(0xFF10141C, a * 220 / 255));
+		Draw.textC(g, s, W / 2, y + 3, Draw.alpha(Theme.WHITE, a));
+	}
+
+	/**
+	 * The video call as it shows while the phone is in the pocket: the other side's picture,
+	 * {@link #POCKET_W} by {@link #POCKET_H}, who it is, how long it has run, and which key
+	 * brings it up large. Drawn from 0,0.
+	 */
+	public void renderPocket(Gfx g) {
+		if (!callInPocket()) return;
+		int w = POCKET_W, h = POCKET_H;
+		Draw.round(g, -2, -2, w + 4, h + 4, 4, 0xE0101319);
+		g.pushClip(0, 0, w, h);
+		int[] theirs = calls.peerCam() ? calls.peerView() : null;
+		if (theirs != null) {
+			g.image(theirs, calls.peerW(), calls.peerH(), 0, 0, w, h);
+		} else {
+			g.gradient(0, 0, w, h, 0xFF1C2638, 0xFF06080C);
+			Icons.drawC(g, "person", w / 2, h / 2 - 8, Theme.DIM);
+			Draw.textC(g, calls.peerCam() ? "Connecting.." : "Camera off", w / 2, h / 2 + 4, Theme.SUB);
+		}
+		g.gradient(0, 0, w, 26, 0xD0000000, 0x00000000);
+		g.text(Draw.fit(g, calls.peerName(), w - 6), 3, 3, Theme.WHITE);
+		String time = Clip.time(calls.seconds() * 1000L);
+		if (calls.muted()) time += "  muted";
+		g.text(Draw.fit(g, time, w - 6), 3, 13, calls.muted() ? Theme.SUB : Theme.GREEN);
+		g.gradient(0, h - 34, w, 34, 0x00000000, 0xE8000000);
+		Draw.textC(g, "Press " + host.fillKey() + " for", w / 2, h - 21, Theme.WHITE);
+		Draw.textC(g, "full screen", w / 2, h - 11, Theme.WHITE);
+		g.popClip();
+	}
+
 	public boolean visible() {
 		return visible;
 	}
@@ -673,6 +804,7 @@ public final class Phone {
 		tok.tick();
 		cloud.tick();
 		calls.tick();
+		fillTick();
 		music.tick();
 		recorder.tick();
 		live.tick();
@@ -756,12 +888,18 @@ public final class Phone {
 		metrics = g;
 		Scroller.live = motion;
 		Scroller.held = pressed;
-		// Body.
-		Draw.round(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, Theme.BEZEL);
-		Draw.roundOutline(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, 0xFF30343D);
-		g.fill(W + BEZEL, 44, 1, 24, 0xFF30343D);
-		g.fill(-BEZEL - 1, 36, 1, 12, 0xFF30343D);
-		g.fill(-BEZEL - 1, 52, 1, 12, 0xFF30343D);
+		fillTick();
+		boolean large = filling();
+		if (large) {
+			backdrop(g);
+		} else {
+			// Body.
+			Draw.round(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, Theme.BEZEL);
+			Draw.roundOutline(g, -BEZEL, -BEZEL, W + 2 * BEZEL, H + 2 * BEZEL, 14, 0xFF30343D);
+			g.fill(W + BEZEL, 44, 1, 24, 0xFF30343D);
+			g.fill(-BEZEL - 1, 36, 1, 12, 0xFF30343D);
+			g.fill(-BEZEL - 1, 52, 1, 12, 0xFF30343D);
+		}
 
 		g.pushClip(0, 0, W, H);
 		App a = current();
@@ -797,12 +935,14 @@ public final class Phone {
 			header(screen, a, mx, my);
 		}
 		if (veil > 0) g.fill(0, 0, W, H, veil << 24 | Theme.BG & 0xFFFFFF);
+		fillHint(g);
 		statusBar(g);
 		if (!locked) {
 			Draw.round(g, W / 2 - 17, H - 5, 34, 2, 1, 0xB0FFFFFF);
 		}
 		if (banner != null) drawBanner(g);
-		cornerMask(g);
+		// The corners are the frame's; without the frame the display is square.
+		if (!large) cornerMask(g);
 		g.popClip();
 	}
 
@@ -1010,6 +1150,11 @@ public final class Phone {
 	}
 
 	public boolean key(Key k) {
+		if (k == Key.S && canFill()) {
+			click();
+			toggleFill();
+			return true;
+		}
 		if (calls.showing()) {
 			if (k == Key.ESCAPE) host.closePhone();
 			else callScreen.key(k);
