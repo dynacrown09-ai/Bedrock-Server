@@ -210,6 +210,15 @@ public class LoginGameTest implements FabricClientGameTest {
 			check("the other mod's word was dropped", dropped.contains("CustomPayload"));
 
 			// Choosing a password.
+			// From 26.4 the key for the inventory, pressed above, also arrives as the letter it stands for
+			// (as it does for a real keyboard): the box is emptied before the count.
+			int stray = typed(context);
+			if (stray != 0) note("the keys pressed above left " + stray + " letter(s) in the box");
+			context.computeOnClient(mc -> {
+				LoginForm f = RealmLoginClient.form();
+				for (int i = 0; f != null && i < 40; i++) f.key(LoginForm.Key.BACKSPACE);
+				return 0;
+			});
 			context.getInput().typeChars("abc");
 			context.waitTicks(3);
 			check("typing reaches the first box", typed(context) == 3);
