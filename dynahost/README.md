@@ -8,6 +8,9 @@ starts the server, and shows the address your friends type in.
 
 ![DynaHost with a running server](docs/console.png)
 
+*The built program on Windows, with a real Paper 26.4.1 server (SkyBlock, Bedrock players on) that
+was started from this window. The picture was taken by the build itself.*
+
 ## Get it
 
 Download from the release page: **https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynahost**
@@ -55,6 +58,28 @@ A `.jar` that is on your PC already (one you made, or one downloaded elsewhere) 
 The file must be made for the server's kind and Minecraft version: a Fabric mod for 26.1.2 goes on a
 Fabric 26.1.2 server. Most Fabric mods also need **Fabric API**: search for it on the same page and
 press Install. Mods that are not server-side only must be in each player's own game too.
+
+### How to tell that it runs
+
+DynaHost reads the note every mod and plugin file carries inside it (its name, its version, what kind
+of server it is for) and tells you three times:
+
+1. **On the Mods or Plugins tab, at once:** each file is shown under its real name and version. A file
+   the server cannot load has the reason under it in red: a plugin among the mods, a mod for the
+   player's game only, a damaged file.
+2. **In the Console, before the server starts:** `DynaHost: 3 mods in the "mods" folder:` and one line
+   for each, marked `on`, `off` (switched off) or `!!` (cannot work, with the reason).
+3. **In the Console, once the server is up:** `DynaHost: the server loaded 2 mods: …`, and for each one
+   the server never named, a red line saying it is most likely not loaded. The tab then shows
+   **Loaded** or **Not loaded** beside each file.
+
+"Loaded" means the server itself named the mod when it started (Fabric lists its mods first of all,
+Paper writes "Enabling …" for each plugin). NeoForge does not always list its mods, so there a mod is
+only ever marked Loaded, never Not loaded.
+
+![The Console naming the mods](docs/mods-console.png)
+
+*From the preview, where a stand-in plays the server. On Windows the build checks the same lines with a real Fabric server and a real mod.*
 
 ## How friends join
 
