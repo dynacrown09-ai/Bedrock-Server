@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.3.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.4.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -28,15 +28,30 @@ phone away from its first page; a click beside the phone puts it away at once. T
 behind the phone.
 
 - The phone comes back when you respawn. If you lose it, type `/phone`.
-- On a server, the server needs the mod too: it carries messages, calls, DynaBook, DynaTok and
-  Bluetooth between the players. Without it the phone still opens, with the apps that need nobody
-  else.
-- The phone's files (photos, videos, notes, settings) are kept in `.minecraft/pocketphone`; what
-  the server keeps is in the world's folder under `pocketphone`.
+- On a server, the server needs the mod too: it carries messages, calls, DynaBook, DynaTok,
+  streams and Bluetooth between the players, and it keeps the locks. Without it the phone still
+  opens, with the apps that need nobody else.
+- The phone's files (photos, videos, music, recordings, notes, settings) are kept in
+  `.minecraft/pocketphone`; what the server keeps is in the world's folder under `pocketphone`.
 
 GitHub starts the real game for every change, enters a world, right clicks with the phone, unlocks
 it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
-item, the right click, the clicks and the keys are checked, on each of the three versions.
+item, the right click, the clicks and the keys are checked, on each of the three versions. Since
+0.4.0 it also locks a chest and a door, tries to open and to break them, puts a hopper under the
+chest, opens both from the phone, plays an .ogg file and starts a stream.
+
+**0.4.0** brings four apps, on the home screen of every phone. Server and players need the same
+version. See [Music, Voice Recorder, DynaStream and DynaLock](#music-voice-recorder-dynastream-and-dynalock).
+
+- **Music.** Plays your own `.ogg` and `.wav` files from `.minecraft/pocketphone/music`. Only you
+  hear it, also with the phone put away.
+- **Voice Recorder.** Records your microphone into `.wav` files, plays them, renames and deletes
+  them.
+- **DynaStream.** "Go live" shows your camera, your voice and your music to every player who opens
+  the stream; they can write to you and send hearts.
+- **DynaLock.** Crouch and right click a door or a chest with the phone in your hand: it is locked.
+  Nobody opens it then, you neither, until you open it from the app, for some seconds, for
+  everybody or for one player.
 
 **0.3.0** brings four things. Server and players need the same version.
 
@@ -81,10 +96,16 @@ Friends List in 26.4.
   in the `videos` folder of the phone's data); Photos plays them back, full screen too
 - DynaBank and Shop: an account for emeralds and gold nuggets, paying other players, and a market
   where players sell things from their inventories (needs the mod on the server)
+- Music: your own `.ogg` and `.wav` files, with shuffle, repeat and a volume of its own
+- Voice Recorder: takes of up to ten minutes from your microphone, kept as `.wav` files
+- DynaStream: go live with camera, voice and music, or watch a player who is live (needs the mod
+  on the server)
+- DynaLock: locks on doors, trapdoors, gates, chests and other containers, opened from the phone
+  (needs the mod on the server)
 - DynaAPP Store: get more apps, which then appear on the second home page, and remove them again.
   Everything in it is free and ships with the mod; "downloading" is a short wait.
 - The list of 100 apps: the store's "100 apps" row opens the whole plan, in nine groups, with a
-  filter for what is ready and what is coming. 34 of the 100 can be opened or got today; the other 66
+  filter for what is ready and what is coming. 38 of the 100 can be opened or got today; the other 62
   are listed as SOON, and each says what it waits for. See [The 100 apps](#the-100-apps) below.
 - ChatGPT: **coming soon**. The store lists it, marked SOON, but it cannot be got or opened yet.
   The app and its small server in `backend/` are written and stay in the code; see
@@ -125,6 +146,11 @@ The shell scripts do the same in pieces, on macOS and Linux:
     preview/build.sh          # compile
     preview/run.sh serve      # interactive preview at http://localhost:8080
     preview/run.sh shots      # write a picture of every screen, update docs/preview.png
+
+For the newer apps the page has buttons of its own. Music plays three made-up tunes there (switch
+"Sound" on); "Alex goes live / stops" gives DynaStream somebody to watch; and under "DynaLock: a
+door and a chest" you crouch and right click, right click, or let Alex try, and a line below says
+what the door and the chest are doing.
 
 Checks of the logic (messages, DynaBook, calculator, text editing, saving, the games, screen time,
 wallpapers, the store and its apps, the world, filming and playing videos, the ChatGPT app against a
@@ -327,16 +353,90 @@ Social, and is not one of the 100 planned apps.
   watch, like and comment on what you post, and "A friend sends a video link" makes Steve send
   one. In the game this needs the Minecraft side that is not written yet (see Status).
 
+## Music, Voice Recorder, DynaStream and DynaLock
+
+![Music, the Voice Recorder, DynaStream and DynaLock](docs/media.png)
+
+**Music** plays files of your own; the mod brings no songs.
+
+- Put `.ogg` (Ogg Vorbis) or `.wav` files into `.minecraft/pocketphone/music`. The folder button in
+  the app's header opens that folder, the round arrow reads it again. A file named
+  `Artist - Title.ogg` is shown with both.
+- Play, pause, next, previous (after three seconds it starts the song again), a bar to jump within
+  the song, shuffle (every song once before one repeats), repeat all or one, and a volume of its
+  own. The music goes on with the phone put away, and a bar at the bottom of the list shows what
+  plays.
+- Only you hear it. When you are live, your viewers hear it too.
+- A song may be up to a quarter of an hour long; it is read whole into memory before it plays. MP3
+  files are not played: the game brings no reader for them. Convert them to .ogg.
+
+**Voice Recorder** records the microphone of your computer.
+
+- The red button starts and stops. A take is at most ten minutes long and is kept as a `.wav` file
+  (16 000 samples a second, one channel) in `.minecraft/pocketphone/recordings`, named
+  "Recording 1", "Recording 2" and so on. Tap a take to hear it; the pencil renames it, the bin
+  deletes it.
+- A call takes the microphone: the recording stops and is kept. It does not record while you are
+  live, and it says "No microphone found" where the computer has none.
+- It records your voice, not the sounds of the game.
+
+**DynaStream** is a live broadcast inside the server.
+
+- Type what you are up to and press **Go live**. Everybody who has the app open sees you in the
+  list, and the others get a notice. They see what your phone's camera sees, ten pictures a
+  second, and hear your microphone and your music. The stream goes on with the phone put away.
+- The bar at the bottom mutes the microphone, turns the camera round to yourself, and ends the
+  stream. You see how many watch, what they write, and their hearts.
+- Watching: tap a player in the list. You can write (80 characters) and send hearts.
+- A server carries at most 6 streams at a time and 24 viewers for each. Nothing is sent while
+  nobody watches. A stream is not recorded anywhere.
+- Not during a call, and not while the recorder runs.
+
+**DynaLock** locks doors, trapdoors, fence gates, chests, barrels, shulker boxes, furnaces, hoppers
+and the other blocks that hold things.
+
+![DynaLock in the real game: a locked chest, a door opened from the phone, the lock's page](docs/dynalock-game.png)
+
+- **Locking:** hold the phone, crouch, and right click the block. "Locked" appears above the
+  hotbar. A door is shut by the lock.
+- **Locked means locked for everybody, its owner too.** A right click does nothing but say
+  "Locked by <name>"; the owner then gets a notice that somebody tried. Nobody can break a locked
+  block, and hoppers, droppers and crafters neither take from a locked chest nor put into it. A
+  door that something else opens, a button or a villager, is shut again at once.
+- **Opening:** in DynaLock, tap the lock, choose for how long (10 seconds to an hour) and for whom:
+  everyone, only you, or one player who is on the server. With "everyone" a door swings open by
+  itself. When the time is up the door swings shut, a chest closes in the face of whoever looks
+  into it, and the lock holds again. "Lock now" ends it early.
+- Crouch and right click on a lock of your own takes the phone out at that lock's page. The pencil
+  gives a lock a name of your own; "Take the lock off" removes it.
+- Each player can have 40 locks. They are kept by the server in the world's folder
+  (`pocketphone/locks.json`) and hold while you are away. A lock whose block is destroyed all the
+  same, by an explosion or a piston, is taken off, and you are told.
+- Limits: explosions and pistons are not stopped. A double chest is locked as one; a single chest
+  that later gets a neighbour is not checked for it by hand. Players in creative mode cannot break
+  a locked block either; an operator who must get in can delete the lock from `locks.json` while
+  the server is stopped.
+
+What was tried, and where: the real game is started by GitHub on each of the three versions, and
+there a chest and a door were locked with the gesture, tried, opened from the phone and shut again
+by the clock; breaking was refused; a hopper under the locked chest got nothing; an .ogg sound of
+the game was read by Music; a stream was started and ended. That computer has neither loudspeaker
+nor microphone and only one player. So **hearing** music and recordings, **recording**, and a
+stream **watched by a second player** were tried only in the preview, where the same phone code
+runs against a pretend sound card and scripted players.
+
 ## The 100 apps
 
 The plan is in `Catalog.PLAN` (`src/client/java/.../phone/apps/Catalog.java`), one entry per app.
 An entry is either ready, and then it opens a real screen, or it names what it waits for. Nothing
 in the list pretends: a planned app has no Get button and shows no made-up data.
 
-Ready, already on every phone (16): Settings, App Store, Clock, Calculator, Notes, Compass (in GPS),
+Ready, already on every phone (22): Settings, App Store, Clock, Calculator, Notes, Compass (in GPS),
 Contacts, Messages, Voice Call (as Phone), Chirp (as DynaBook), Waypoints (in GPS), Weather, Camera, Gallery (as Photos),
-Video Recorder (in Camera), Themes & Wallpapers (in Settings). Where one of these does less than the
-plan says, its page in the list says what is there now.
+Video Recorder (in Camera), Themes & Wallpapers (in Settings), Bank (as DynaBank), Marketplace (as
+Shop), Music Player (as Music), Voice Recorder, Live Stream (as DynaStream), Smart Home (as
+DynaLock). Where one of these does less than the plan says, its page in the list says what is there
+now.
 
 Ready, in the store (16): Flashlight (Torch), Radar (Mob Checker), Pet Tracker (Mob Tracker), Block
 Snake (Snake), 2048 (Ore Merge), and written for this list:
@@ -356,13 +456,13 @@ Snake (Snake), 2048 (Ore Merge), and written for this list:
 | Death Log | Where and when you died, how long the items lie, and a button that saves the spot to GPS |
 | Pixel Paint | Four 16 x 16 pictures in the 16 dye colours |
 
-Waiting (68), by what they wait for:
+Waiting (62), by what they wait for:
 
-- A server that runs the mod (28): everything players share, such as Mail, Polls, Bank, Marketplace,
-  Auction House, Server Stats, the Admin Panel.
-- The link to the game (20): what must be read from Minecraft itself, such as Ore Sonar, Biome
-  Finder, Recipe Book, Gear Health, Status Effects, Ender Peek, Music Player.
-- New blocks and items (14): the twelve Smart Base apps, QR Scanner, Vending.
+- A server that runs the mod (25): everything players share, such as Mail, Polls, Auction House,
+  Server Stats, the Admin Panel.
+- The link to the game (18): what must be read from Minecraft itself, such as Ore Sonar, Biome
+  Finder, Recipe Book, Gear Health, Status Effects, Ender Peek.
+- New blocks and items (13): the other Smart Base apps, QR Scanner, Vending.
 - Nothing but work (6): File Manager, Translate, Enchantment Planner, Bestiary, Slime Pet, Trivia.
 
 Limits of the new apps: the Death Log records where and when, not the cause; Pixel Paint has no
@@ -516,7 +616,8 @@ On your own computer: `./gradlew build` (Java 25) makes `build/libs/pocketphone-
   the Bluetooth relay, the DynaTok videos)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
 - `src/main/java/...` (`PocketPhone`, `PhoneItem`, `PhonePackets`, `ServerSide`): the item, the packets,
-  and the server's side: who gets a phone, and the phone server of each world
+  and the server's side: who gets a phone, and the phone server of each world; `McLocks` and
+  `mixin/` are DynaLock in the world (the right click, breaking, hoppers)
 - `src/client/java/.../client`: the phone in the game: its screen, its drawing, and everything it asks of
   the game (`McHost`); `Mc` holds the few calls that differ between versions of the game
 - `src/gametest`: the phone tried in the real game

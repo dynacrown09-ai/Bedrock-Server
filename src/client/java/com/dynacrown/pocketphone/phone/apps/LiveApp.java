@@ -85,7 +85,7 @@ public final class LiveApp extends App {
 		g.gradient(0, 120, Phone.W, Phone.H - 120, 0x00000000, 0xD0000000);
 		lines(g, l.said(), BAR_Y - 28, 5);
 		if (l.viewers() == 0 && l.said().isEmpty()) Draw.textC(g, "Waiting for viewers..", Phone.W / 2, BAR_Y - 40, 0xC0FFFFFF);
-		Draw.textC(g, "Stays on with the phone away", Phone.W / 2, BAR_Y - 24, 0x90FFFFFF);
+		Draw.textC(g, "Stays on when put away", Phone.W / 2, BAR_Y - 24, 0x90FFFFFF);
 
 		boolean m = l.muted();
 		if (!m && l.hasMic() && l.myLevel() > 0.02f) Draw.circle(g, MIC_X, BAR_Y, 11 + Math.round(l.myLevel() * 4), 0x503CCB7F);
