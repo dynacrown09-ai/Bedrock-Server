@@ -40,3 +40,8 @@
 -p|net.minecraft.network.Connection|channelRead0|genericsFtw|PacketListener|class 
 -p|net.minecraft.client.multiplayer.ClientPacketListener|sendChat|sendCommand|sendUnattendedCommand
 -p|net.minecraft.commands.arguments.StringArgument|static|class 
+-p|net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket|.
+-p|net.minecraft.nbt.CompoundTag|public .*(getString|getStringOr)
+-p|net.minecraft.commands.CommandResultCallback|.
+-p|net.minecraft.client.gui.screens.dialog.DialogScreen|^  public|^  protected|class 
+-p|net.minecraft.client.gui.components.EditBox|public .*(getValue|setValue|class )

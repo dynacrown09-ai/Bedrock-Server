@@ -20,6 +20,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -137,6 +142,168 @@ public class LoginGameTest implements FabricClientGameTest {
 		return true;
 	}
 
+	// ------------------------------------------------------------------ the game's own dialog
+
+	/** A box or a button of the screen that is showing: what it is, what it says, and where. */
+	private record Part(String kind, String label, String value, int x, int y, int w, int h) {
+		boolean box() {
+			return kind.contains("EditBox");
+		}
+	}
+
+	private static void parts(List<? extends GuiEventListener> from, List<Part> to, int depth) {
+		for (GuiEventListener one : from) {
+			if (one instanceof AbstractWidget w) {
+				to.add(new Part(one.getClass().getSimpleName(), w.getMessage().getString(), one instanceof EditBox b ? b.getValue() : "", w.getX(), w.getY(), w.getWidth(), w.getHeight()));
+			}
+			if (one instanceof ContainerEventHandler more && depth < 6) parts(more.children(), to, depth + 1);
+		}
+	}
+
+	private static List<Part> parts(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			List<Part> out = new ArrayList<>();
+			Screen screen = RealmLoginClient.screen(mc);
+			if (screen != null) parts(screen.children(), out, 0);
+			return out;
+		});
+	}
+
+	private static List<Part> boxes(ClientGameTestContext context) {
+		List<Part> out = new ArrayList<>();
+		for (Part p : parts(context)) if (p.box()) out.add(p);
+		return out;
+	}
+
+	private static String screenName(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			Screen screen = RealmLoginClient.screen(mc);
+			return screen == null ? "(none)" : screen.getClass().getName();
+		});
+	}
+
+	/** The game's own dialog stands, with so many boxes to type in, and it is not this mod's screen. */
+	private static boolean dialog(ClientGameTestContext context, int boxes) {
+		return !showing(context) && screenName(context).toLowerCase(java.util.Locale.ROOT).contains("dialog") && boxes(context).size() == boxes;
+	}
+
+	private static boolean waitForDialog(ClientGameTestContext context, int ticks, int boxes) {
+		for (int i = 0; i < ticks; i++) {
+			if (dialog(context, boxes)) return true;
+			context.waitTicks(1);
+		}
+		return dialog(context, boxes);
+	}
+
+	private static void clickOn(ClientGameTestContext context, Part part) {
+		int[] at = context.computeOnClient(mc -> {
+			int scale = Math.max(1, mc.getWindow().getGuiScale());
+			return new int[] {(part.x() + part.w() / 2) * scale + scale / 2, (part.y() + part.h() / 2) * scale + scale / 2};
+		});
+		context.getInput().setCursorPos(at[0], at[1]);
+		context.waitTicks(2);
+		context.getInput().pressMouse(LEFT_BUTTON);
+		context.waitTicks(3);
+	}
+
+	/** Clicks the dialog's box of that number and types into it, with the real mouse and keys. What the box then holds. */
+	private static String typeInto(ClientGameTestContext context, int box, String text) {
+		List<Part> boxes = boxes(context);
+		if (box >= boxes.size()) return "(no such box)";
+		clickOn(context, boxes.get(box));
+		context.getInput().typeChars(text);
+		context.waitTicks(3);
+		boxes = boxes(context);
+		return box < boxes.size() ? boxes.get(box).value() : "(the box is gone)";
+	}
+
+	private static boolean press(ClientGameTestContext context, String label) {
+		for (Part p : parts(context)) {
+			if (!p.box() && p.label().contains(label)) {
+				clickOn(context, p);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static String state(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) return RealmLogin.dialogState(p.getUUID());
+			return "(nobody)";
+		});
+	}
+
+	/** A player whose game does not have the mod: the game's own dialog, and the commands. */
+	private void withoutTheMod(ClientGameTestContext context, TestSingleplayerContext world) {
+		// The server is told to treat this player as one without the mod, and forgets their password.
+		System.setProperty(RealmLogin.PLAIN, "true");
+		world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) RealmLogin.gate().accounts().remove(p.getUUID());
+			return 0;
+		});
+		say(context, true, "logout");
+		boolean up = waitForDialog(context, 200, 2);
+		note("without the mod: screen " + screenName(context) + "; " + state(world));
+		note("its parts: " + parts(context));
+		check("a new player without the mod gets the game's own dialog, with two boxes", up && held(world));
+		picture(context, "8-dialog-new-player");
+		if (!up) return;
+
+		context.getInput().pressKey(KEY_ESCAPE);
+		context.waitTicks(5);
+		check("Escape does not close the dialog", dialog(context, 2) && held(world));
+
+		// Two passwords that differ.
+		String one = typeInto(context, 0, GOOD);
+		String two = typeInto(context, 1, "other-pass7");
+		check("the real keys reach the dialog's boxes", one.equals(GOOD) && two.equals("other-pass7"));
+		if (!one.equals(GOOD) || !two.equals("other-pass7")) note("the boxes held: " + one.length() + " and " + two.length() + " letters");
+		picture(context, "9-dialog-typed");
+		check("the dialog has its button", press(context, "Create my password"));
+		context.waitTicks(10);
+		boolean back = waitForDialog(context, 200, 2);
+		check("two passwords that differ are refused, and the dialog comes back (" + state(world) + ")", back && held(world) && state(world).contains("not the same"));
+		picture(context, "10-dialog-not-the-same");
+
+		// The same twice.
+		typeInto(context, 0, GOOD);
+		typeInto(context, 1, GOOD);
+		press(context, "Create my password");
+		boolean in = false;
+		for (int i = 0; i < 300 && !in; i++) {
+			in = !held(world);
+			if (!in) context.waitTicks(1);
+		}
+		context.waitTicks(10);
+		check("a password typed twice in the dialog opens the gate, and the dialog goes (" + screenName(context) + ")", in && screenName(context).equals("(none)"));
+		check("it is written down", world.getServer().computeOnServer(server -> RealmLogin.gate() != null && RealmLogin.gate().accounts().size() == 1));
+		picture(context, "11-dialog-in");
+
+		// Coming again: one box, a wrong password, then the right one typed in chat as /login.
+		say(context, true, "logout");
+		boolean known = waitForDialog(context, 200, 1);
+		check("a known player without the mod gets the dialog with one box", known && held(world));
+		if (!known) {
+			note("screen " + screenName(context) + "; " + state(world) + "; parts " + parts(context));
+			return;
+		}
+		typeInto(context, 0, "wrong-pass1");
+		press(context, "Enter the realm");
+		context.waitTicks(10);
+		boolean refused = waitForDialog(context, 300, 1);
+		check("a wrong password in the dialog stays out (" + state(world) + ")", refused && held(world) && state(world).contains("Wrong password"));
+		picture(context, "12-dialog-wrong-password");
+		String sent = say(context, true, "login " + GOOD);
+		boolean typedIn = false;
+		for (int i = 0; i < 300 && !typedIn; i++) {
+			typedIn = !held(world);
+			if (!typedIn) context.waitTicks(1);
+		}
+		context.waitTicks(10);
+		check("/login typed in chat opens the gate too, and the dialog goes (" + screenName(context) + ")", sent.isEmpty() && typedIn && screenName(context).equals("(none)"));
+	}
+
 	private static String message(ClientGameTestContext context) {
 		return context.computeOnClient(mc -> {
 			LoginForm f = RealmLoginClient.form();
@@ -155,6 +322,7 @@ public class LoginGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		// A world of one's own asks nobody; for this test it does, as a server would.
 		System.setProperty(RealmLogin.EVERYWHERE, "true");
+		System.clearProperty(RealmLogin.PLAIN);
 		try {
 			Files.deleteIfExists(Path.of("config", "dynarealm-login", "passwords.txt"));
 		} catch (IOException e) {
@@ -305,6 +473,12 @@ public class LoginGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			picture(context, "7-in-again");
 			note("dropped in all: " + Guard.dropped() + " " + Guard.droppedByKind());
+
+			try {
+				withoutTheMod(context, world);
+			} finally {
+				System.clearProperty(RealmLogin.PLAIN);
+			}
 		} catch (Throwable t) {
 			// Not a check that failed: the game or the test itself broke off. Say so, never "all passed".
 			failed++;

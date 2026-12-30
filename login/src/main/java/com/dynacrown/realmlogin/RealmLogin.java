@@ -32,7 +32,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -50,14 +52,35 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Whoever joins the server stands before a gate until they have given their password: somebody
  * new chooses one, somebody known gives theirs. Until then the server takes nothing from them
- * (see {@link Guard}), nothing hurts them, and they stay where they stand. Players with this mod
- * get a screen for it; players without it type {@code /register} or {@code /login}.
+ * (see {@link Guard}), nothing hurts them, and they stay where they stand.
+ *
+ * <p>The mod is needed on the server only. A player's game needs nothing: it is shown the game's
+ * own dialog (see {@link Dialogs}), and {@code /register} and {@code /login} work as well. A
+ * player who does have the mod gets its own screen, with the picture, instead of the dialog.
  */
 public final class RealmLogin implements ModInitializer {
 	public static final String MOD_ID = "realmlogin";
 	public static final Logger LOGGER = LoggerFactory.getLogger("Dyna Realm sign-in");
 	/** Set by the test in the game, which has no server but its own world: ask there as well. */
 	public static final String EVERYWHERE = "realmlogin.everywhere";
+	/** Set by the test: treat every player as one whose game does not have this mod. */
+	public static final String PLAIN = "realmlogin.plain";
+
+	/** What is to be shown to a held player whose game does not have this mod. */
+	private static final class Ask {
+		/** The server's tick at which the dialog is to be shown; -1 when nothing is due. */
+		int showAt = -1;
+		/** The tick at which it was last shown; far back when never. */
+		int shownAt = -100000;
+		/** The player's game has said that it is done loading the world. */
+		volatile boolean loaded;
+		/** The dialog was shown after that. */
+		boolean sinceLoaded;
+		/** The player's game tried something a game with the dialog open cannot do: the dialog is gone. */
+		volatile boolean nudged;
+		/** What was wrong with the last password, for the dialog's red line. */
+		String error;
+	}
 
 	/** Where a held player stands, and stays. */
 	private record Spot(ServerLevel level, double x, double y, double z, float yRot, float xRot) {
@@ -70,6 +93,11 @@ public final class RealmLogin implements ModInitializer {
 	private static final Map<UUID, Spot> SPOTS = new ConcurrentHashMap<>();
 	/** The held players whose game has the screen; the others are told what to type. */
 	private static final Set<UUID> WITH_SCREEN = ConcurrentHashMap.newKeySet();
+	/** The held players whose game does not have it. */
+	private static final Map<UUID, Ask> ASKS = new ConcurrentHashMap<>();
+	/** False once this version of the game has refused the dialog: then chat tells what to type. */
+	private static volatile boolean dialogs = true;
+	private static volatile MinecraftServer running;
 	/** Passwords are stirred here, one after another, away from the game's own thread. */
 	private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Dyna Realm passwords");
@@ -101,8 +129,10 @@ public final class RealmLogin implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			gate = null;
 			broken = null;
+			running = null;
 			SPOTS.clear();
 			WITH_SCREEN.clear();
+			ASKS.clear();
 		});
 
 		// Held from the very first packet: the connection is made before the player is in the world.
@@ -171,6 +201,7 @@ public final class RealmLogin implements ModInitializer {
 	private static void starting(MinecraftServer server) {
 		gate = null;
 		broken = null;
+		running = server;
 		Path dir = FabricLoader.getInstance().getConfigDir().resolve("dynarealm-login");
 		Settings settings = Settings.load(dir.resolve("settings.properties"));
 		if (!server.isDedicatedServer() && !settings.ownWorlds && !Boolean.getBoolean(EVERYWHERE)) {
@@ -208,7 +239,7 @@ public final class RealmLogin implements ModInitializer {
 			for (java.lang.reflect.Method m : net.minecraft.network.protocol.PacketUtils.class.getDeclaredMethods()) names.add("PacketUtils." + m.getName());
 			for (java.lang.reflect.Method m : ServerGamePacketListenerImpl.class.getDeclaredMethods()) names.add(m.getName());
 			for (java.lang.reflect.Method m : net.minecraft.server.network.ServerCommonPacketListenerImpl.class.getDeclaredMethods()) names.add(m.getName());
-			for (String name : new String[] {"PacketUtils.ensureRunningOnSameThread", "handleChat", "handleChatCommand", "handleSignedChatCommand", "handleEditBook", "handleSignUpdate", "handleCustomPayload"}) {
+			for (String name : new String[] {"PacketUtils.ensureRunningOnSameThread", "handleChat", "handleChatCommand", "handleSignedChatCommand", "handleEditBook", "handleSignUpdate", "handleCustomPayload", "handleCustomClickAction"}) {
 				if (!names.contains(name)) missing.add(name);
 			}
 		} catch (RuntimeException | LinkageError e) {
@@ -230,28 +261,86 @@ public final class RealmLogin implements ModInitializer {
 			player.connection.disconnect(Component.literal("The sign-in of this server is out of order. Please tell the owner."));
 			return;
 		}
-		hold(g, player);
+		hold(g, player, true);
 	}
 
-	/** Puts a player before the gate where they stand, and tells them what is needed. */
-	private static void hold(Gate g, ServerPlayer player) {
+	/** Whether this player's game has the mod, and so its own screen. */
+	private static boolean hasScreen(ServerPlayer player) {
+		return !Boolean.getBoolean(PLAIN) && ServerPlayNetworking.canSend(player, LoginPackets.ToClient.TYPE);
+	}
+
+	/**
+	 * Puts a player before the gate where they stand, and tells them what is needed.
+	 *
+	 * @param joining true when the player's game is still loading the world
+	 */
+	private static void hold(Gate g, ServerPlayer player, boolean joining) {
 		UUID id = player.getUUID();
 		Gate.Need need = g.enter(id, name(player), System.currentTimeMillis());
 		SPOTS.put(id, new Spot(player.level(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
 		player.closeContainer();
-		if (ServerPlayNetworking.canSend(player, LoginPackets.ToClient.TYPE)) {
+		if (hasScreen(player)) {
 			WITH_SCREEN.add(id);
+			ASKS.remove(id);
 			sendNeed(g, player, need);
-		} else {
-			WITH_SCREEN.remove(id);
-			Settings s = g.settings();
-			player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 200, 20));
-			player.connection.send(new ClientboundSetTitleTextPacket(Component.literal(s.serverName).withStyle(ChatFormatting.GOLD)));
-			player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(whatToType(need))));
-			player.sendSystemMessage(Component.literal(need.register()
-				? "Welcome to " + s.serverName + "! You are new here. Choose a password (" + s.minLength + " to " + s.maxLength + " characters): type /register <password> <password>"
-				: "Welcome back to " + s.serverName + "! Type /login <password>").withStyle(ChatFormatting.GOLD));
+			return;
 		}
+		WITH_SCREEN.remove(id);
+		Settings s = g.settings();
+		// In chat as well: it is there to read should the dialog be closed, or not be shown at all.
+		player.sendSystemMessage(Component.literal(need.register()
+			? "Welcome to " + s.serverName + "! You are new here. Choose a password (" + s.minLength + " to " + s.maxLength + " characters): type /register <password> <password>"
+			: "Welcome back to " + s.serverName + "! Type /login <password>").withStyle(ChatFormatting.GOLD));
+		if (!dialogs) {
+			bigWords(player, s, need);
+			return;
+		}
+		// The dialog waits until the player's game has loaded the world (it says so), or five seconds:
+		// a game still showing "Loading terrain" has no place for it yet.
+		Ask ask = new Ask();
+		ask.loaded = !joining;
+		ask.showAt = ticks + (joining ? 100 : 2);
+		ASKS.put(id, ask);
+	}
+
+	/** For a game that takes no dialog: the server's name and what to type, large, in the middle of the screen. */
+	private static void bigWords(ServerPlayer player, Settings s, Gate.Need need) {
+		player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 200, 20));
+		player.connection.send(new ClientboundSetTitleTextPacket(Component.literal(s.serverName).withStyle(ChatFormatting.GOLD)));
+		player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(whatToType(need))));
+	}
+
+	/** Shows the dialog to a player whose game does not have the mod. */
+	private static void showDialog(MinecraftServer server, Gate g, ServerPlayer player, Ask ask) {
+		ask.showAt = -1;
+		ask.shownAt = ticks;
+		ask.nudged = false;
+		if (ask.loaded) ask.sinceLoaded = true;
+		Gate.Need need = g.need(player.getUUID(), System.currentTimeMillis());
+		if (need == null || !dialogs) return;
+		Settings s = g.settings();
+		if (Dialogs.show(server, player, s.serverName, name(player), need.register(), s.minLength, s.maxLength, need.secondsLeft(), ask.error)) return;
+		dialogs = false;
+		LOGGER.warn("This version of the game shows no sign-in dialog: players without the mod are told to type /register or /login instead");
+		bigWords(player, s, need);
+	}
+
+	/** Called by the guard, on the network's threads: the player's game has loaded the world. */
+	static void loaded(UUID id) {
+		Ask ask = ASKS.get(id);
+		if (ask != null) ask.loaded = true;
+	}
+
+	/** Called by the guard, on the network's threads: the player's game tried something it cannot do with the dialog open. */
+	static void nudged(UUID id) {
+		Ask ask = ASKS.get(id);
+		if (ask != null) ask.nudged = true;
+	}
+
+	/** For the test: whether dialogs work in this version, and what the last one said was wrong. */
+	public static String dialogState(UUID id) {
+		Ask ask = ASKS.get(id);
+		return (dialogs ? "dialogs work" : "no dialogs") + (ask == null ? "" : "; shown at tick " + ask.shownAt + " of " + ticks + (ask.error == null ? "" : "; said: " + ask.error));
 	}
 
 	private static String whatToType(Gate.Need need) {
@@ -264,7 +353,7 @@ public final class RealmLogin implements ModInitializer {
 	}
 
 	private static void send(ServerPlayer player, String text) {
-		if (ServerPlayNetworking.canSend(player, LoginPackets.ToClient.TYPE)) ServerPlayNetworking.send(player, new LoginPackets.ToClient(text));
+		if (hasScreen(player)) ServerPlayNetworking.send(player, new LoginPackets.ToClient(text));
 	}
 
 	private static void gone(ServerGamePacketListenerImpl handler) {
@@ -275,6 +364,7 @@ public final class RealmLogin implements ModInitializer {
 		if (g != null) g.leave(id);
 		SPOTS.remove(id);
 		WITH_SCREEN.remove(id);
+		ASKS.remove(id);
 	}
 
 	/** {@code /logout}: back before the gate, as on joining. */
@@ -282,7 +372,63 @@ public final class RealmLogin implements ModInitializer {
 		Gate g = gate;
 		if (g == null || broken != null) return;
 		g.hold(player.getUUID());
-		hold(g, player);
+		hold(g, player, false);
+	}
+
+	/**
+	 * A button of the dialog was pressed. Called by the mixin for everything a dialog sends, on the
+	 * network's thread; true when it was this mod's (or a held player's) and the game is not to see it.
+	 */
+	public static boolean fromDialog(Object listener, ServerboundCustomClickActionPacket packet) {
+		if (!(listener instanceof ServerGamePacketListenerImpl game)) return false;
+		Gate g = gate;
+		MinecraftServer server = running;
+		if (g == null || server == null) return false;
+		Identifier what = packet.id();
+		// Somebody else's dialog: a held player's is dropped like everything else of theirs.
+		if (!MOD_ID.equals(what.getNamespace())) return Guard.drops(listener, packet);
+		ServerPlayer player = game.player;
+		if (player == null) return true;
+		String path = what.getPath();
+		String password = "", again = "";
+		if (packet.payload().orElse(null) instanceof CompoundTag typed) {
+			password = typed.getStringOr(Dialogs.PASSWORD, "");
+			again = typed.getStringOr(Dialogs.AGAIN, "");
+		}
+		String first = password, second = again;
+		server.execute(() -> pressed(server, player, path, first, second));
+		return true;
+	}
+
+	private static void pressed(MinecraftServer server, ServerPlayer player, String button, String password, String again) {
+		Gate g = gate;
+		UUID id = player.getUUID();
+		if (g == null || !g.held(id)) {
+			// A dialog left over from before: away with it.
+			Dialogs.clear(server, player);
+			return;
+		}
+		if (Dialogs.LEAVE.equals(button)) {
+			player.connection.disconnect(Component.literal("See you soon!"));
+			return;
+		}
+		if (!Dialogs.SUBMIT.equals(button)) return;
+		Gate.Need need = g.need(id, System.currentTimeMillis());
+		if (need == null) return;
+		if (need.register() && !password.equals(again)) {
+			wrong(player, "The two are not the same. Type it again.");
+			return;
+		}
+		submit(server, player, need.register(), password);
+	}
+
+	/** Tells a player without the mod what was wrong: in the dialog, shown anew, and in chat. */
+	private static void wrong(ServerPlayer player, String why) {
+		player.sendSystemMessage(Component.literal(why).withStyle(ChatFormatting.RED));
+		Ask ask = ASKS.get(player.getUUID());
+		if (ask == null) return;
+		ask.error = why;
+		ask.showAt = ticks;
 	}
 
 	// ------------------------------------------------------------------ a password is given
@@ -356,8 +502,9 @@ public final class RealmLogin implements ModInitializer {
 				// Their own game may have let them fall or drift meanwhile: back to where the server kept them.
 				Spot spot = SPOTS.remove(id);
 				if (spot != null) put(player, spot);
-				WITH_SCREEN.remove(id);
 				send(player, Wire.join(Wire.OK, fresh ? Wire.REGISTER : Wire.LOGIN));
+				WITH_SCREEN.remove(id);
+				if (ASKS.remove(id) != null && dialogs) Dialogs.clear(server, player);
 				String realm = g.settings().serverName;
 				player.sendSystemMessage(Component.literal(fresh ? "Your password is kept. Welcome to " + realm + "!" : "Welcome back to " + realm + "!").withStyle(ChatFormatting.GOLD), true);
 				if (fresh) player.sendSystemMessage(Component.literal("You will be asked for your password each time you join. /changepassword <old> <new> changes it.").withStyle(ChatFormatting.GRAY));
@@ -365,7 +512,7 @@ public final class RealmLogin implements ModInitializer {
 			}
 			case ERROR -> {
 				if (WITH_SCREEN.contains(id)) send(player, Wire.join(Wire.ERROR, outcome.text(), outcome.triesLeft()));
-				else player.sendSystemMessage(Component.literal(outcome.text()).withStyle(ChatFormatting.RED));
+				else wrong(player, outcome.text());
 			}
 			case KICK -> {
 				LOGGER.info("{} was sent away: {}", name(player), outcome.text());
@@ -445,10 +592,26 @@ public final class RealmLogin implements ModInitializer {
 
 	private static void tick(MinecraftServer server) {
 		Gate g = gate;
-		if (g == null || g.waiting() == 0) return;
 		ticks++;
-		if (ticks % 20 != 0) return;
+		if (g == null || g.waiting() == 0) return;
 		long now = System.currentTimeMillis();
+		for (Map.Entry<UUID, Ask> e : ASKS.entrySet()) {
+			Ask ask = e.getValue();
+			ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+			if (player == null || !g.held(e.getKey())) {
+				ASKS.remove(e.getKey());
+				continue;
+			}
+			// Due; or the game has only now loaded the world; or the dialog is gone from the player's
+			// screen (they could click or type in chat). Not twice within two seconds: a click made
+			// just before the dialog arrived is still on its way.
+			boolean settled = ticks - ask.shownAt >= 40;
+			if (!settled) ask.nudged = false;
+			boolean due = ask.showAt >= 0 && (ticks >= ask.showAt || ask.loaded);
+			boolean lost = settled && (ask.nudged || (ask.loaded && !ask.sinceLoaded));
+			if (due || lost) showDialog(server, g, player, ask);
+		}
+		if (ticks % 20 != 0) return;
 		for (UUID id : g.late(now)) {
 			ServerPlayer player = server.getPlayerList().getPlayer(id);
 			if (player == null) {
@@ -471,7 +634,7 @@ public final class RealmLogin implements ModInitializer {
 			if (need == null) continue;
 			// Said again every few seconds: a screen that got lost comes back, and the time left stays true.
 			if (WITH_SCREEN.contains(id)) sendNeed(g, player, need);
-			else player.sendSystemMessage(Component.literal(whatToType(need) + "   (" + need.secondsLeft() + " s)").withStyle(ChatFormatting.GOLD), true);
+			else if (!dialogs) player.sendSystemMessage(Component.literal(whatToType(need) + "   (" + need.secondsLeft() + " s)").withStyle(ChatFormatting.GOLD), true);
 		}
 	}
 }

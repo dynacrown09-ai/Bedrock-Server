@@ -106,6 +106,11 @@ public final class RealmLoginClient implements ClientModInitializer {
 		return form;
 	}
 
+	/** For the test in the game: the screen that is showing, whoever's it is; null when none. */
+	public static Screen screen(Minecraft mc) {
+		return Mc.screen(mc);
+	}
+
 	/** For the test in the game: whether the sign-in screen is the one showing. */
 	public static boolean showing(Minecraft mc) {
 		return screen != null && Mc.screen(mc) == screen;

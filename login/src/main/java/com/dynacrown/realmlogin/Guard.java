@@ -19,7 +19,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  *
  * <p>Everything a game sends is asked about here before the server acts on it (see the mixins).
  * Of a held player only what keeps the connection alive is let through, the sign-in itself, and
- * the two commands with which somebody without the mod signs in. All else is dropped: moving,
+ * the two commands with which somebody signs in by typing. All else is dropped: moving,
  * digging, building, hitting, chests, chat, commands, and what other mods send. It is a list of
  * what is allowed, so whatever a later version of the game adds is refused until it is put here.
  */
@@ -34,6 +34,11 @@ public final class Guard {
 		"ServerboundChunkBatchReceivedPacket", "ServerboundClientTickEndPacket", "ServerboundChatAckPacket",
 		"ServerboundChatSessionUpdatePacket", "ServerboundResourcePackPacket", "ServerboundCookieResponsePacket",
 		"ServerboundConfigurationAcknowledgedPacket");
+	/** What only a player with no screen open can send: a click, a blow, a slot chosen, a line of chat. */
+	private static final Set<String> BY_HAND = Set.of(
+		"ServerboundSwingPacket", "ServerboundUseItemPacket", "ServerboundUseItemOnPacket", "ServerboundPlayerActionPacket",
+		"ServerboundInteractPacket", "ServerboundSetCarriedItemPacket", "ServerboundContainerClickPacket",
+		"ServerboundChatPacket", "ServerboundChatCommandPacket", "ServerboundChatCommandSignedPacket", "ServerboundCommandSuggestionPacket");
 	/** What a game says about the channels it listens on; the server needs it to know who has this mod. */
 	private static final Set<String> CHANNEL_TALK = Set.of("minecraft:register", "minecraft:unregister", "minecraft:brand");
 
@@ -52,9 +57,15 @@ public final class Guard {
 		if (gate == null) return false;
 		ServerPlayer player = game.player;
 		if (player == null || !gate.held(player.getUUID())) return false;
-		if (packet != null && allowed(packet)) return false;
+		String kind = packet == null ? "(chat, a command, a book or a sign)" : kind(packet);
+		if (packet != null && allowed(packet)) {
+			if (kind.equals("ServerboundPlayerLoadedPacket")) RealmLogin.loaded(player.getUUID());
+			return false;
+		}
 		DROPPED.incrementAndGet();
-		BY_KIND.computeIfAbsent(packet == null ? "(chat, a command, a book or a sign)" : kind(packet), k -> new AtomicInteger()).incrementAndGet();
+		BY_KIND.computeIfAbsent(kind, k -> new AtomicInteger()).incrementAndGet();
+		// With a dialog open a game cannot click, hit or chat. If it does, the dialog is gone: show it again.
+		if (packet == null || BY_HAND.contains(kind)) RealmLogin.nudged(player.getUUID());
 		return true;
 	}
 
