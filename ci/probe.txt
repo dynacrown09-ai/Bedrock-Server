@@ -1,18 +1,3 @@
--p|net.minecraft.client.renderer.texture.DynamicTexture|.
--p|net.minecraft.client.renderer.texture.AbstractTexture|.
--p|net.minecraft.client.renderer.texture.TextureManager|public
--p|com.mojang.blaze3d.platform.NativeImage|public|private .*(<init>|NativeImage\()
--p|com.mojang.blaze3d.platform.NativeImage$Format|.
--p|net.minecraft.client.Screenshot|.
--p|net.minecraft.client.KeyMapping|.
--p|net.minecraft.client.Options|public .*KeyMapping
--p|net.minecraft.client.DeltaTracker|.
--p|com.mojang.blaze3d.platform.Window|public .*(get|handle)
 -p|net.minecraft.client.gui.GuiGraphicsExtractor|public
--p|net.minecraft.client.gui.Gui|public
--p|net.minecraft.client.gui.screens.Screen|public|protected
--p|net.minecraft.client.Minecraft|public .*(getTextureManager|getWindow|getMainRenderTarget|screen|setScreen|options|gui|mouseHandler|keyboardHandler|getDeltaTracker|isPaused|getDebugOverlay|debugEntries)
--p|net.minecraft.client.MouseHandler|public
--p|com.mojang.blaze3d.pipeline.RenderTarget|public
--p|net.minecraft.client.player.LocalPlayer|public .*(input|isMoving|isHandsBusy)
--p|net.minecraft.client.gui.components.DebugScreenOverlay|public .*(showDebugScreen|isReducedDebugInfo)
+-p|net.minecraft.client.Minecraft|public .*(getTextureManager|getWindow|getMainRenderTarget)
+-p|com.mojang.blaze3d.pipeline.RenderTarget|.
