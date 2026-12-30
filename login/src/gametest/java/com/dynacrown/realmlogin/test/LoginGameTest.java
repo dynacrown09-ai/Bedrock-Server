@@ -192,7 +192,7 @@ public class LoginGameTest implements FabricClientGameTest {
 			if (!chat.isEmpty() || !command.isEmpty()) note("chat: " + chat + "; command: " + command);
 			int heardBefore = Poke.HEARD.get();
 			poke(context);
-			world.getServer().runCommand("damage @a 6");
+			world.getServer().runCommand("execute as @a run damage @s 6");
 			context.waitTicks(3);
 			double soon = onServer(world)[3];
 			context.waitTicks(27);
@@ -262,12 +262,17 @@ public class LoginGameTest implements FabricClientGameTest {
 			// Once in, the server listens again.
 			poke(context);
 			// Looked at right away: a well-fed player heals two points within a second.
-			world.getServer().runCommand("damage @a 6");
+			world.getServer().runCommand("execute as @a run damage @s 6");
 			context.waitTicks(3);
 			double hurt = onServer(world)[3];
 			check("and they can be hurt again (health " + before[3] + " -> " + hurt + ")", hurt < before[3]);
 			context.waitTicks(17);
 			check("another mod hears the player once they are in", Poke.HEARD.get() == heardBefore + 1);
+
+			// The owner's command is for the console: a player in the game cannot forget somebody's password.
+			say(context, true, "realmlogin reset Player0");
+			context.waitTicks(10);
+			check("a player cannot use the owner's command", world.getServer().computeOnServer(server -> RealmLogin.gate() != null && RealmLogin.gate().accounts().size() == 1));
 
 			// Coming again: /logout puts the player back before the gate, as joining does.
 			say(context, true, "logout");

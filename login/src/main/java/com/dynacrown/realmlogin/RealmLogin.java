@@ -145,16 +145,25 @@ public final class RealmLogin implements ModInitializer {
 				return 1;
 			})));
 			// For the owner, from the server's own console: a player who forgot their password chooses a new one.
-			dispatcher.register(Commands.literal("realmlogin").requires(source -> source.getEntity() == null)
+			// Who may use it is asked when it runs, not by "requires": from 26.4 the game takes only its own
+			// kinds of condition there, and those differ from version to version.
+			dispatcher.register(Commands.literal("realmlogin")
 				.then(Commands.literal("reset").then(Commands.argument("player", Args.word()).executes(c -> {
-					reset(c.getSource(), Args.text(c, "player"));
+					if (owner(c.getSource())) reset(c.getSource(), Args.text(c, "player"));
 					return 1;
 				})))
 				.then(Commands.literal("list").executes(c -> {
-					list(c.getSource());
+					if (owner(c.getSource())) list(c.getSource());
 					return 1;
 				})));
 		});
+	}
+
+	/** The server's console, and nobody in the game: whoever sits at the console owns the server. */
+	private static boolean owner(CommandSourceStack source) {
+		if (source.getEntity() == null) return true;
+		source.sendFailure(Component.literal("This is typed in the server's console, not in the game."));
+		return false;
 	}
 
 	// ------------------------------------------------------------------ the server starts

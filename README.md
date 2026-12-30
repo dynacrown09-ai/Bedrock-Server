@@ -482,6 +482,16 @@ The server and the app were laid out so these can be added without rebuilding wh
 - **Inventory:** the server accepts an `inventory` list in the game info; the phone does not read the
   inventory yet, because nothing in the phone does.
 
+## Dyna👑Realm sign-in
+
+A second mod in this repository, in the folder [`login`](login/README.md): the sign-in of the
+Dyna👑Realm server. Everybody who joins is asked for a password (a new player chooses one), and
+can do nothing at all until it is right. It is separate from Pocket Phone; either works without
+the other. Its jars are on a download page of their own,
+[Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login).
+
+![The sign-in screen](login/docs/1-new-player.jpg)
+
 ## Building the mod
 
 GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every
