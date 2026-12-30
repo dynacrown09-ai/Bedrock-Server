@@ -43,7 +43,7 @@ final class Dialogs {
 	}
 
 	private static String line(String s, String colour) {
-		return "{type:\"minecraft:plain_message\",contents:" + text(s, colour) + ",width:230}";
+		return "{type:\"minecraft:plain_message\",contents:" + text(s, colour) + ",width:310}";
 	}
 
 	private static String box(String key, String label, int longest) {
@@ -56,9 +56,10 @@ final class Dialogs {
 
 	/** The dialog, as the text the game reads. */
 	static String dialog(String realm, String player, boolean register, int shortest, int longest, int secondsLeft, String error, boolean withItem) {
-		String welcome = register ? "Welcome, " + player + "!" : "Welcome back, " + player + "!";
+		// Short lines: the whole dialog is to fit a small window without a bar to scroll it.
+		String welcome = register ? "Welcome, " + player + "! You are new here." : "Welcome back, " + player + "!";
 		String ask = register
-			? "You are new here. Choose a password (" + shortest + " to " + longest + " characters, no spaces): it guards your place in the realm."
+			? "Choose a password: " + shortest + " to " + longest + " characters, no spaces."
 			: "Type your password to enter the realm.";
 		StringBuilder body = new StringBuilder();
 		if (withItem) {
@@ -67,9 +68,9 @@ final class Dialogs {
 		} else {
 			body.append(line(welcome, "white"));
 		}
-		body.append(',').append(line(ask, "gray"));
+		body.append(',').append(line(ask, "white"));
 		if (error != null && !error.isEmpty()) body.append(',').append(line(error, "red"));
-		else body.append(',').append(line("You have " + time(secondsLeft) + ".   by Dynacrown\uD83D\uDC51", "dark_gray"));
+		else body.append(',').append(line("You have " + time(secondsLeft) + ".   by Dynacrown\uD83D\uDC51", "yellow"));
 
 		StringBuilder inputs = new StringBuilder(box(PASSWORD, "Password", longest));
 		if (register) inputs.append(',').append(box(AGAIN, "The same again", longest));

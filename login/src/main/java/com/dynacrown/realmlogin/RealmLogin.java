@@ -503,8 +503,11 @@ public final class RealmLogin implements ModInitializer {
 				Spot spot = SPOTS.remove(id);
 				if (spot != null) put(player, spot);
 				send(player, Wire.join(Wire.OK, fresh ? Wire.REGISTER : Wire.LOGIN));
-				WITH_SCREEN.remove(id);
-				if (ASKS.remove(id) != null && dialogs) Dialogs.clear(server, player);
+				// A game without the mod has the dialog up, or the "waiting" that follows its button: away with it.
+				// (Asked of WITH_SCREEN, not of ASKS: the tick may have cleared that already, the player being in.)
+				boolean plain = !WITH_SCREEN.remove(id);
+				ASKS.remove(id);
+				if (plain && dialogs) Dialogs.clear(server, player);
 				String realm = g.settings().serverName;
 				player.sendSystemMessage(Component.literal(fresh ? "Your password is kept. Welcome to " + realm + "!" : "Welcome back to " + realm + "!").withStyle(ChatFormatting.GOLD), true);
 				if (fresh) player.sendSystemMessage(Component.literal("You will be asked for your password each time you join. /changepassword <old> <new> changes it.").withStyle(ChatFormatting.GRAY));
