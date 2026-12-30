@@ -1,3 +1,30 @@
--p|net.minecraft.client.gui.GuiGraphicsExtractor|public
--p|net.minecraft.client.Minecraft|public .*(getTextureManager|getWindow|getMainRenderTarget)
--p|com.mojang.blaze3d.pipeline.RenderTarget|.
+-p|net.minecraft.world.level.block.Block|dropResources|popResource|updateOrDestroy|wasExploded|dropFromExplosion|playerDestroy|playerWillDestroy
+-p|net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase|onExplosionHit|getPistonPushReaction|affectNeighborsAfterRemoval|getDrops|spawnAfterBreak|neighborChanged|updateShape
+-p|net.minecraft.world.level.block.state.BlockBehaviour|onExplosionHit|getDrops|affectNeighborsAfterRemoval
+-p|net.minecraft.world.level.ServerExplosion|.
+-p|net.minecraft.world.level.Explosion|.
+-p|net.minecraft.world.level.block.piston.PistonBaseBlock|.
+-p|net.minecraft.world.level.block.piston.PistonStructureResolver|.
+-p|net.minecraft.world.level.Level|setBlock|removeBlock|destroyBlock|getGameTime|getServer|explode|isClientSide
+-p|net.minecraft.world.level.block.DoorBlock|.
+-p|net.minecraft.world.entity.vehicle.minecart.MinecartHopper|.
+-p|net.minecraft.world.entity.vehicle.MinecartHopper|.
+-p|net.minecraft.world.level.block.entity.HopperBlockEntity|.
+-p|net.minecraft.world.level.block.entity.Hopper|.
+-p|net.minecraft.world.level.block.DropperBlock|.
+-p|net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers|.
+-p|net.minecraft.world.entity.item.ItemEntity|public
+-p|net.minecraft.server.MinecraftServer|getTickCount|isSameThread
+-p|net.minecraft.server.level.ServerLevel|public .*(explode|getEntities|addFreshEntity|getServer|getAllEntities|destroyBlock|setBlock)
+-p|net.minecraft.world.level.block.TntBlock|.
+-p|net.minecraft.world.entity.item.PrimedTnt|.
+-p -c|net.minecraft.world.level.ServerExplosion|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.piston.PistonBaseBlock|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.state.BlockBehaviour|^  [a-z]|invoke
+-p -c|net.minecraft.world.entity.ai.goal.BreakDoorGoal|^  [a-z]|invoke
+-p -c|net.minecraft.world.entity.ai.behavior.InteractWithDoor|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.DoorBlock|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.TrapDoorBlock|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.FenceGateBlock|^  [a-z]|invoke
+-p -c|net.minecraft.world.level.block.DropperBlock|^  [a-z]|invoke
+-p -c|net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers|^  [a-z]|invoke
