@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.4.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.5.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -41,6 +41,32 @@ item, the right click, the clicks and the keys are checked, on each of the three
 chest, opens both from the phone, plays an .ogg file and starts a stream. Since 0.4.1 it goes at
 the locked chest and door the way mobs, redstone, TNT, a piston, a hopper on top and a hopper
 minecart do.
+
+**0.5.0** makes the phone's pictures finer. Server and players need the same version for calls,
+streams and DynaTok; the rest works as before.
+
+| | 0.4 | 0.5.0 |
+|---|---|---|
+| Video call, stream | 126 x 224 | 252 x 448 |
+| Video from the Camera | 126 x 224 | 252 x 448 |
+| Photo | at most 405 x 720 | the height of the game's window, up to 1215 x 2160 |
+| Viewfinder for photos, a photo in Photos | 126 x 224 | up to 504 x 896 |
+| Photo in a DynaBook post | 54 x 30, 16 shades a colour | 216 x 120, full colour |
+
+- Moving pictures travel and are kept as JPEG now. That is what pays for four times the pixels: a
+  call's picture of 252 x 448 takes about 8 to 14 kB, where the plain pixels would take 340 kB.
+  The phone squeezes harder when the line is slow and less when it is fast.
+- A large picture goes to the graphics card whole, as one texture, instead of thousands of small
+  coloured rectangles. So the phone shows as many of a picture's pixels as your monitor has for
+  it: on a 1080p monitor the phone is drawn four times its count, and a photo shows 504 x 896 of
+  its pixels.
+- Videos and photos from before still open. A video filmed with 0.5.0 does not play on a phone
+  with 0.4, and such a phone shows a 0.5.0 post without its photo.
+- Checked: the test in the real game (all three versions) films a video and reads it back as
+  252 x 448, and sees the camera's picture drawn as a texture. That game runs in a window of
+  854 x 480 without a graphics card, so it says nothing about how it looks or how fast it is on a
+  real one at 1080p. With the viewfinder open in PHOTO mode the phone reads the game's whole
+  picture 20 times a second; if that costs you frames, tell me and I make it coarser.
 
 **0.4.1** makes DynaLock hold against everything that is not a player's hand. In 0.4.0 a villager
 could open a locked door for a moment and walk through, a zombie could beat it down, TNT and
@@ -101,8 +127,9 @@ Friends List in 26.4.
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
 - Camera and Photos: full screen, a live viewfinder that shows what you look at right now, photos,
-  selfies, and videos of up to 20 seconds (20 pictures a second, upright, 126 x 224 pixels, kept
-  in the `videos` folder of the phone's data); Photos plays them back, full screen too
+  selfies, and videos of up to 20 seconds (20 pictures a second, upright, 252 x 448 pixels, kept
+  in the `videos` folder of the phone's data); Photos plays them back, full screen too. A photo
+  is as high as the game's window (up to 2160 pixels), cut upright
 - DynaBank and Shop: an account for emeralds and gold nuggets, paying other players, and a market
   where players sell things from their inventories (needs the mod on the server)
 - Music: your own `.ogg` and `.wav` files, with shuffle, repeat and a volume of its own
@@ -240,10 +267,11 @@ is drawn with the game's font.
   was showing, also over the lock screen, and can accept or decline; with the phone put away it
   rings and a notice says who. During a call the phone shows only the call; putting the phone away
   keeps the call going.
-- **Video.** Each phone films its player's view, 126 x 224 pixels, 20 times a second, and the
-  other phone shows it over the whole screen, one pixel of the picture for each pixel of the
-  phone; your own picture sits small in the corner. A picture travels in four strips. Buttons: microphone, camera on and off, front or back camera, hang up. Most pictures
-  travel as the difference from the one before, so a view that stands still costs almost nothing.
+- **Video.** Each phone films its player's view, 252 x 448 pixels, 20 times a second, and the
+  other phone shows it over the whole screen, four pixels of the picture for each pixel the
+  phone counts; your own picture sits small in the corner. Each picture is a JPEG, whole in
+  itself, cut into at most four packets; one that loses a packet is left out and the next one
+  shows. Buttons: microphone, camera on and off, front or back camera, hang up.
 - **The server** (`core/CallBook.java`) is only the exchange: it rings, says when a call starts
   and ends, and passes the pictures and the sound on, at most 24 pictures and 40 pieces of sound a second
   from one phone. It keeps nothing, and
@@ -348,16 +376,16 @@ Social, and is not one of the 100 planned apps.
   video.
 - **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
   21 MB each and 160 MB together, in `dynatok.json` and one file per video. It takes only what is
-  a video in the Camera's format (upright pictures of 126 x 224, or the older 216 x 120, at most 400 of them at 20 a second, nothing
+  a video in the Camera's format (upright JPEG pictures of 252 x 448, or the plain ones of before at 126 x 224 or 216 x 120, at most 400 of them at 20 a second, nothing
   before or after; the smaller and slower videos of earlier versions too), counts each
   player once as a viewer and never the author, lets only the author delete, and limits how often
   a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
   same way before it shows or saves anything.
-- "Videos" are what the phone's Camera films: the view of the world, 126 x 224 pixels, 20 pictures
-  a second (one for every tick of the game), up to 20 seconds, without sound. On the phone's
-  screen a video has 108 x 60 pixels of room, so the game shows all of it only where it draws the
-  phone at twice its size or more. Videos filmed before, at 108 x 60, at 54 x 30 or at 10 pictures
-  a second, still play. It is not a recording of the full game screen.
+- "Videos" are what the phone's Camera films: the view of the world, 252 x 448 pixels, 20 pictures
+  a second (one for every tick of the game), up to 20 seconds, without sound. The game shows all
+  of a video's pixels where it draws the phone at twice its count or more, which is any window
+  from about 520 pixels high. Videos filmed before, at 126 x 224, 216 x 120, 108 x 60, 54 x 30 or
+  at 10 pictures a second, still play. It is not a recording of the full game screen.
 - In the preview, Steve, Mina and Alex have four videos up, filmed in the pretend world. They
   watch, like and comment on what you post, and "A friend sends a video link" makes Steve send
   one. In the game this needs the Minecraft side that is not written yet (see Status).

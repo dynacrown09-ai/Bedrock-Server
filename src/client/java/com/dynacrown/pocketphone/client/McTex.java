@@ -210,15 +210,20 @@ final class McTex {
 		for (Slot s : slots) {
 			if (s != null && s.tex != null && s.px == px && s.w == w && s.h == h) return s;
 		}
-		Slot oldest = null;
+		// A picture that moves is a new array every time: it goes into the texture of its size that was
+		// drawn longest ago. One drawn in this frame already is on the screen and stays as it is.
+		Slot same = null, empty = null, oldest = null;
 		for (int i = 0; i < SLOTS; i++) {
 			if (slots[i] == null) slots[i] = new Slot(i);
 			Slot s = slots[i];
-			// One that holds nothing is taken first; one drawn in this frame already is on the screen and stays.
-			if (s.tex == null) return s;
-			if (s.frame != frame && (oldest == null || s.frame < oldest.frame)) oldest = s;
+			if (s.tex == null) {
+				if (empty == null) empty = s;
+			} else if (s.frame != frame) {
+				if (s.w == w && s.h == h && (same == null || s.frame < same.frame)) same = s;
+				if (oldest == null || s.frame < oldest.frame) oldest = s;
+			}
 		}
-		return oldest;
+		return same != null ? same : empty != null ? empty : oldest;
 	}
 
 	private static void fill(NativeImage img, int[] px, int w, int h) {
