@@ -10,6 +10,7 @@ const { getJson, download } = require('../core/net');
 const pkg = require('../package.json');
 
 const RELEASE_API = 'https://api.github.com/repos/dynacrown09-ai/Bedrock-Server/releases/tags/dynahost';
+const RELEASE_REF_API = 'https://api.github.com/repos/dynacrown09-ai/Bedrock-Server/git/ref/tags/dynahost';
 const RELEASE_URL = 'https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynahost';
 const ASSET_NAME = /^DynaHost-(Setup|Portable)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.exe$/;
 
@@ -75,8 +76,8 @@ function selectUpdate(release, current, kind) {
       // CI keeps the version at 1.0.0 for fixes. A build records its commit and time, so a
       // same-version release made later is still recognized without offering an older release.
       const mine = commit(current.commit);
-      const theirs = commit(release.target_commitish);
-      const different = mine && theirs ? !sameCommit(mine, theirs) : !mine;
+      const theirs = commit(release.taggedCommit);
+      const different = mine && theirs ? !sameCommit(mine, theirs) : false;
       const released = Date.parse(asset.updated_at || release.published_at || '');
       const built = Date.parse(current.builtAt || '');
       updateAvailable = !!different && Number.isFinite(released) && (!Number.isFinite(built) || released > built);
@@ -95,6 +96,17 @@ function selectUpdate(release, current, kind) {
     canInstall: !!asset && updateAvailable && !!sha256,
     message,
   };
+}
+
+/** The release target can be an old branch name; the tag is the build that was actually uploaded. */
+async function getTaggedCommit(fetchJson = getJson) {
+  let object = (await fetchJson(RELEASE_REF_API)).object;
+  for (let depth = 0; object && depth < 4; depth++) {
+    if (object.type === 'commit') return commit(object.sha);
+    if (object.type !== 'tag' || !object.url) return null;
+    object = (await fetchJson(object.url)).object;
+  }
+  return null;
 }
 
 const psQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
@@ -169,7 +181,14 @@ class AppUpdater {
     } catch (e) {
       throw new Error(`Could not check for DynaHost updates: ${e.message}`);
     }
-    this.selection = selectUpdate(release, this.current, this.kindName);
+    let taggedCommit = null;
+    try {
+      taggedCommit = await getTaggedCommit();
+    } catch {
+      // A newer version number needs no tag lookup. For a same-version build, withholding the
+      // update is safer than trusting the release's potentially stale target_commitish field.
+    }
+    this.selection = selectUpdate({ ...release, taggedCommit }, this.current, this.kindName);
     const result = this.publicResult();
     this.emit({ state: 'ready', ...result });
     return result;
@@ -226,4 +245,4 @@ class AppUpdater {
   }
 }
 
-module.exports = { AppUpdater, RELEASE_API, RELEASE_URL, readBuildInfo, compareVersions, selectUpdate, makeUpdateScript };
+module.exports = { AppUpdater, RELEASE_API, RELEASE_REF_API, RELEASE_URL, readBuildInfo, compareVersions, selectUpdate, getTaggedCommit, makeUpdateScript };

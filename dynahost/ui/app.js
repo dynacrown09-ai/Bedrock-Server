@@ -58,10 +58,14 @@ async function tryTo(work, button) {
   }
 }
 
-function sheet(title, content, buttons, narrow) {
-  const close = () => {
+function sheet(title, content, buttons, narrow, onClose) {
+  let closed = false;
+  const close = (result) => {
+    if (closed) return;
+    closed = true;
     $('modal').hidden = true;
     put($('modal'));
+    if (onClose) onClose(result);
   };
   const box = h('div', { class: 'sheet' + (narrow ? ' narrow' : ''), role: 'dialog', 'aria-label': title }, h('header', null, h('h2', null, title), h('button', { class: 'btn small', onclick: close, 'aria-label': 'Close' }, '✕')), h('div', { class: 'in' }, content), buttons ? h('footer', null, buttons(close)) : null);
   put($('modal'), box);
@@ -72,10 +76,16 @@ function sheet(title, content, buttons, narrow) {
 }
 function confirmBox(title, text, yes, danger) {
   return new Promise((resolve) => {
+    let answered = false;
+    const answer = (value) => {
+      if (answered) return;
+      answered = true;
+      resolve(value);
+    };
     sheet(title, h('p', null, text), (close) => [
-      h('button', { class: 'btn', onclick: () => (close(), resolve(false)) }, 'Cancel'),
-      h('button', { class: 'btn ' + (danger ? 'red' : 'gold'), onclick: () => (close(), resolve(true)) }, yes),
-    ], true);
+      h('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'),
+      h('button', { class: 'btn ' + (danger ? 'red' : 'gold'), onclick: () => close(true) }, yes),
+    ], true, (result) => answer(result === true));
   });
 }
 function askText(title, label, value, yes) {

@@ -1,12 +1,13 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { compareVersions, selectUpdate, makeUpdateScript } = require('../electron/updater');
+const { compareVersions, selectUpdate, getTaggedCommit, makeUpdateScript } = require('../electron/updater');
 
 const digest = 'sha256:' + '1'.repeat(64);
 const current = { version: '1.0.0', commit: 'a'.repeat(40), builtAt: '2026-01-01T00:00:00Z' };
 const release = (assets, extra = {}) => ({
-  target_commitish: 'b'.repeat(40),
+  target_commitish: 'stale-target-must-not-be-trusted',
+  taggedCommit: 'b'.repeat(40),
   published_at: '2026-02-01T00:00:00Z',
   assets: [
     { name: 'DynaHost-Setup-1.0.0.exe', updated_at: '2026-02-01T00:00:00Z', digest },
@@ -34,8 +35,12 @@ test('portable updates do not select the setup executable', () => {
 test('a later same-version release is recognized by its build commit', () => {
   const result = selectUpdate(release([]), current, 'setup');
   assert.equal(result.updateAvailable, true);
-  const same = selectUpdate(release([], { target_commitish: current.commit }), current, 'setup');
+  const same = selectUpdate(release([], { taggedCommit: current.commit }), current, 'setup');
   assert.equal(same.updateAvailable, false);
+  const staleTarget = selectUpdate(release([], { target_commitish: current.commit }), current, 'setup');
+  assert.equal(staleTarget.updateAvailable, true);
+  const unknown = selectUpdate(release([], { taggedCommit: null }), current, 'setup');
+  assert.equal(unknown.updateAvailable, false);
 });
 
 test('an older release is not offered as a downgrade', () => {
@@ -51,6 +56,16 @@ test('an update without a checksum is not installed', () => {
   assert.equal(result.updateAvailable, true);
   assert.equal(result.canInstall, false);
   assert.match(result.message, /checksum/i);
+});
+
+test('the updater reads the commit from lightweight and annotated release tags', async () => {
+  const sha = 'c'.repeat(40);
+  const lightweight = await getTaggedCommit(async () => ({ object: { type: 'commit', sha } }));
+  assert.equal(lightweight, sha);
+  const annotated = await getTaggedCommit(async (url) => url.includes('/git/tags/')
+    ? { object: { type: 'commit', sha } }
+    : { object: { type: 'tag', url: 'https://api.github.com/repos/example/repo/git/tags/tag' } });
+  assert.equal(annotated, sha);
 });
 
 test('the Windows helper replaces portable files and runs setup silently', () => {
