@@ -131,7 +131,8 @@ jobs:
             gh release create dynahost --title "DynaHost" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" && break
             sleep $((try * 4))
           done
-          gh release view dynahost --json assets --jq '.assets[].name' | grep -F -- ".exe" | while read -r old; do
+          # (No match is not an error: the page is empty the first time.)
+          { gh release view dynahost --json assets --jq '.assets[].name' | grep -F -- ".exe" || true; } | while read -r old; do
             gh release delete-asset dynahost "$old" -y || true
           done
           gh release upload dynahost release/DynaHost-Setup-*.exe release/DynaHost-Portable-*.exe --clobber
