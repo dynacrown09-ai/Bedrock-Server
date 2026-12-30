@@ -1,59 +1,18 @@
--p|net.minecraft.world.level.block.DoorBlock|public|static
--p|net.minecraft.world.level.block.TrapDoorBlock|public|static
--p|net.minecraft.world.level.block.FenceGateBlock|public|static
--p|net.minecraft.world.level.block.ChestBlock|public .*(TYPE|FACING|getConnected|getContainer|getMenuProvider)
--p|net.minecraft.world.level.block.state.properties.ChestType|.
--p|net.minecraft.world.level.block.state.properties.DoubleBlockHalf|.
--p|net.minecraft.world.level.block.state.properties.BlockStateProperties|OPEN|DOUBLE_BLOCK_HALF|CHEST_TYPE|HORIZONTAL_FACING|POWERED|ENABLED
--p|net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase|public .*(getBlock|is\(|isAir|hasBlockEntity|getMenuProvider)
--p|net.minecraft.world.level.block.state.StateHolder|public
--p|net.minecraft.world.level.block.Block|public .*(getName|getDescriptionId|asItem|defaultBlockState|UPDATE_)
--p|net.minecraft.world.level.block.entity.BlockEntity|public .*(getBlockPos|getLevel|getBlockState|getType|setChanged)
--p|net.minecraft.world.level.block.entity.BaseContainerBlockEntity|public
--p|net.minecraft.world.level.block.entity.HopperBlockEntity|static
--p|net.minecraft.world.level.block.entity.Hopper|.
--p|net.minecraft.world.Container|getContainerSize|getItem|setItem|isEmpty|interface
--p|net.minecraft.world.level.Level|public .*(getBlockState|getBlockEntity|setBlock|isLoaded|dimension|playSound|levelEvent|isClientSide|removeBlock|destroyBlock|getServer)
--p|net.minecraft.world.level.LevelReader|isLoaded|hasChunk
--p|net.minecraft.world.level.BlockGetter|getBlockState|getBlockEntity
--p|net.minecraft.world.level.LevelWriter|.
--p|net.minecraft.server.level.ServerLevel|public .*(getServer|dimension|players|isLoaded|isPositionEntityTicking|getPlayers|sendBlockUpdated|getChunkSource|playSound)
--p|net.minecraft.server.MinecraftServer|public .*(getAllLevels|getLevel|overworld|getPlayerList|levelKeys)
--p|net.minecraft.server.level.ServerPlayer|public .*(sendOverlayMessage|sendSystemMessage|displayClientMessage|closeContainer|connection|level\(|isCreative|containerMenu|gameMode|doCloseContainer)
--p|net.minecraft.world.entity.player.Player|public .*(containerMenu|inventoryMenu|isShiftKeyDown|isSecondaryUseActive|getItemInHand|getMainHandItem|isCreative|isSpectator|closeContainer|sendOverlayMessage|hasContainerOpen)
--p|net.minecraft.world.entity.Entity|public .*(isShiftKeyDown|isCrouching|level\(|distanceToSqr|blockPosition|getUUID)
--p|net.minecraft.world.entity.LivingEntity|public .*(getItemInHand|getMainHandItem|getOffhandItem|isHolding)
--p|net.minecraft.world.phys.BlockHitResult|public
--p|net.minecraft.world.InteractionResult|.
--p|net.minecraft.world.InteractionHand|.
--p|net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket|public
--p|net.minecraft.server.network.ServerGamePacketListenerImpl|public .*(send|player)
--p|net.minecraft.server.network.ServerCommonPacketListenerImpl|public .*send
--p|net.minecraft.core.BlockPos|public .*(above|below|relative|containing|immutable|asLong|of\()
--p|net.minecraft.core.registries.BuiltInRegistries|BLOCK |ITEM 
--p|net.minecraft.core.Registry|getKey|getValue|get\(
--p|net.minecraft.core.DefaultedRegistry|.
--p|net.minecraft.resources.Identifier|public .*(parse|tryParse|fromNamespaceAndPath|getPath|getNamespace|toString|withDefaultNamespace)
--p|net.minecraft.resources.ResourceKey|public
--p|net.minecraft.core.registries.Registries|DIMENSION|BLOCK 
--p|net.minecraft.sounds.SoundEvents|IRON_DOOR|IRON_TRAPDOOR|CHEST_LOCKED|UI_BUTTON_CLICK|NOTE_BLOCK_PLING|EXPERIENCE_ORB_PICKUP|LEVER_CLICK
--p|net.minecraft.sounds.SoundSource|.
--p|net.minecraft.world.inventory.AbstractContainerMenu|public .*(stillValid|removed|containerId)
--p|net.minecraft.world.inventory.ChestMenu|public
--p|net.minecraft.world.CompoundContainer|.
--p|net.minecraft.world.level.block.state.BlockState|.
--p|org.lwjgl.stb.STBVorbis|public static .*(stb_vorbis_decode_memory|stb_vorbis_decode_filename)
--p|org.lwjgl.system.MemoryUtil|public static .*(memAlloc\(|memFree\(|memAllocPointer|memShortBuffer|nmemFree|memAllocInt)
--p|org.lwjgl.system.MemoryStack|public .*(stackPush|mallocInt|mallocPointer|pointers|close)
--p|org.lwjgl.system.libc.LibCStdlib|public static .*free
--p|net.minecraft.util.Util|public static .*(getPlatform|getMillis|backgroundExecutor|ioPool)
--p|net.minecraft.util.Util$OS|public
--p|net.minecraft.client.Minecraft|public .*(gameMode|hitResult|startUseItem|getCameraEntity)
--p|net.minecraft.client.multiplayer.MultiPlayerGameMode|public
--p|net.minecraft.client.gui.screens.Screen|public .*(isPauseScreen|onClose|tick\()
--p|net.minecraft.world.level.block.ButtonBlock|public|static
--p|net.minecraft.world.level.block.LeverBlock|public|static
--p|net.minecraft.server.level.ServerPlayerGameMode|public
--p|net.minecraft.world.item.ItemStack|public .*(is\(|isEmpty|getItem|getCount|getHoverName)
--p|net.minecraft.world.item.Items|CHEST |HOPPER |OAK_DOOR |DIAMOND |IRON_DOOR 
--p|net.minecraft.world.level.block.Blocks|CHEST |HOPPER |OAK_DOOR |IRON_DOOR |BARREL |OAK_TRAPDOOR |OAK_FENCE_GATE |STONE 
+-p|net.minecraft.client.renderer.texture.DynamicTexture|.
+-p|net.minecraft.client.renderer.texture.AbstractTexture|.
+-p|net.minecraft.client.renderer.texture.TextureManager|public
+-p|com.mojang.blaze3d.platform.NativeImage|public|private .*(<init>|NativeImage\()
+-p|com.mojang.blaze3d.platform.NativeImage$Format|.
+-p|net.minecraft.client.Screenshot|.
+-p|net.minecraft.client.KeyMapping|.
+-p|net.minecraft.client.Options|public .*KeyMapping
+-p|net.minecraft.client.DeltaTracker|.
+-p|com.mojang.blaze3d.platform.Window|public .*(get|handle)
+-p|net.minecraft.client.gui.GuiGraphicsExtractor|public
+-p|net.minecraft.client.gui.Gui|public
+-p|net.minecraft.client.gui.screens.Screen|public|protected
+-p|net.minecraft.client.Minecraft|public .*(getTextureManager|getWindow|getMainRenderTarget|screen|setScreen|options|gui|mouseHandler|keyboardHandler|getDeltaTracker|isPaused|getDebugOverlay|debugEntries)
+-p|net.minecraft.client.MouseHandler|public
+-p|com.mojang.blaze3d.pipeline.RenderTarget|public
+-p|net.minecraft.client.player.LocalPlayer|public .*(input|isMoving|isHandsBusy)
+-p|net.minecraft.client.gui.components.DebugScreenOverlay|public .*(showDebugScreen|isReducedDebugInfo)
