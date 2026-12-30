@@ -392,6 +392,14 @@ public final class PreviewServer {
 				send(out, 204, null, NONE, close);
 			}
 			case "/poll" -> poll(rq, out, close);
+			case "/doors" -> {
+				// The door and the chest of the pretend world, for the page's DynaLock buttons.
+				byte[] text;
+				synchronized (LOCK) {
+					text = sim.host.doorsText().getBytes(StandardCharsets.UTF_8);
+				}
+				send(out, 200, "text/plain; charset=utf-8", text, close);
+			}
 			case "/clip" -> {
 				// What the phone copied last; the page puts it on the real clipboard.
 				byte[] text;
@@ -781,6 +789,10 @@ public final class PreviewServer {
 			}
 			case "walk" -> sim.host.moving = !sim.host.moving;
 			case "mob" -> sim.host.lurk();
+			case "golive" -> sim.host.friendGoesLive(FakeHost.ALEX, "Building my base");
+			case "use" -> sim.host.click(FakeHost.ME, arg, false);
+			case "lock" -> sim.host.click(FakeHost.ME, arg, true);
+			case "alex" -> sim.host.click(FakeHost.ALEX, arg, false);
 			default -> {
 				// unknown command from the page: ignore
 			}

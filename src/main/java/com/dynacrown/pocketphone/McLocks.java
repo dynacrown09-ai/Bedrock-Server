@@ -7,6 +7,7 @@ import com.dynacrown.pocketphone.core.LockBook;
 
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -106,10 +107,28 @@ public final class McLocks {
 		dimName = "";
 	}
 
+	/**
+	 * True when {@code lookup} is the place where Fabric and other mods ask for the things in a block,
+	 * and the block there has a lock. {@code state} may be null: then the world is asked.
+	 */
+	public static boolean keepsOut(Object lookup, Level level, BlockPos pos, BlockState state) {
+		LockBook locks = book.get();
+		if (locks == null || locks.count() == 0 || level == null || pos == null) return false;
+		try {
+			if (lookup != ItemStorage.SIDED) return false;
+			return locked(level, pos, state != null ? state : level.getBlockState(pos));
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+	}
+
 	/** True when the block at this place has a lock, open or not. Hoppers ask before they take or give. */
 	public static boolean locked(Level level, BlockPos pos, BlockState state) {
 		LockBook locks = book.get();
 		if (locks == null || locks.count() == 0 || level.isClientSide()) return false;
+		// The locks are kept by the server's own thread; whoever asks from another one is not answered.
+		MinecraftServer running = server.get();
+		if (running == null || !running.isSameThread()) return false;
 		try {
 			String dim = dim(level);
 			BlockPos at = place(locks, dim, pos, state);

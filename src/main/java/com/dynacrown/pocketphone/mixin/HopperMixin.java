@@ -14,8 +14,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A hopper under a locked chest would empty it, lock or no lock. Here a hopper (and a hopper
- * minecart) looks for the chest it takes from or gives to; a chest with a lock on it is not found.
+ * A hopper under a locked chest would empty it, lock or no lock. Here a hopper, a hopper minecart,
+ * a dropper or a crafter looks for the chest it takes from or gives to; a chest with a lock on it
+ * is not found. Fabric then looks a second time, in its own way: see {@link LookupMixin}.
  */
 @Mixin(HopperBlockEntity.class)
 public abstract class HopperMixin {

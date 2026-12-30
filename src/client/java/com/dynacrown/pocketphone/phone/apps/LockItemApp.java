@@ -155,17 +155,17 @@ public final class LockItemApp extends App {
 			button(g, mx, my, 10, OPEN_Y, Phone.W - 20, 17, "Lock now", Theme.RED, Theme.WHITE, this::shut);
 		} else {
 			g.text("OPEN FOR", 8, top + 60, Theme.DIM);
-			Draw.round(g, 8, SECS_Y, 30, 15, 4, Theme.CARD);
-			secs.render(g, 12, SECS_Y + 4, 22, phone.focused(secs), phone.ticks, Theme.TEXT);
-			hit(8, SECS_Y, 30, 15, () -> phone.focus(secs));
-			g.text("s", 40, SECS_Y + 4, Theme.SUB);
+			Draw.round(g, 6, SECS_Y, 26, 15, 4, Theme.CARD);
+			secs.render(g, 10, SECS_Y + 4, 20, phone.focused(secs), phone.ticks, Theme.TEXT);
+			hit(6, SECS_Y, 26, 15, () -> phone.focus(secs));
+			g.text("s", 34, SECS_Y + 4, Theme.SUB);
 			for (int i = 0; i < QUICK.length; i++) {
-				int x = 48 + i * 18, n = QUICK[i];
+				int x = 41 + i * 20, n = QUICK[i];
 				boolean on = seconds() == n;
-				boolean hot = over(mx, my, x, SECS_Y, 17, 15);
-				Draw.round(g, x, SECS_Y, 17, 15, 4, on ? accent() : hot ? Theme.CARD_HI : Theme.CARD);
-				Draw.textC(g, QUICK_NAMES[i], x + 9, SECS_Y + 4, on ? Theme.WHITE : Theme.SUB);
-				hit(x, SECS_Y, 17, 15, () -> {
+				boolean hot = over(mx, my, x, SECS_Y, 19, 15);
+				Draw.round(g, x, SECS_Y, 19, 15, 4, on ? accent() : hot ? Theme.CARD_HI : Theme.CARD);
+				Draw.textC(g, QUICK_NAMES[i], x + 10, SECS_Y + 4, on ? Theme.WHITE : Theme.SUB);
+				hit(x, SECS_Y, 19, 15, () -> {
 					phone.click();
 					seconds(n);
 				});

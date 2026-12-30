@@ -375,6 +375,7 @@ public final class Shots {
 		tok(sim);
 		calls(sim);
 		cloud(sim);
+		media(sim);
 		p.goHome();
 
 		// The whole preview: the phone held up in the world.
@@ -507,6 +508,88 @@ public final class Shots {
 		p.launch(app);
 		app.tab(false);
 		shot(sim, "b7-phone-recents", "Phone: recent calls");
+		p.goHome();
+	}
+
+	/** Music, the Voice Recorder, Stream and DynaLock. */
+	private static void media(Sim sim) throws IOException {
+		Phone p = sim.phone;
+		FakeHost h = sim.host;
+		p.goHome();
+		run(sim, 100);
+		h.demoSongs();
+		p.music.scan();
+		open(sim, new com.dynacrown.pocketphone.phone.apps.MusicApp());
+		run(sim, 50);
+		shot(sim, "d0-music", "Music: your own files");
+		p.music.play(0);
+		run(sim, 130);
+		p.launch(new com.dynacrown.pocketphone.phone.apps.MusicPlayApp());
+		run(sim, 4);
+		shot(sim, "d1-music-playing", "Music: a song plays");
+		p.music.pause();
+		p.goHome();
+
+		h.quietRoom = true;
+		com.dynacrown.pocketphone.phone.apps.RecorderApp rec = new com.dynacrown.pocketphone.phone.apps.RecorderApp();
+		open(sim, rec);
+		for (int take = 0; take < 3; take++) {
+			rec.toggle();
+			for (int i = 0; i < 50 + take * 35; i++) {
+				if (i % 16 == 3) h.micSay(FakeHost.hrmm(150 + 40 * (i % 3)));
+				run(sim, 1);
+			}
+			if (take == 2) shot(sim, "d2-recorder", "Voice Recorder: recording");
+			rec.toggle();
+			run(sim, 4);
+		}
+		run(sim, 80);
+		shot(sim, "d3-recorder-takes", "Voice Recorder: the takes");
+		p.goHome();
+
+		com.dynacrown.pocketphone.phone.apps.StreamApp stream = new com.dynacrown.pocketphone.phone.apps.StreamApp();
+		open(sim, stream);
+		h.friendGoesLive(FakeHost.ALEX, "Building my base");
+		run(sim, 100);
+		shot(sim, "d4-stream", "Stream: who is live");
+		stream.watch(FakeHost.ALEX);
+		run(sim, 70);
+		shot(sim, "d5-stream-watching", "Stream: watching Alex");
+		p.back();
+		run(sim, 5);
+		h.friendGoesLive(FakeHost.ALEX, "");
+		run(sim, 100);
+		p.live.clearNote();
+		stream.title("Mining trip");
+		stream.goLive();
+		run(sim, 260);
+		shot(sim, "d6-stream-live", "Stream: you are live");
+		p.live.stop();
+		run(sim, 100);
+		p.live.clearNote();
+		p.goHome();
+
+		h.use(FakeHost.ME, "door", true);
+		run(sim, 5);
+		h.use(FakeHost.ME, "chest", true);
+		run(sim, 100);
+		open(sim, new com.dynacrown.pocketphone.phone.apps.LockApp());
+		run(sim, 3);
+		shot(sim, "d7-dynalock", "DynaLock: your locks");
+		if (!p.locks.locks().isEmpty()) {
+			long id = p.locks.locks().get(0).id;
+			for (com.dynacrown.pocketphone.phone.Locks.Lock l : p.locks.locks()) if (l.swings) id = l.id;
+			com.dynacrown.pocketphone.phone.apps.LockItemApp item = new com.dynacrown.pocketphone.phone.apps.LockItemApp(id);
+			p.launch(item);
+			run(sim, 3);
+			shot(sim, "d8-dynalock-door", "DynaLock: a locked door");
+			item.seconds(30);
+			item.open();
+			run(sim, 6);
+			shot(sim, "d9-dynalock-open", "DynaLock: open for 30 seconds");
+			item.shut();
+			run(sim, 6);
+		}
 		p.goHome();
 	}
 
@@ -812,7 +895,7 @@ public final class Shots {
 		Graphics2D g = sheet.createGraphics();
 		g.setColor(new Color(0x15171C));
 		g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
-		label(sheet, "Pocket Phone 0.3.0 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
+		label(sheet, "Pocket Phone 0.4.0 - preview of every screen (DynaBook first)", pad, 22, 4, 0xFFFFFFFF);
 		label(sheet, "Drawn by the same code that runs in the game. Lettering here is a stand-in for Minecraft's own font.", pad, 66, 2, 0xFF9BA4B5);
 		for (int i = 0; i < IMAGES.size(); i++) {
 			int x = pad + (i % cols) * (cw + pad);

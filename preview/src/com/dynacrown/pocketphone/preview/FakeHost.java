@@ -748,6 +748,43 @@ final class FakeHost implements Host {
 		return "used";
 	}
 
+	/** What the last click on a block of the pretend world did, in words, for the page. */
+	String lastUse = "";
+
+	/** A click from the page: {@code who} right clicks the block {@code key}, crouching with the phone or not. */
+	void click(String who, String key, boolean crouchWithPhone) {
+		FakeBlock b = blocks.get(key);
+		if (b == null) return;
+		String name = who.equals(ME) ? "You" : who.equals(ALEX) ? "Alex" : "Somebody";
+		String what = b.title.toLowerCase(java.util.Locale.ROOT);
+		overlay.remove(who);
+		String did = use(who, key, crouchWithPhone);
+		String told = overlay.get(who);
+		if (did.equals("used")) lastUse = name + (b.swings ? (b.open ? " opened the " : " shut the ") + what : " looked into the " + what) + ".";
+		else if (told != null) lastUse = name + (who.equals(ME) ? " were" : " was") + " told: \"" + told + "\"";
+		else if (did.equals("stopped")) lastUse = who.equals(ME) ? "The phone shows that lock." : name + " was stopped.";
+		else lastUse = "Nothing happened.";
+	}
+
+	/** The door and the chest of the pretend world, one line each, for the page. */
+	String doorsText() {
+		StringBuilder s = new StringBuilder();
+		// The server's clock, which need not be the phone's.
+		long now = nowMillis() + skew;
+		for (String key : new String[] {"door", "chest"}) {
+			FakeBlock b = blocks.get(key);
+			if (b == null) continue;
+			com.dynacrown.pocketphone.core.LockBook.Lock l = book.locks.at(b.dim, b.x, b.y, b.z);
+			s.append(b.title).append(": ");
+			if (l == null) s.append("no lock");
+			else if (l.until > now) s.append("open for ").append(l.who.isEmpty() ? "everybody" : l.whoName).append(", ").append(Math.max(1, (l.until - now + 999) / 1000)).append(" s left");
+			else s.append("locked by ").append(l.owner.equals(ME) ? "you" : l.ownerName);
+			if (b.swings) s.append(b.open ? ", stands open" : ", shut");
+			s.append('\n');
+		}
+		return s.append(lastUse).toString();
+	}
+
 	/** The block is destroyed: blown up, say. */
 	void destroy(String key) {
 		blocks.remove(key);

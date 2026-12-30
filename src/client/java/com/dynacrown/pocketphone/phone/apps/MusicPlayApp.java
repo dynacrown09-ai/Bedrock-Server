@@ -18,7 +18,7 @@ public final class MusicPlayApp extends App {
 	public static final int SEEK_X = 12, SEEK_W = Phone.W - 24, SEEK_Y = Phone.TOP + 110;
 	public static final int KEYS_Y = Phone.TOP + 141;
 	public static final int SHUFFLE_X = 15, PREV_X = 39, PLAY_X = Phone.W / 2, NEXT_X = Phone.W - 39, REPEAT_X = Phone.W - 15;
-	public static final int VOL_Y = Phone.TOP + 166, VOL_X = 24, VOL_W = Phone.W - 48;
+	public static final int VOL_Y = Phone.TOP + 166, VOL_X = 22, VOL_W = Phone.W - 54;
 	private static final int[][] TINTS = {
 		{0xFFFF7A59, 0xFFB81E5A}, {0xFF5B8CFF, 0xFF3A2BB8}, {0xFF35D6C2, 0xFF0E6F8A}, {0xFFFFC14A, 0xFFE0661E},
 		{0xFFB48CFF, 0xFF5A2FC8}, {0xFF6BE08A, 0xFF138A6A}, {0xFFFF8FB0, 0xFF9B3FE0}, {0xFF7AC8FF, 0xFF1E56D6},

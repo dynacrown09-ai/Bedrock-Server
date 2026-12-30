@@ -3,7 +3,9 @@
 	"package": "com.dynacrown.pocketphone.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"HopperMixin"
+		"HopperMixin",
+		"LookupMixin",
+		"LookupCacheMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

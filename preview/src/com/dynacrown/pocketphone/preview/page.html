@@ -53,6 +53,8 @@
 
     <p><b>DynaTok:</b> get it from the store. Film a video with the Camera, then tap <kbd>+</kbd> to post it; Alex, Steve and Mina watch, like and comment. <kbd>&darr;</kbd> or a swipe up shows the next video. &ldquo;Send&rdquo; copies a link or sends it to a friend; press &ldquo;A friend sends a video link&rdquo; below and tap the link in Messages.</p>
 
+    <p><b>Music, Voice Recorder, Stream and DynaLock</b> are on the home screen. Music plays three made-up tunes here (switch &ldquo;Sound&rdquo; on to hear them); in the game it plays the .ogg and .wav files you put in its folder. The Voice Recorder records your microphone, or silence when the page has none. In Stream, &ldquo;Go live&rdquo; shows your camera to the others; press &ldquo;Alex goes live&rdquo; below and watch hers. For DynaLock use the buttons below: crouch + right click puts a lock on, and then nobody gets in, you neither, until you open it from the app.</p>
+
     <label for="kb">Typing on a touch screen? Tap here and type:</label>
     <input id="kb" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="text goes to the phone">
 
@@ -69,7 +71,18 @@
       <button id="say" title="For when you have no microphone: a test sound is spoken into the phone during a call">Speak a test sound</button>
       <button data-cmd="signal">Server mod on/off</button>
       <button data-cmd="mob">A monster sneaks up</button>
+      <button data-cmd="golive">Alex goes live / stops</button>
     </div>
+    <h2>DynaLock: a door and a chest</h2>
+    <div class="row">
+      <button data-cmd="lock door" title="In the game: crouch and right click the door with the phone in your hand">Crouch + right click the door</button>
+      <button data-cmd="use door">Right click the door</button>
+      <button data-cmd="alex door">Alex tries the door</button>
+      <button data-cmd="lock chest" title="In the game: crouch and right click the chest with the phone in your hand">Crouch + right click the chest</button>
+      <button data-cmd="use chest">Right click the chest</button>
+      <button data-cmd="alex chest">Alex tries the chest</button>
+    </div>
+    <div id="doors" role="status" style="white-space:pre-line;color:#9ba4b5;font-size:13px;margin-top:8px;min-height:4.2em"></div>
     <h2>Time of day</h2>
     <div class="row">
       <button data-cmd="time 1000">Morning</button>
@@ -914,6 +927,20 @@
   kb.addEventListener('keydown', e => {
     if (KEYS[e.key] && e.key !== 'Tab' && e.key !== 'Escape') { send('key ' + KEYS[e.key]); e.preventDefault(); }
   });
+
+  // ---- the door and the chest: what the pretend world says about them
+  const doorsBox = document.getElementById('doors');
+  if (doorsBox) {
+    const ask = async () => {
+      try {
+        const res = await fetch(base + 'doors', { cache: 'no-store' });
+        if (res.ok) { const t = await res.text(); if (doorsBox.textContent !== t) doorsBox.textContent = t; }
+      } catch (e) { /* the status line reports lost contact */ }
+    };
+    setInterval(ask, 1000);
+    ask();
+    document.querySelectorAll('button[data-cmd^="lock "], button[data-cmd^="use "], button[data-cmd^="alex "]').forEach(b => b.addEventListener('click', () => setTimeout(ask, 250)));
+  }
 
   document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', () => { send(b.dataset.cmd); canvas.focus(); }));
 
