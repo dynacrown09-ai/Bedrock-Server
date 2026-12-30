@@ -115,7 +115,9 @@ const PROVIDERS = {
       const loader = (loaders.find((l) => l.loader && l.loader.stable) || loaders[0] || {}).loader;
       const installer = installers.find((i) => i.stable) || installers[0];
       if (!loader || !installer) throw new Error(`Fabric has no loader for Minecraft ${version} yet.`);
-      return { url: `https://meta.fabricmc.net/v2/versions/loader/${version}/${loader.version}/${installer.version}/server/jar`, check: null, build: loader.version };
+      // The launcher and installer versions both affect the jar. Including both makes a Fabric
+      // installer update replace an old cached launcher instead of keeping the broken one forever.
+      return { url: `https://meta.fabricmc.net/v2/versions/loader/${version}/${loader.version}/${installer.version}/server/jar`, check: null, build: `${loader.version}+${installer.version}` };
     },
   },
   neoforge: {

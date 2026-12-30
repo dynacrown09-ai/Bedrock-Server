@@ -39,6 +39,7 @@ const TROUBLE = [
   [/Incompatible mods? found|Mod resolution (?:failed|encountered)|Missing or unsupported mandatory dependencies|requires (?:any )?version .* of .*, which is missing/i, 'A mod does not fit: it is made for another version, or a mod it needs is missing. The lines above name it. Switch it off under Add-ons.'],
   [/Could not load '?plugins[\\/]|Error occurred while enabling|UnknownDependencyException|InvalidPluginException/i, 'A plugin could not be loaded. The lines above name it. Switch it off under Add-ons, or get the version made for this Minecraft.'],
   [/Failed to load level|Exception reading .*level\.dat|Failed to load datapacks|corrupt/i, 'The world could not be read: it may be damaged. Put back a backup under Backups.'],
+  [/Failed to setup fabric server|launchermeta\.mojang\.com|SocketTimeoutException/i, 'Fabric could not reach Mojang. Check your VPN, proxy or firewall, or try another network; Java must be allowed to use your configured proxy.'],
   [/Failed to download|UnknownHostException|Could not resolve host|Connection timed out/i, 'The server wanted to fetch something from the internet and could not. Check the connection and start it again.'],
 ];
 
@@ -259,6 +260,7 @@ class Manager extends EventEmitter {
         meta.build = got.build;
         if (provider.installer && !this.demo) await this.runInstaller(s);
       }
+      await this.ensureFabricVanilla(s);
       if (!this.demo) {
         const feature = meta.java || javaFor(meta.version);
         this.progress(s, `Getting Java ${feature} ready`);
@@ -287,6 +289,26 @@ class Manager extends EventEmitter {
       this.setState(s, 'broken', e.message);
       throw e;
     }
+  }
+
+  /**
+   * Fabric's launcher normally asks Mojang for the vanilla server itself. Some networks can reach
+   * DynaHost's services but not that direct Java connection. Put the vanilla jar where Fabric
+   * expects it, using DynaHost's own verified downloader, so setup does not depend on that request.
+   */
+  async ensureFabricVanilla(s) {
+    if (this.demo || s.meta.software !== 'fabric') return null;
+    const dest = path.resolve(s.dir, '.fabric', 'server', `${s.meta.version}-server.jar`);
+    if (fs.existsSync(dest) && fs.statSync(dest).size > 0) return dest;
+    this.progress(s, `Downloading Minecraft ${s.meta.version} for Fabric`);
+    await this.software.fetch(
+      'vanilla',
+      s.meta.version,
+      dest,
+      (done, total) => this.progress(s, `Downloading Minecraft ${s.meta.version} for Fabric`, done, total),
+      this.downloadRetry(s),
+    );
+    return dest;
   }
 
   /** NeoForge comes as an installer that builds the server in its folder. */
@@ -322,7 +344,13 @@ class Manager extends EventEmitter {
     }
     const feature = meta.java || javaFor(meta.version);
     const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total), this.downloadRetry(s));
+    const fabricVanilla = await this.ensureFabricVanilla(s);
     const args = [`-Xms${Math.min(1024, meta.ram)}M`, `-Xmx${meta.ram}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dterminal.jline=false', '-Dterminal.ansi=false'];
+    if (fabricVanilla) {
+      // Use the Windows proxy when one is configured, and tell newer Fabric launchers to use
+      // the vanilla jar already placed in .fabric/server instead of asking Mojang again.
+      args.push('-Djava.net.useSystemProxies=true', `-Dfabric.installer.server.gameJar=${fabricVanilla}`);
+    }
     if (meta.software === 'neoforge') {
       const file = `libraries/net/neoforged/neoforge/${meta.build}/${process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt'}`;
       if (!fs.existsSync(path.join(dir, file))) throw new Error('The NeoForge server is not built yet. Use "Download again" in Settings.');
