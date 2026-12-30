@@ -486,8 +486,8 @@ The server and the app were laid out so these can be added without rebuilding wh
 
 A second mod in this repository, in the folder [`login`](login/README.md): the sign-in of the
 Dyna👑Realm server. Everybody who joins is asked for a password (a new player chooses one), and
-can do nothing at all until it is right. It is separate from Pocket Phone; either works without
-the other. Its jars are on a download page of their own,
+can do nothing at all until it is right. It goes on the server only: players need no mod. It is
+separate from Pocket Phone; either works without the other. Its jars are on a download page of their own,
 [Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login).
 
 ![The sign-in screen](login/docs/1-new-player.jpg)

@@ -240,7 +240,8 @@ jobs:
           Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.4 or 26.4.1).
 
           **On the server:** Fabric Loader, Fabric API and this jar in the `mods` folder.
-          **For each player:** the same jar in their own `mods` folder shows the sign-in screen with its picture. A player without it can still sign in, by typing `/register <password> <password>` or `/login <password>`.
+          **For the players: nothing.** It is a server-side mod. The game shows them a dialog that asks for the password; `/register <password> <password>` and `/login <password>` work as well.
+          A player who likes may put the same jar in their own `mods` folder: they then get the mod's own screen, with its picture, instead of the dialog.
 
           The passwords are kept on the server in `config/dynarealm-login/passwords.txt`, never as they were typed. `config/dynarealm-login/settings.properties` holds the server's name, the time to sign in and the number of tries.
 

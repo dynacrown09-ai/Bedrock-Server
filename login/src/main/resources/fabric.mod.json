@@ -3,7 +3,7 @@
 	"id": "realmlogin",
 	"version": "${version}",
 	"name": "Dyna Realm Sign-in",
-	"description": "Dyna👑Realm asks everybody for their password: a new player chooses one, a known player gives theirs, and until then nobody moves or does a thing. By Dynacrown👑",
+	"description": "Dyna👑Realm asks everybody for their password: a new player chooses one, a known player gives theirs, and until then nobody moves or does a thing. Needed on the server only: players need no mod. By Dynacrown👑",
 	"authors": [
 		"Dynacrown👑"
 	],

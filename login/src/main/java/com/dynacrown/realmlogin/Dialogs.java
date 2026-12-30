@@ -1,7 +1,5 @@
 package com.dynacrown.realmlogin;
 
-import java.util.UUID;
-
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -90,14 +88,31 @@ final class Dialogs {
 	}
 
 	/**
+	 * The start of a command about one player. A plain name is given as it is. A name with other
+	 * signs in it (some servers let in players of other editions under such names) could not be
+	 * written into a command safely, so the command is run "as" that player and names them "@s".
+	 * (The player's number alone will not do: the game takes that for "any creature" and refuses.)
+	 */
+	private static String about(ServerPlayer player, String command, String rest) {
+		String name = player.getGameProfile().name();
+		if (plain(name)) return "dialog " + command + " " + name + rest;
+		return "execute as " + player.getUUID() + " run dialog " + command + " @s" + rest;
+	}
+
+	private static boolean plain(String name) {
+		return name != null && name.matches("[A-Za-z0-9_]{1,16}");
+	}
+
+	/**
 	 * Shows the dialog to one player. False when this version of the game would not take it; the
 	 * caller then tells the player what to type in chat instead.
 	 */
 	static boolean show(MinecraftServer server, ServerPlayer player, String realm, String name, boolean register, int shortest, int longest, int secondsLeft, String error) {
-		UUID id = player.getUUID();
 		while (plainer < 2) {
-			String command = "dialog show " + id + " " + dialog(realm, name, register, shortest, longest, secondsLeft, error, plainer == 0);
+			String command = about(player, "show", " " + dialog(realm, name, register, shortest, longest, secondsLeft, error, plainer == 0));
 			if (run(server, command, true)) return true;
+			// Run "as" a player, a command does not always say how it went: no news is not bad news there.
+			if (!plain(player.getGameProfile().name())) return true;
 			// Once more, aloud: the reason goes to the server's log, where the owner can read it.
 			RealmLogin.LOGGER.warn("This version of the game did not take the sign-in dialog ({}). What it said:", plainer == 0 ? "with the pickaxe" : "words only");
 			run(server, command, false);
@@ -108,7 +123,7 @@ final class Dialogs {
 
 	/** Takes the dialog, or the "waiting" that follows a press of its button, off the player's screen. */
 	static void clear(MinecraftServer server, ServerPlayer player) {
-		run(server, "dialog clear " + player.getUUID(), true);
+		run(server, about(player, "clear", ""), true);
 	}
 
 	private static boolean run(MinecraftServer server, String command, boolean quietly) {
