@@ -173,7 +173,12 @@ final class CallTest {
 		ticks(sim, 1);
 		p.key(Key.ESCAPE);
 		ticks(sim, 2);
-		eq("large: Escape puts the phone away too", true, !sim.open && p.callInPocket());
+		eq("large: Escape puts the phone away too", true, !sim.open && p.callInPocket() && !p.filling());
+		sim.openPhone();
+		ticks(sim, 2);
+		eq("large: taken out again after Escape, the call is small", "true false", p.canFill() + " " + p.filling());
+		sim.closePhone();
+		ticks(sim, 2);
 		sim.key(Key.S);
 		ticks(sim, 1);
 		sim.host.friendHangsUp();

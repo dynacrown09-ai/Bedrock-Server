@@ -413,12 +413,12 @@ public class PocketPhoneClient implements ClientModInitializer {
 		else screenGone(screen);
 	}
 
-	/** The phone's screen is no longer shown, whoever took it away. */
 	/** For the test in the game: what the key for the large picture is waiting for. */
 	public static String fillKeyState() {
 		return (fillFresh ? "fresh" : "held") + (fillQuiet > 0 ? ", quiet " + fillQuiet : "");
 	}
 
+	/** The phone's screen is no longer shown, whoever took it away. */
 	static void screenGone(PhoneScreen which) {
 		if (which == null || which != screen) return;
 		screen = null;

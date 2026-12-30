@@ -351,6 +351,9 @@ public final class Phone {
 		if (visible) recordUsage();
 		visible = false;
 		pressed = false;
+		// Taken out again, it is the size it always is.
+		big = false;
+		bigFromPocket = false;
 		for (App a : stack) a.closed();
 		save();
 	}

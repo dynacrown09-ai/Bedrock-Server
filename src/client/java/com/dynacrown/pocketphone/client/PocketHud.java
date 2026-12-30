@@ -52,10 +52,12 @@ final class PocketHud implements HudElement {
 		try {
 			Minecraft mc = Minecraft.getInstance();
 			int gui = Math.max(1, mc.getWindow().getGuiScale());
-			// Half the size the phone itself has in this window, in whole pixels of the monitor.
+			// Five eighths of the size the phone itself has in this window, in half pixels of the monitor:
+			// about a third of the window's height, and its words can still be read in a small window.
 			int whole = Math.max(1, (mc.getWindow().getHeight() - 8) / (Phone.H + 2 * Phone.BEZEL));
-			int fine = Math.max(1, (whole + 1) / 2);
-			float s = fine / (float) gui;
+			float each = Math.max(1f, Math.round(whole * 1.25f) / 2f);
+			int fine = (int) Math.ceil(each);
+			float s = each / gui;
 			g.pose().pushMatrix();
 			g.pose().translate(6 * s, 6 * s);
 			g.pose().scale(s, s);
