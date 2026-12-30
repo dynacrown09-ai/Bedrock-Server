@@ -193,8 +193,11 @@ public class LoginGameTest implements FabricClientGameTest {
 			int heardBefore = Poke.HEARD.get();
 			poke(context);
 			world.getServer().runCommand("damage @a 6");
-			context.waitTicks(30);
+			context.waitTicks(3);
+			double soon = onServer(world)[3];
+			context.waitTicks(27);
 			double[] after = onServer(world);
+			after[3] = Math.min(after[3], soon);
 			check("the server does not move a player who has not signed in (moved " + String.format(java.util.Locale.ROOT, "%.2f", moved(before, after)) + ")", moved(before, after) < 0.05);
 			check("nothing hurts them (health " + before[3] + " -> " + after[3] + ")", after[3] == before[3] && before[3] > 0);
 			check("another mod on the server does not hear them", Poke.HEARD.get() == heardBefore);
@@ -258,10 +261,13 @@ public class LoginGameTest implements FabricClientGameTest {
 
 			// Once in, the server listens again.
 			poke(context);
-			world.getServer().runCommand("damage @a 2");
-			context.waitTicks(20);
+			// Looked at right away: a well-fed player heals two points within a second.
+			world.getServer().runCommand("damage @a 6");
+			context.waitTicks(3);
+			double hurt = onServer(world)[3];
+			check("and they can be hurt again (health " + before[3] + " -> " + hurt + ")", hurt < before[3]);
+			context.waitTicks(17);
 			check("another mod hears the player once they are in", Poke.HEARD.get() == heardBefore + 1);
-			check("and they can be hurt again (health " + onServer(world)[3] + ")", onServer(world)[3] < before[3]);
 
 			// Coming again: /logout puts the player back before the gate, as joining does.
 			say(context, true, "logout");
@@ -285,6 +291,13 @@ public class LoginGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			picture(context, "7-in-again");
 			note("dropped in all: " + Guard.dropped() + " " + Guard.droppedByKind());
+		} catch (Throwable t) {
+			// Not a check that failed: the game or the test itself broke off. Say so, never "all passed".
+			failed++;
+			Throwable cause = t;
+			while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+			report.add("FAIL the test broke off: " + cause);
+			throw t;
 		} finally {
 			try {
 				report.add(failed == 0 ? "all passed" : failed + " failed");

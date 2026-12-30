@@ -18,7 +18,6 @@ import com.dynacrown.realmlogin.core.Gate;
 import com.dynacrown.realmlogin.core.Settings;
 import com.dynacrown.realmlogin.core.Wire;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -127,12 +126,12 @@ public final class RealmLogin implements ModInitializer {
 
 		ServerTickEvents.END_SERVER_TICK.register(RealmLogin::tick);
 		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> {
-			dispatcher.register(Commands.literal("login").then(Commands.argument("password", StringArgumentType.greedyString()).executes(c -> {
-				typed(c.getSource(), false, StringArgumentType.getString(c, "password"));
+			dispatcher.register(Commands.literal("login").then(Commands.argument("password", Args.rest()).executes(c -> {
+				typed(c.getSource(), false, Args.text(c, "password"));
 				return 1;
 			})));
-			dispatcher.register(Commands.literal("register").then(Commands.argument("password twice", StringArgumentType.greedyString()).executes(c -> {
-				typed(c.getSource(), true, StringArgumentType.getString(c, "password twice"));
+			dispatcher.register(Commands.literal("register").then(Commands.argument("password twice", Args.rest()).executes(c -> {
+				typed(c.getSource(), true, Args.text(c, "password twice"));
 				return 1;
 			})));
 			dispatcher.register(Commands.literal("logout").executes(c -> {
@@ -141,14 +140,14 @@ public final class RealmLogin implements ModInitializer {
 				else again(player);
 				return 1;
 			}));
-			dispatcher.register(Commands.literal("changepassword").then(Commands.argument("old and new", StringArgumentType.greedyString()).executes(c -> {
-				change(c.getSource(), StringArgumentType.getString(c, "old and new"));
+			dispatcher.register(Commands.literal("changepassword").then(Commands.argument("old and new", Args.rest()).executes(c -> {
+				change(c.getSource(), Args.text(c, "old and new"));
 				return 1;
 			})));
 			// For the owner, from the server's own console: a player who forgot their password chooses a new one.
 			dispatcher.register(Commands.literal("realmlogin").requires(source -> source.getEntity() == null)
-				.then(Commands.literal("reset").then(Commands.argument("player", StringArgumentType.word()).executes(c -> {
-					reset(c.getSource(), StringArgumentType.getString(c, "player"));
+				.then(Commands.literal("reset").then(Commands.argument("player", Args.word()).executes(c -> {
+					reset(c.getSource(), Args.text(c, "player"));
 					return 1;
 				})))
 				.then(Commands.literal("list").executes(c -> {

@@ -39,3 +39,4 @@
 -p|net.minecraft.server.level.ServerPlayerGameMode|public .*(getGameModeForPlayer|changeGameModeForPlayer|isCreative|isSurvival)
 -p|net.minecraft.network.Connection|channelRead0|genericsFtw|PacketListener|class 
 -p|net.minecraft.client.multiplayer.ClientPacketListener|sendChat|sendCommand|sendUnattendedCommand
+-p|net.minecraft.commands.arguments.StringArgument|static|class 

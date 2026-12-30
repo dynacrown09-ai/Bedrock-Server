@@ -84,8 +84,35 @@ final class ImageSurface implements Surface {
 		return PixelFont.width(s);
 	}
 
-	/** The sheet alone, each of its pixels k by k: the browser lays it over the picture. */
+	/**
+	 * The sheet alone, each of its pixels k by k: the browser lays it over the picture. The form
+	 * has few colours, so each pixel is written as a number in a short list of them: a fifth of the
+	 * bytes, which matters to somebody looking at this over a phone's connection.
+	 */
 	BufferedImage layer(int k) {
+		java.util.Map<Integer, Integer> numbers = new java.util.HashMap<>();
+		for (int c : px) {
+			if (numbers.size() > 256) break;
+			numbers.putIfAbsent(c, numbers.size());
+		}
+		if (numbers.size() <= 256) {
+			int n = numbers.size();
+			byte[] r = new byte[n], g = new byte[n], b = new byte[n], a = new byte[n];
+			numbers.forEach((c, i) -> {
+				a[i] = (byte) (c >>> 24);
+				r[i] = (byte) (c >> 16);
+				g[i] = (byte) (c >> 8);
+				b[i] = (byte) (int) c;
+			});
+			BufferedImage out = new BufferedImage(w * k, h * k, BufferedImage.TYPE_BYTE_INDEXED, new java.awt.image.IndexColorModel(8, n, r, g, b, a));
+			byte[] row = new byte[w * k];
+			java.awt.image.WritableRaster raster = out.getRaster();
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) java.util.Arrays.fill(row, x * k, x * k + k, (byte) (int) numbers.get(px[y * w + x]));
+				for (int i = 0; i < k; i++) raster.setDataElements(0, y * k + i, w * k, 1, row);
+			}
+			return out;
+		}
 		BufferedImage out = new BufferedImage(w * k, h * k, BufferedImage.TYPE_INT_ARGB);
 		int[] row = new int[w * k];
 		for (int y = 0; y < h; y++) {
