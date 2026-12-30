@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dyna👑Realm sign-in, preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d0f17; color: #d7d9e4; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 14px 16px 6px; max-width: 1312px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 19px; color: #ffd257; font-weight: 700; }
+  header p { margin: 4px 0 0; color: #9a9cae; font-size: 14px; }
+  main { max-width: 1312px; margin: 0 auto; padding: 8px 16px 28px; }
+  #scroll { overflow-x: auto; border-radius: 8px; border: 1px solid #2a2d40; background: #000; -webkit-overflow-scrolling: touch; }
+  #stage { position: relative; aspect-ratio: 427 / 240; width: 100%; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; }
+  #stage img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  #art { object-fit: cover; object-position: 62% 40%; }
+  #keys { position: absolute; left: 8%; top: 45%; width: 30%; height: 24px; opacity: 0; border: 0; padding: 0; font-size: 16px; background: transparent; color: transparent; caret-color: transparent; }
+  #hint { display: none; margin: 6px 2px 0; color: #9a9cae; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { font: inherit; padding: 9px 14px; border-radius: 6px; border: 1px solid #3a3d52; background: #1a1d2b; color: #e6e7ef; cursor: pointer; }
+  button:hover { border-color: #ffd257; }
+  button.main { background: #e0a91e; color: #2a1e05; border-color: #e0a91e; font-weight: 600; }
+  #now { margin-top: 12px; padding: 10px 12px; border-left: 3px solid #e0a91e; background: #151826; border-radius: 0 6px 6px 0; }
+  ul { margin: 14px 0 0; padding-left: 20px; color: #b3b5c4; }
+  li { margin: 3px 0; }
+  code { background: #1a1d2b; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dyna👑Realm sign-in</h1>
+  <p>The screen a player meets on joining the server. Click it and type, as in the game. The password you try here is kept nowhere.</p>
+</header>
+<main>
+  <div id="scroll">
+    <div id="stage">
+      <img id="art" src="art.jpg" alt="">
+      <img id="form" alt="The sign-in screen">
+      <input id="keys" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type here">
+    </div>
+  </div>
+  <p id="hint">Swipe the picture sideways to see the hero.</p>
+  <div class="row">
+    <button id="join" class="main">Join the server again</button>
+    <button id="forget">Start over as a new player</button>
+  </div>
+  <div id="now"></div>
+  <ul>
+    <li>A new player must choose a password (typed twice). A player the server knows types theirs.</li>
+    <li>Until then they cannot move, break, place, chat or use commands, and nothing can hurt them. The server itself refuses it, so a changed game cannot get round it.</li>
+    <li>Two minutes to sign in, five wrong passwords at most; then the server sends the player away.</li>
+    <li>Escape does not close the screen. <code>Leave</code> does, by leaving the server.</li>
+  </ul>
+</main>
+<script>
+(function () {
+  var GW = 427, GH = 240;
+  var sid = '';
+  for (var i = 0; i < 16; i++) sid += 'abcdefghijklmnopqrstuvwxyz0123456789'.charAt(Math.floor(Math.random() * 36));
+  var name = new URLSearchParams(location.search).get('name') || '';
+  var q = 's=' + sid + (name ? '&name=' + encodeURIComponent(name) : '');
+  var stage = document.getElementById('stage'), form = document.getElementById('form'), keys = document.getElementById('keys');
+  var now = document.getElementById('now'), hint = document.getElementById('hint');
+  var mx = -1, my = -1, loading = false, again = false, queue = [], sending = false, state = null;
+
+  // A narrow window (a phone) shows the screen larger than the window and lets it be swiped sideways:
+  // the form stays readable, and the picture is the one the game shows.
+  function fit() {
+    var room = document.getElementById('scroll').clientWidth;
+    if (room < 620) {
+      var k = Math.max(1.4, Math.min(2, (room - 4) / 216));
+      stage.style.width = Math.round(GW * k) + 'px';
+      hint.style.display = 'block';
+    } else {
+      stage.style.width = '100%';
+      hint.style.display = 'none';
+    }
+  }
+
+  function frame() {
+    if (loading) { again = true; return; }
+    loading = true;
+    var img = new Image();
+    img.onload = function () { form.src = img.src; loading = false; if (again) { again = false; frame(); } };
+    img.onerror = function () { loading = false; };
+    img.src = 'frame.png?' + q + '&w=' + GW + '&h=' + GH + '&k=2&mx=' + mx + '&my=' + my + '&t=' + Date.now();
+  }
+
+  function tell(s) {
+    state = s;
+    var text;
+    if (s.where === 'gate') {
+      text = s.register
+        ? '<b>' + s.name + ' is new to the server.</b> The screen asks for a password, twice. Try a short one, two that differ, then a good one.'
+        : '<b>The server knows ' + s.name + '.</b> The screen asks for the password chosen before. Try a wrong one first.';
+    } else if (s.where === 'in') {
+      text = '<b>' + s.name + ' is in.</b> Press “Join the server again” to see what a returning player meets.';
+    } else {
+      text = '<b>The server sent ' + s.name + ' away.</b> Press “Join the server again” to come back.';
+    }
+    now.innerHTML = text;
+  }
+
+  function send(line) {
+    queue.push(line);
+    pump();
+  }
+
+  function pump() {
+    if (sending || !queue.length) return;
+    sending = true;
+    var body = queue.join('\n');
+    queue = [];
+    fetch('ev?' + q, { method: 'POST', body: body }).then(function (r) { return r.json(); }).then(function (s) {
+      tell(s);
+      frame();
+      // The server stirs the password for a moment: look again shortly for its answer.
+      if (s.busy) setTimeout(function () { send('look'); }, 250);
+    }).catch(function () {}).then(function () { sending = false; pump(); });
+  }
+
+  function place(e) {
+    var r = stage.getBoundingClientRect();
+    return [Math.floor((e.clientX - r.left) / r.width * GW), Math.floor((e.clientY - r.top) / r.height * GH)];
+  }
+
+  stage.addEventListener('click', function (e) {
+    var p = place(e);
+    keys.focus({ preventScroll: true });
+    send('click ' + p[0] + ' ' + p[1]);
+  });
+  stage.addEventListener('mousemove', function (e) {
+    var p = place(e);
+    var moved = Math.abs(p[0] - mx) + Math.abs(p[1] - my) > 3;
+    mx = p[0]; my = p[1];
+    if (moved) frame();
+  });
+
+  keys.addEventListener('keydown', function (e) {
+    var k = e.key === 'Enter' ? 'ENTER' : e.key === 'Tab' ? 'TAB' : e.key === 'Backspace' ? 'BACKSPACE' : e.key === 'Escape' ? 'ESCAPE' : null;
+    if (k) { e.preventDefault(); send('key ' + k); }
+  });
+  keys.addEventListener('beforeinput', function (e) {
+    if (e.inputType === 'deleteContentBackward') { e.preventDefault(); send('key BACKSPACE'); }
+    else if (e.inputType === 'insertLineBreak') { e.preventDefault(); send('key ENTER'); }
+  });
+  keys.addEventListener('input', function () {
+    var text = keys.value;
+    keys.value = '';
+    if (text) send('text ' + text.replace(/\n/g, ''));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (document.activeElement !== keys && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== 'BUTTON') keys.focus({ preventScroll: true });
+  });
+
+  document.getElementById('join').addEventListener('click', function () { send('join'); keys.focus({ preventScroll: true }); });
+  document.getElementById('forget').addEventListener('click', function () { send('forget'); keys.focus({ preventScroll: true }); });
+
+  window.addEventListener('resize', fit);
+  fit();
+  send('look');
+  // The cursor blinks and the time runs: look twice a second.
+  setInterval(frame, 500);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+// Dyna Realm sign-in. Built from the repository's root with:  ./gradlew -p login build
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = "${project.mod_version}+mc${project.minecraft_version}"
+group = project.group
+
+base {
+	archivesName = 'dynarealm-login'
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"realmlogin" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+// "./gradlew -p login runClientGameTest" starts the real game, enters a world and signs in (src/gametest).
+// It is not part of the jar.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "realmlogin-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+		// GitHub writes the game's options there before the game starts.
+		clearRunDirectory = false
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def props = [
+		version          : project.version,
+		minecraft_version: project.minecraft_version,
+		loader_version   : project.loader_version
+	]
+	inputs.properties props
+
+	filesMatching("fabric.mod.json") {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = 'UTF-8'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}

@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "realmlogin",
+	"version": "${version}",
+	"name": "Dyna Realm Sign-in",
+	"description": "Dyna👑Realm asks everybody for their password: a new player chooses one, a known player gives theirs, and until then nobody moves or does a thing. By Dynacrown👑",
+	"authors": [
+		"Dynacrown👑"
+	],
+	"contact": {
+		"sources": "https://github.com/dynacrown09-ai/Bedrock-Server"
+	},
+	"license": "MIT",
+	"icon": "assets/realmlogin/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.dynacrown.realmlogin.RealmLogin"
+		],
+		"client": [
+			"com.dynacrown.realmlogin.client.RealmLoginClient"
+		]
+	},
+	"mixins": [
+		"realmlogin.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
