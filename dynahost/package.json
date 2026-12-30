@@ -1,0 +1,59 @@
+{
+  "name": "dynahost",
+  "productName": "DynaHost",
+  "version": "1.0.0",
+  "description": "Run Minecraft servers on your own PC: create, start, console, players, files, add-ons, backups. By Dynacrown.",
+  "author": "Dynacrown",
+  "license": "MIT",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "serve": "node core/cli.js",
+    "preview": "node core/cli.js --demo --host 0.0.0.0 --port 8100",
+    "test": "node --test test/demo.test.js",
+    "test:real": "node test/real.js",
+    "dist": "electron-builder --win nsis portable --publish never"
+  },
+  "dependencies": {
+    "yauzl": "^3.2.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.dynacrown.dynahost",
+    "productName": "DynaHost",
+    "asar": false,
+    "directories": {
+      "buildResources": "assets",
+      "output": "release"
+    },
+    "files": [
+      "core/**/*",
+      "ui/**/*",
+      "electron/**/*",
+      "assets/icon.png",
+      "package.json",
+      "!core/demo/*.java"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "DynaHost-Setup-${version}.exe",
+      "shortcutName": "DynaHost"
+    },
+    "portable": {
+      "artifactName": "DynaHost-Portable-${version}.exe"
+    }
+  }
+}
