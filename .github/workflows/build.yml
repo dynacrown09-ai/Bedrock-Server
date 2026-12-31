@@ -26,6 +26,9 @@ jobs:
           - mc: "26.1.2"
             fapi: "0.155.5+26.1.2"
             backend: ""
+          - mc: "26.3"
+            fapi: "0.170.0+26.3"
+            backend: "vulkan"
           - mc: "26.4"
             fapi: "0.169.4+26.4"
             backend: "vulkan"
@@ -112,7 +115,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           **Pocket Phone, by Dynacrown👑**
 
-          Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.4 or 26.4.1).
+          Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 
           1. Install Fabric Loader for that version and put Fabric API into the `mods` folder.
           2. Put the Pocket Phone jar next to it.
@@ -151,6 +154,9 @@ jobs:
           - mc: "26.1.2"
             fapi: "0.155.5+26.1.2"
             backend: ""
+          - mc: "26.3"
+            fapi: "0.170.0+26.3"
+            backend: "vulkan"
           - mc: "26.4"
             fapi: "0.169.4+26.4"
             backend: "vulkan"
@@ -239,7 +245,7 @@ jobs:
 
           Everybody who joins the server is asked for their password: a new player chooses one, a known player gives theirs. Until then they cannot move or do anything.
 
-          Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.4 or 26.4.1).
+          Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 
           **On the server:** Fabric Loader, Fabric API and this jar in the `mods` folder.
           **For the players: nothing.** It is a server-side mod. The game shows them a dialog that asks for the password; `/register <password> <password>` and `/login <password>` work as well.
