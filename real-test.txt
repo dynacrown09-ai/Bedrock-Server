@@ -1,0 +1,72 @@
+DynaHost real test on win32 10.0.26100 (x64), 16 GB, node v22.24.0
+home: D:\a\_temp\dh-home
+--- lists
+ok   paper: 57 versions, newest 26.4.1, 26.4, 26.3, 26.2
+ok   purpur: 43 versions, newest 26.4.1, 26.4, 26.3, 26.2
+ok   fabric: 50 versions, newest 26.4.1, 26.4, 26.3, 26.2
+ok   forge: 79 versions, newest 26.4.1, 26.4, 26.3, 26.2
+ok   neoforge: 24 versions, newest 26.4.1, 26.4, 26.3, 26.2
+ok   vanilla: 105 versions, newest 26.4.1, 26.4, 26.3, 26.2
+--- paper
+ok   Paper 26.4.1: set up in 6 s (build 94)
+ok   plugins/Geyser-Spigot.jar is there (54199879 bytes)
+ok   plugins/floodgate-spigot.jar is there (11561378 bytes)
+ok   BentoBox and BSkyBlock are there
+ok   Modrinth search "chunky" for Paper 26.4.1: Chunky, Chunky Border
+ok   installed from Modrinth: Chunky (BentoBox.jar, Chunky-Paper-1.5.123.jar, floodgate-spigot.jar, Geyser-Spigot.jar)
+ok   Paper 26.4.1: started, "Done" after 27 s
+ok   Geyser is up and names port 19132: [18:38:43 INFO]: [Geyser-Spigot] Built-in signaling started on http://0.0.0.0:19132
+ok   Floodgate is loaded
+ok   DynaHost sees that the server loaded every plugin: BentoBox 3.27.0 loaded=true, Chunky 1.5.123 loaded=true, Floodgate 2.2.5-SNAPSHOT (b143-822957f) loaded=true, Geyser 2.13.0-SNAPSHOT loaded=true
+       DynaHost: the server loaded 4 plugins: BentoBox (runs BSkyBlock), Chunky, Floodgate (Bedrock players need no Java account), Geyser (lets Bedrock players in).
+ok   BSkyBlock is loaded:    on   BentoBox (runs BSkyBlock) 3.27.0 (BentoBox.jar)
+ok   "list" is answered
+ok   players: admin and guest list are read back ({"admins":["Notch"],"allowed":["Notch"]})
+ok   memory in use is measured: 1495 MB
+ok   backup while running: 105 files, 1494 KB, worlds world
+ok   Paper 26.4.1: stopped when asked (state stopped)
+ok   the backup is put back (105 files)
+ok   Paper 26.4.1 with the backup back: started, "Done" after 16 s
+ok   Paper 26.4.1: stopped when asked (state stopped)
+--- fabric
+ok   Fabric 26.4.1: set up in 2 s (build 0.20.1+2.0.1)
+ok   a mod from Modrinth: Lithium
+ok   Fabric 26.4.1: started, "Done" after 12 s
+ok   a plugin among the mods is called out:    !!   Chunky 1.5.123 (Chunky-Paper-1.5.123.jar): This is a plugin for Paper, Purpur or Spigot. A Fabric server loads Fabric mods, so it will not loa
+ok   it is Fabric that runs
+ok   DynaHost sees that the server loaded the mod: Fabric API 0.170.1+26.4.1 loaded=true, Fabric Language Kotlin 1.14.4+kotlin.2.5.0 loaded=true, Lithium 0.27.1+mc26.4 loaded=true
+ok   and says so in the console: DynaHost: the server loaded 3 mods: Fabric API, Fabric Language Kotlin, Lithium.
+ok   Fabric 26.4.1: stopped when asked (state stopped)
+--- vanilla
+ok   Vanilla 26.4.1: set up in 1 s (build release)
+ok   Vanilla 26.4.1: started, "Done" after 8 s
+ok   Vanilla 26.4.1: stopped when asked (state stopped)
+--- purpur
+ok   Purpur 26.4.1: set up in 1 s (build 2670)
+ok   Purpur 26.4.1: started, "Done" after 14 s
+ok   Purpur 26.4.1: stopped when asked (state stopped)
+--- neoforge
+ok   NeoForge 26.4.1: set up in 7 s (build 26.4.1.9-beta)
+ok   NeoForge 26.4.1: started, "Done" after 10 s
+ok   NeoForge 26.4.1: stopped when asked (state stopped)
+--- forge
+ok   Forge 1.20.1: set up in 19 s (build 1.20.1-47.4.32)
+ok   Forge 1.20.1: started, "Done" after 29 s
+ok   Forge installed its loader libraries
+ok   Forge 1.20.1: stopped when asked (state stopped)
+--- paper-1.20.4
+ok   Paper 1.20.4: set up in 1 s (build 499)
+ok   Paper 1.20.4: started, "Done" after 15 s
+ok   Paper 1.20.4: stopped when asked (state stopped)
+--- paper-1.16.5
+ok   Paper 1.16.5: set up in 3 s (build 794)
+ok   Paper 1.16.5: started, "Done" after 12 s
+ok   Paper 1.16.5: stopped when asked (state stopped)
+--- modpack
+ok   mod pack "Adrenaserver" 1.7.0+1.21.1.fabric: fabric 1.21.1
+ok   the pack brought 12 mods
+ok   mod pack Adrenaserver: started, "Done" after 25 s
+ok   mod pack Adrenaserver: stopped when asked (state stopped)
+--- troubles
+ok   a taken port is said: Port 25699 is in use by another program (another server, perhaps). Sto
+all passed

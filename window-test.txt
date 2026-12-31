@@ -1,0 +1,2 @@
+the built app, a real server started from its window: exit code 0
+the installer returned exit code -1073741819

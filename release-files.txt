@@ -1,0 +1,10 @@
+total 162009
+drwxr-xr-x 1 runneradmin 197121        0 Dec 31 18:38 .
+drwxr-xr-x 1 runneradmin 197121        0 Dec 31 18:37 ..
+drwxr-xr-x 1 runneradmin 197121        0 Dec 31 18:37 .icon-ico
+-rwxr-xr-x 1 runneradmin 197121 82782690 Dec 31 18:38 DynaHost-Portable-1.0.0.exe
+-rwxr-xr-x 1 runneradmin 197121 83001056 Dec 31 18:38 DynaHost-Setup-1.0.0.exe
+-rw-r--r-- 1 runneradmin 197121    86712 Dec 31 18:38 DynaHost-Setup-1.0.0.exe.blockmap
+-rw-r--r-- 1 runneradmin 197121     6289 Dec 31 18:38 builder-debug.yml
+-rw-r--r-- 1 runneradmin 197121      344 Dec 31 18:38 latest.yml
+drwxr-xr-x 1 runneradmin 197121        0 Dec 31 18:37 win-unpacked

@@ -1,0 +1,181 @@
+DynaHost
+by Dynacrown
+Dyna Realm
+Paper 26.4.1 · 0 playing
+Fabric test
+Fabric 26.4.1 · Stopped
+Vanilla test
+Vanilla 26.4.1 · Stopped
+Purpur test
+Purpur 26.4.1 · Stopped
+NeoForge test
+NeoForge 26.4.1 · Stopped
+Forge test
+Forge 1.20.1 · Stopped
+Old 1.20.4
+Paper 1.20.4 · Stopped
+Old 1.16.5
+Paper 1.16.5 · Stopped
+Adrenaserver
+Fabric 1.21.1 · Stopped
++ New server
+⚙ Settings
+DynaHost 1.0.0
+Dyna Realm
+Running
+↻ Restart
+■ Stop
+
+Paper 26.4.1 · SkyBlock · 2048 MB · 0 playing · players type /island
+
+On this PC
+localhost:25600
+Copy
+Same Wi-Fi
+10.1.0.45:25600
+Copy
+Bedrock
+10.1.0.45 port 19132
+Friends elsewhere
+How?
+Console
+Players
+Plugins
+Files
+Worlds & backups
+Settings
+Starting Dyna Realm (Paper 26.4.1, 2048 MB)
+DynaHost: 4 plugins in the "plugins" folder:
+   on   BentoBox (runs BSkyBlock) 3.27.0 (BentoBox.jar)
+   on   Chunky 1.5.123 (Chunky-Paper-1.5.123.jar)
+   on   Floodgate (Bedrock players need no Java account) 2.2.5-SNAPSHOT (b143-822957f) (floodgate-spigot.jar)
+   on   Geyser (lets Bedrock players in) 2.13.0-SNAPSHOT (Geyser-Spigot.jar)
+Starting org.bukkit.craftbukkit.Main
+[18:42:18 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5.1+2-LTS; Eclipse Adoptium Temurin-25.0.5.1+2) on Windows Server 2025 10.0 (amd64)
+[18:42:18 INFO]: [bootstrap] Loading Paper 26.4.1-94-main@49db02f (2026-12-29T08:55:31Z) for Minecraft 26.4.1
+[18:42:18 INFO]: [PluginInitializerManager] Initializing plugins...
+[18:42:19 INFO]: [PluginInitializerManager] Initialized 4 plugins
+[18:42:19 INFO]: [PluginInitializerManager] Paper plugins (1):
+ - Chunky (1.5.123)
+[18:42:19 INFO]: [PluginInitializerManager] Bukkit plugins (3):
+ - BentoBox (3.27.0), Geyser-Spigot (2.13.0-SNAPSHOT), floodgate (2.2.5-SNAPSHOT (b143-822957f))
+[18:42:22 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[18:42:22 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[18:42:22 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 480.9ms
+[18:42:24 INFO]: Loaded 1919 advancements
+[18:42:24 INFO]: Starting minecraft server version 26.4.1
+[18:42:24 WARN]: ****************************
+[18:42:24 WARN]: YOU ARE RUNNING THIS SERVER AS AN ADMINISTRATIVE OR ROOT USER. THIS IS NOT ADVISED.
+[18:42:24 WARN]: YOU ARE OPENING YOURSELF UP TO POTENTIAL RISKS WHEN DOING THIS.
+[18:42:24 WARN]: FOR MORE INFORMATION, SEE https://madelinemiller.dev/blog/root-minecraft-server/
+[18:42:24 WARN]: ****************************
+[18:42:24 INFO]: Loading properties
+[18:42:24 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[18:42:24 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (performance test)
+[18:42:24 INFO]: This server is running Paper version 26.4.1-94-main@49db02f (2026-12-29T08:55:31Z) (Implementing API version 26.4.1.build.94-beta)
+[18:42:24 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[18:42:24 INFO]: Default game type: SURVIVAL
+[18:42:24 INFO]: Starting Minecraft server on *:25600
+[18:42:24 INFO]: Paper: Using Java compression from crumple.
+[18:42:24 INFO]: Paper: Using Java cipher from crumple.
+[18:42:24 INFO]: [SpigotLibraryLoader] [BentoBox] Loading 5 libraries... please wait
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\mysql\mysql-connector-java\8.0.27\mysql-connector-java-8.0.27.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\com\google\protobuf\protobuf-java\3.11.4\protobuf-java-3.11.4.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\mariadb\jdbc\mariadb-java-client\3.0.5\mariadb-java-client-3.0.5.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\postgresql\postgresql\42.2.18\postgresql-42.2.18.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\checkerframework\checker-qual\3.5.0\checker-qual-3.5.0.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\mongodb\mongodb-driver\3.12.12\mongodb-driver-3.12.12.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\mongodb\bson\3.12.12\bson-3.12.12.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\mongodb\mongodb-driver-core\3.12.12\mongodb-driver-core-3.12.12.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\com\zaxxer\HikariCP\5.0.1\HikariCP-5.0.1.jar
+[18:42:25 INFO]: [SpigotLibraryLoader] [BentoBox] Loaded library D:\a\_temp\dh-home\servers\dyna-realm-171a53\libraries\org\slf4j\slf4j-api\2.0.0-alpha1\slf4j-api-2.0.0-alpha1.jar
+[18:42:25 INFO]: [floodgate] Loading server plugin floodgate v2.2.5-SNAPSHOT (b143-822957f)
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.geysermc.floodgate.shadow.com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/D:/a/_temp/dh-home/servers/dyna-realm-171a53/plugins/floodgate-spigot.jar)
+WARNING: Please consider reporting this to the maintainers of class org.geysermc.floodgate.shadow.com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[18:42:25 INFO]: [floodgate] Took 464ms to boot Floodgate
+[18:42:25 INFO]: [Geyser-Spigot] Loading server plugin Geyser-Spigot v2.13.0-SNAPSHOT
+[18:42:25 INFO]: [Geyser-Spigot] Loading extensions...
+[18:42:25 INFO]: [Geyser-Spigot] Loaded 0 extension(s)
+[18:42:25 INFO]: [Chunky] Loading server plugin Chunky v1.5.123
+[18:42:25 INFO]: [BentoBox] Loading server plugin BentoBox v3.27.0
+[18:42:25 INFO]: [BentoBox] Enabling BentoBox v3.27.0
+[18:42:25 INFO]: [BentoBox] Loading Settings from config.yml...
+[18:42:26 INFO]: [BentoBox] Saving default panels...
+[18:42:27 INFO]: [BentoBox] Loading addons...
+[18:42:27 INFO]: [BentoBox-BSkyBlock] Loading server plugin BentoBox-BSkyBlock v1.21.1
+[18:42:27 INFO]: [BentoBox] Loaded 1 addons.
+[18:42:27 INFO]: Preparing level "world"
+[18:42:28 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[18:42:28 INFO]: Preparing spawn area: 100%
+[18:42:28 INFO]: Prepared spawn area in 3 ms
+[18:42:28 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[18:42:28 INFO]: Prepared spawn area in 1 ms
+[18:42:28 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[18:42:28 INFO]: Prepared spawn area in 2 ms
+[18:42:28 INFO]: Done preparing level "world" (0.342s)
+[18:42:28 INFO]: [floodgate] Enabling floodgate v2.2.5-SNAPSHOT (b143-822957f)
+[18:42:28 INFO]: [Geyser-Spigot] Enabling Geyser-Spigot v2.13.0-SNAPSHOT
+[18:42:28 WARN]: [Geyser-Spigot] Failed to initialize Brigadier support, command suggestions will be limited: java.lang.ExceptionInInitializerError
+[18:42:29 INFO]: [Chunky] Enabling Chunky v1.5.123
+[18:42:29 INFO]: [spark] Starting background profiler...
+[18:42:29 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windowsserver2025/amd64), so the built-in Java engine will be used instead.
+[18:42:29 INFO]: [Geyser-Spigot] ******************************************
+[18:42:29 INFO]: [Geyser-Spigot] 
+[18:42:29 INFO]: [Geyser-Spigot] Loading Geyser version 2.13.0-b1360 (git-master-2dd8024)
+[18:42:29 INFO]: [Geyser-Spigot] 
+[18:42:29 INFO]: [Geyser-Spigot] ******************************************
+[18:42:30 INFO]: [Geyser-Spigot] Registered 199 custom block overrides.
+[18:42:30 INFO]: [Geyser-Spigot] Registered 2 custom block item overrides.
+[18:42:30 INFO]: [Geyser-Spigot] Registered 7 custom blocks.
+[18:42:32 INFO]: [Geyser-Spigot] Registered 1 custom items
+[18:42:32 INFO]: [org.cloudburstmc.netty.util.nethernet.StunObserver] Running STUN discovery through stun.cloudflare.com:3478 on udp/19132
+[18:42:32 INFO]: [org.cloudburstmc.netty.util.nethernet.StunObserver] Running STUN discovery through stun.l.google.com:19302 on udp/19132
+[18:42:32 INFO]: [Geyser-Spigot] Built-in signaling started on http://0.0.0.0:19132
+[18:42:32 INFO]: [Geyser-Spigot] Done (3.398s)! Run /geyser help for help!
+[18:42:33 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[18:42:33 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[18:42:33 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[18:42:33 INFO]: Running delayed init tasks
+[18:42:33 INFO]: [BentoBox] Enabling game mode addons...
+[18:42:33 INFO]: [BentoBox] Enabling BSkyBlock (1.21.1)...
+[18:42:33 INFO]: [BentoBox] [BSkyBlock] Creating BSkyBlock world ...
+[18:42:33 INFO]: Loading 0 persistent chunks for level 'minecraft:bskyblock_world'...
+[18:42:33 INFO]: Prepared spawn area in 0 ms
+[18:42:33 INFO]: [BentoBox] [BSkyBlock] Creating BSkyBlock's Nether...
+[18:42:33 INFO]: Loading 0 persistent chunks for level 'minecraft:bskyblock_world_nether'...
+[18:42:33 INFO]: Prepared spawn area in 0 ms
+[18:42:33 INFO]: [BentoBox] [BSkyBlock] Creating BSkyBlock's End World...
+[18:42:33 INFO]: Loading 0 persistent chunks for level 'minecraft:bskyblock_world_the_end'...
+[18:42:33 INFO]: Prepared spawn area in 1 ms
+[18:42:33 INFO]: [BentoBox] Enabling other addons...
+[18:42:33 INFO]: [BentoBox] Addons successfully enabled.
+[18:42:33 INFO]: [BentoBox] Loading islands from database...
+[18:42:33 INFO]: [BentoBox] Housekeeping scheduler started (deleted-sweep=true, deleted-interval=24h, age-sweep=false, age-interval=30d, region-age=60d, last-age-run=never, last-deleted-run=never)
+[18:42:33 INFO]: 
+ ____             _        ____
+|  _ \           | |      |  _ \             by tastybento and Poslovitch
+| |_) | ___ _ __ | |_ ___ | |_) | _____  __  2017 - 2023
+|  _ < / _ \ '_ \| __/ _ \|  _ < / _ \ \/ /
+| |_) |  __/ | | | || (_) | |_) | (_) >  <   v3.27.0
+|____/ \___|_| |_|\__\___/|____/ \___/_/\_\  Loaded in 2065ms.
+[18:42:33 INFO]: [BentoBox] Added world BSkyBlock (NORMAL)
+[18:42:33 INFO]: Done (15.292s)! For help, type "help"
+[18:42:33 INFO]: [BentoBox] Loaded Blueprint Bundle 'classic-island' for BSkyBlock.
+[18:42:33 INFO]: [BentoBox] Loaded Blueprint Bundle 'default' for BSkyBlock.
+[18:42:33 INFO]: [BentoBox] Loaded Blueprint Bundle 'double_island' for BSkyBlock.
+DynaHost: the server loaded 4 plugins: BentoBox (runs BSkyBlock), Chunky, Floodgate (Bedrock players need no Java account), Geyser (lets Bedrock players in).
+[18:42:33 INFO]: [BentoBox] Loaded Blueprint Bundle 'harder_island' for BSkyBlock.
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'end-island' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'double' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'island' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'nether-island' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'harder' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] Loaded blueprint 'l-shaped' for BSkyBlock
+[18:42:33 INFO]: [BentoBox] All blueprints loaded.
+[18:42:33 INFO]: [org.cloudburstmc.netty.util.nethernet.StunObserver] STUN discovery through stun.cloudflare.com:3478 maps this host to 20.12.247.50:10249, a different port than udp/19132
+[18:42:33 INFO]: [org.cloudburstmc.netty.util.nethernet.StunObserver] STUN discovery through stun.l.google.com:19302 maps this host to 20.12.247.50:10249, a different port than udp/19132
+[18:42:34 INFO]: [BentoBox] Downloading data from GitHub...
+[18:42:34 INFO]: [BentoBox] Updating the Catalog...
+Send
