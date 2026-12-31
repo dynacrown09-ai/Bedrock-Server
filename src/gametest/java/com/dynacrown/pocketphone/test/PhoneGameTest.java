@@ -356,6 +356,104 @@ public class PhoneGameTest implements FabricClientGameTest {
 				: "this computer has no microphone: J only said so (the recording itself is tried outside the game)"));
 	}
 
+	private static String ask(ClientGameTestContext context, String what) {
+		return context.computeOnClient(mc -> PocketPhoneClient.test(what));
+	}
+
+	/**
+	 * A video with the voice, and the minute of an admin. The player of this test world owns it,
+	 * so the server has to call them an admin: that is how the look-up of admins is tried in the
+	 * real game. This computer has no microphone as a rule; then the camera has to say so and film on.
+	 */
+	private void filmAndTalk(ClientGameTestContext context, TestSingleplayerContext world) {
+		// Out of the video that was just watched, back to the camera. The server looks for its admins once a second.
+		for (int i = 0; i < 3 && !"CameraApp".equals(ask(context, "app")); i++) {
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(6);
+		}
+		context.waitTicks(30);
+		String admin = world.getServer().computeOnServer(server -> {
+			List<ServerPlayer> players = server.getPlayerList().getPlayers();
+			return players.isEmpty() ? "nobody is here" : PocketPhone.adminState(players.get(0).getUUID());
+		});
+		String cam = ask(context, "film");
+		check("the owner of a single player world is an admin, and the phone is told (the server: " + admin + "; the phone: " + cam + ")",
+				admin.endsWith("; admin") && cam.endsWith("; admin, up to 1200"));
+		if (!cam.startsWith("idle")) {
+			check("the camera is there again after the video (" + cam + ")", false);
+			return;
+		}
+		boolean isAdmin = cam.endsWith("; admin, up to 1200");
+
+		// Filming: M is the microphone, also while it films.
+		int keyM = number("KEY_M", 77);
+		String began = ask(context, "shutter");
+		context.waitTicks(10);
+		String first = ask(context, "film");
+		boolean mic = first.contains("microphone on");
+		check("filming asks for the microphone (" + began + "; " + first + ")", began.equals("filming") && first.startsWith("filming") && first.contains(", with the voice")
+				&& (mic || first.contains("microphone none")));
+		picture(context, "8c-filming-with-the-voice");
+		context.getInput().pressKey(keyM);
+		context.waitTicks(6);
+		String muted = ask(context, "film");
+		picture(context, "8d-filming-muted");
+		context.getInput().pressKey(keyM);
+		context.waitTicks(6);
+		String unmuted = ask(context, "film");
+		check("M mutes while filming and lets the microphone go, M again brings the voice back (" + muted + "; " + unmuted + ")",
+				muted.startsWith("filming") && muted.contains(", muted, microphone off") && unmuted.startsWith("filming") && unmuted.contains(", with the voice")
+						&& unmuted.contains(mic ? "microphone on" : "microphone none"));
+		// The button at the top right does what M does.
+		tap(context, W - 14, 19);
+		String tapped = ask(context, "film");
+		tap(context, W - 14, 19);
+		check("the microphone's button does the same (" + tapped + "; " + ask(context, "film") + ")", tapped.contains(", muted,") && ask(context, "film").contains(", with the voice"));
+
+		// Past twenty seconds: only an admin's camera films on. The player turns, so there is something to film.
+		String at = ask(context, "film");
+		for (int i = 0; i < 44 && at.startsWith("filming"); i++) {
+			world.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ ~9 ~");
+			context.waitTicks(10);
+			at = ask(context, "film");
+		}
+		int millis = 0;
+		try {
+			millis = Integer.parseInt(at.replaceAll("^filming (\\d+) ms.*$", "$1"));
+		} catch (NumberFormatException e) {
+			// It stopped.
+		}
+		if (isAdmin) check("an admin's camera films on after twenty seconds (" + at + ")", millis > 20_500);
+		else check("a player's camera stops at twenty seconds (" + at + ")", at.startsWith("idle"));
+		if (at.startsWith("filming")) ask(context, "shutter");
+		context.waitTicks(10);
+		String saved = ask(context, "video sound");
+		int pictures = 0;
+		try {
+			pictures = Integer.parseInt(saved.replaceAll("^(\\d+) pictures.*$", "$1"));
+		} catch (NumberFormatException e) {
+			// No video.
+		}
+		check("the video is kept" + (mic ? ", with its sound" : ", and without a microphone it has no sound") + " (" + saved + ")",
+				pictures > (isAdmin ? 410 : 390) && saved.contains(mic ? "packets of sound" : "no sound"));
+		report.add("     " + (mic ? "this computer has a microphone: the video was filmed with it"
+				: "this computer has no microphone: the camera said so and filmed on (the voice in a video is tried outside the game)"));
+
+		// The real server takes more than twenty seconds from an admin.
+		if (isAdmin) {
+			String sent = ask(context, "tok up");
+			String tok = ask(context, "tok");
+			for (int i = 0; i < 200 && tok.startsWith("SENDING"); i++) {
+				context.waitTicks(10);
+				tok = ask(context, "tok");
+			}
+			context.waitTicks(20);
+			tok = ask(context, "tok");
+			check("the server takes an admin's video of more than twenty seconds (" + sent + "; " + tok + ")",
+					sent.equals("sending") && tok.startsWith("DONE") && tok.endsWith("the longest " + pictures + " pictures"));
+		}
+	}
+
 	private static int photos() {
 		try (Stream<Path> files = Files.list(Path.of("pocketphone", "photos"))) {
 			return (int) files.filter(p -> p.toString().endsWith(".png")).count();
@@ -937,6 +1035,12 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("a video is upright, four pixels for each one the phone's screen counts, and moves with the player (" + film + ")", film.startsWith("252x448") && fresh >= 10);
 			context.waitTicks(10);
 			picture(context, "8a-video-full-screen");
+
+			try {
+				filmAndTalk(context, world);
+			} catch (RuntimeException e) {
+				check("the camera's microphone and the admin's minute could be tried (" + e + ")", false);
+			}
 
 			// The shop draws the game's own pictures of the things in the inventory.
 			world.getServer().runCommand("give @a minecraft:emerald 5");

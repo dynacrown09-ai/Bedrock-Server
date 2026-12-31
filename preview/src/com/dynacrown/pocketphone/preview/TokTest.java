@@ -139,7 +139,7 @@ final class TokTest {
 		// Videos from before the camera got faster: half as many pictures a second, the same twenty seconds.
 		byte[] slow = Clip.bytes(1_700_000_000_000L, frames(200, 3), Protocol.CLIP_FPS_OLD);
 		eq("video: twenty seconds at the old speed are accepted", "200 10", ClipBook.frames(slow) + " " + ClipBook.fps(slow));
-		eq("video: forty seconds at the old speed are not", -1, ClipBook.frames(Clip.bytes(1_700_000_000_000L, frames(201, 3), Protocol.CLIP_FPS_OLD)));
+		eq("video: more than twenty seconds at the old speed is for an admin to post", 201, ClipBook.frames(Clip.bytes(1_700_000_000_000L, frames(201, 3), Protocol.CLIP_FPS_OLD)));
 		byte[] fast = good.clone();
 		fast[8] = 30;
 		eq("video: a speed no camera films at", -1, ClipBook.frames(fast));

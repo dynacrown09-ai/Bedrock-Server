@@ -47,6 +47,8 @@ final class ServerSide {
 			} catch (RuntimeException e) {
 				PocketPhone.LOGGER.warn("The locks could not be looked after: {}", e.toString());
 			}
+			// Who is an admin can change at any time (/op, /deop): looked at once a second.
+			if (s.getTickCount() % 20 == 0) admins(s);
 			// The bank's books are written within a second of a change: money and the things in the shop are nowhere else.
 			if (s.getTickCount() % SAVE_EVERY == 0 ? phones.dirty() : s.getTickCount() % 20 == 0 && phones.urgent()) save();
 		});
@@ -71,6 +73,60 @@ final class ServerSide {
 				PocketPhone.LOGGER.warn("A phone packet could not be handled: {}", e.toString());
 			}
 		});
+	}
+
+	private static java.lang.reflect.Method isOp, isOwner, nameAndId;
+	private static boolean adminsLooked;
+	private static String adminsHow = "not looked yet";
+
+	/**
+	 * Tells the phones who the world's admins are: the operators of a server, and the owner of a
+	 * single player world. The game has renamed what it asks this with between versions, so it is
+	 * looked up by name; where nothing fits, nobody is an admin and the log says so once.
+	 */
+	private static void admins(MinecraftServer s) {
+		try {
+			Object list = s.getPlayerList();
+			if (!adminsLooked) {
+				adminsLooked = true;
+				for (java.lang.reflect.Method m : list.getClass().getMethods()) {
+					if (m.getName().equals("isOp") && m.getParameterCount() == 1 && m.getReturnType() == boolean.class) isOp = m;
+				}
+				for (java.lang.reflect.Method m : s.getClass().getMethods()) {
+					if (m.getName().equals("isSingleplayerOwner") && m.getParameterCount() == 1 && m.getReturnType() == boolean.class) isOwner = m;
+				}
+				for (java.lang.reflect.Method m : ServerPlayer.class.getMethods()) {
+					if (m.getName().equals("nameAndId") && m.getParameterCount() == 0) nameAndId = m;
+				}
+				adminsHow = "operators: " + (isOp == null ? "not found" : "isOp(" + isOp.getParameterTypes()[0].getSimpleName() + ")")
+						+ ", owner: " + (isOwner == null ? "not found" : "isSingleplayerOwner(" + isOwner.getParameterTypes()[0].getSimpleName() + ")");
+				if (isOp == null && isOwner == null) PocketPhone.LOGGER.warn("This version of the game does not say who its operators are: nobody films a minute");
+			}
+			for (ServerPlayer player : s.getPlayerList().getPlayers()) {
+				phones.admin(id(player), asks(isOp, list, player) || asks(isOwner, s, player));
+			}
+		} catch (RuntimeException | LinkageError e) {
+			adminsHow = "failed: " + e;
+		}
+	}
+
+	/** Asks {@code on} about a player with whatever this version of the game wants to be asked with. */
+	private static boolean asks(java.lang.reflect.Method m, Object on, ServerPlayer player) {
+		if (m == null) return false;
+		try {
+			Class<?> wants = m.getParameterTypes()[0];
+			Object who = player.getGameProfile();
+			if (!wants.isInstance(who) && nameAndId != null) who = nameAndId.invoke(player);
+			return wants.isInstance(who) && Boolean.TRUE.equals(m.invoke(on, who));
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			return false;
+		}
+	}
+
+	/** For the test in the game: how the admins are found, and whether this player is one. */
+	static String adminState(UUID player) {
+		PhoneServer p = phones;
+		return adminsHow + "; " + (p != null && p.admin(player.toString()) ? "admin" : "no admin");
 	}
 
 	/** For the test in the game: how many locks and how many streams the server has; -1 and -1 when no world runs. */

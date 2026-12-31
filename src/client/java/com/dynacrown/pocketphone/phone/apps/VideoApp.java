@@ -7,6 +7,7 @@ import com.dynacrown.pocketphone.phone.Clip;
 import com.dynacrown.pocketphone.phone.Draw;
 import com.dynacrown.pocketphone.phone.Gfx;
 import com.dynacrown.pocketphone.phone.Host;
+import com.dynacrown.pocketphone.phone.Icons;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
@@ -97,7 +98,32 @@ public final class VideoApp extends App {
 			toggle();
 			return true;
 		}
+		if (k == Key.M && clip != null && clip.hasSound()) {
+			silent = !silent;
+			return true;
+		}
 		return false;
+	}
+
+	private final com.dynacrown.pocketphone.phone.ClipSound sound = new com.dynacrown.pocketphone.phone.ClipSound();
+	private boolean silent;
+
+	/** Whether the video that plays has sound, and whether it is silenced. For the checks. */
+	public boolean hasSound() {
+		return clip != null && clip.hasSound();
+	}
+
+	public boolean silent() {
+		return silent;
+	}
+
+	public void silent(boolean on) {
+		silent = on;
+	}
+
+	/** Samples of the video's sound played so far. */
+	public long soundPlayed() {
+		return sound.played();
 	}
 
 	@Override
@@ -117,6 +143,7 @@ public final class VideoApp extends App {
 			return;
 		}
 		advance();
+		sound.at(phone, clip, pos, !paused && !confirm && !silent);
 		// The video: all of the screen. One that lies on its side keeps its shape, on black.
 		wholeScreen(g, clip.frames.get(frame()), clip.w, clip.h, 0);
 		hit(0, Phone.TOP, Phone.W, Phone.BOTTOM - Phone.TOP, () -> {
@@ -138,6 +165,17 @@ public final class VideoApp extends App {
 		y += 10;
 		g.fill(6, y, Phone.W - 12, 2, 0x60FFFFFF);
 		g.fill(6, y, Math.max(1, (Phone.W - 12) * (frame() + 1) / clip.frames.size()), 2, Theme.WHITE);
+		// A video with sound: the loudspeaker, to silence it and to hear it again. M does the same.
+		if (clip.hasSound() && !confirm) {
+			int sx = Phone.W / 2, sy = Phone.BOTTOM - 13;
+			Draw.circle(g, sx, sy, 8, silent ? Theme.WHITE : 0xA0101216);
+			Icons.drawC(g, "speaker", sx, sy, silent ? 0xFF14161B : Theme.WHITE);
+			if (silent) g.fill(sx - 6, sy, 13, 1, Theme.RED);
+			hit(sx - 11, sy - 11, 22, 22, () -> {
+				phone.click();
+				silent = !silent;
+			});
+		}
 
 		if (confirm) {
 			g.fill(0, 0, Phone.W, Phone.H, 0x90000000);

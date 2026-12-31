@@ -777,6 +777,10 @@ public final class PreviewServer {
 			case "post" -> sim.host.friendPosts();
 			case "video" -> sim.host.friendSendsVideo();
 			case "call" -> sim.host.friendCalls(FakeHost.STEVE, false);
+			case "admin" -> {
+				sim.host.admin = !sim.host.admin;
+				sim.host.alert("Server", sim.host.admin ? "You are an admin now: videos up to 1:00" : "You are no admin now: videos up to 0:20");
+			}
 			case "videocall" -> sim.host.friendCalls(FakeHost.ALEX, true);
 			case "hangup" -> sim.host.friendHangsUp();
 			case "say" -> sim.host.micSpeak();

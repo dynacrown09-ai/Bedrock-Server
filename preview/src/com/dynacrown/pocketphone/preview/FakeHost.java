@@ -21,6 +21,8 @@ import com.dynacrown.pocketphone.phone.Social;
  */
 final class FakeHost implements Host {
 	static final String ME = "00000000-0000-0000-0000-000000000001";
+	/** Whether the player is an admin of the pretended server: their camera films a minute. */
+	boolean admin;
 	static final String ALEX = "00000000-0000-0000-0000-000000000002";
 	static final String STEVE = "00000000-0000-0000-0000-000000000003";
 	static final String MINA = "00000000-0000-0000-0000-000000000004";
@@ -350,6 +352,8 @@ final class FakeHost implements Host {
 			}
 		}
 		if (alertTicks > 0) alertTicks--;
+		// As the game does once a second: the server is told who its admins are.
+		book.admin(ME, admin);
 		if (moving) {
 			yawDeg = (float) ((yawDeg + TURN) % 360);
 			px += -Math.sin(Math.toRadians(yawDeg)) * PACE;

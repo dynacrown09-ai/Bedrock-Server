@@ -65,6 +65,8 @@ public final class PhoneServer {
 		social = new SocialBook(out, clock);
 		link = new LinkBook(out, clock, reach);
 		clips = new ClipBook(out, clock);
+		clips.admins(admins::contains);
+		this.out = out;
 		calls = new CallBook(out, clock);
 		cloud = new CloudBook(out, clock, new CloudBook.Gate() {
 			@Override
@@ -93,6 +95,26 @@ public final class PhoneServer {
 		});
 	}
 
+	private final MessageBook.Out out;
+	private final java.util.Set<String> admins = new java.util.HashSet<>();
+
+	/**
+	 * The world says whether a player is one of its admins: an operator of the server, or the
+	 * owner of a single player world. An admin's camera films a minute instead of twenty seconds.
+	 * The phone is told when that changes, and each time it says hello.
+	 */
+	public void admin(String id, boolean on) {
+		if (on ? admins.add(id) : admins.remove(id)) tellAdmin(id);
+	}
+
+	public boolean admin(String id) {
+		return admins.contains(id);
+	}
+
+	private void tellAdmin(String id) {
+		out.send(id, Json.write(Json.map("t", Protocol.ADMIN, "on", admins.contains(id))));
+	}
+
 	/** A player came onto the server. Their phone has still to sign in. */
 	public void join(String id, String name) {
 		locks.seen(id, name);
@@ -100,6 +122,7 @@ public final class PhoneServer {
 	}
 
 	public void leave(String id) {
+		admins.remove(id);
 		lamps.remove(id);
 		cloud.leave(id);
 		locks.gone(id);
@@ -132,6 +155,7 @@ public final class PhoneServer {
 		} else if (type.startsWith(Protocol.DB)) {
 			social.handle(id, p);
 		} else {
+			if (type.equals(Protocol.HELLO)) tellAdmin(id);
 			messages.handle(id, json);
 		}
 	}

@@ -58,6 +58,14 @@ public abstract class App {
 	public void closed() {
 	}
 
+	/**
+	 * Something else is in front of this page now, and the page stays where it is underneath: a
+	 * call that takes the screen, or another page opened on top. A page that was using the camera
+	 * or the microphone lets go of them here; it gets no ticks while it is covered.
+	 */
+	public void covered() {
+	}
+
 	public void tick() {
 	}
 

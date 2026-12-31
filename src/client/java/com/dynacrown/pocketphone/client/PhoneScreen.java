@@ -259,7 +259,10 @@ final class PhoneScreen extends Screen {
 		}
 		Key known = e.isPaste() ? Key.PASTE : fill ? Key.S : McKeys.of(e);
 		// The keys that answer, end and mute a call from the pocket do the same on the call's own screen.
-		Key k = known == null && phone.calls.showing() ? PocketPhoneClient.pocketKeyOf(e) : known;
+		// And M is the microphone in the camera, the loudspeaker in a video. Everywhere else these keys are left as they were.
+		boolean letters = phone.calls.showing() || phone.current() instanceof com.dynacrown.pocketphone.phone.apps.CameraApp
+				|| phone.current() instanceof com.dynacrown.pocketphone.phone.apps.VideoApp;
+		Key k = known == null && letters ? PocketPhoneClient.pocketKeyOf(e) : known;
 		// The game's text for this key follows at once. If it never has, the key's own letter is kept ready.
 		if (!textCame && McText.canMakeLetters()) {
 			String letter = McText.letter(e);

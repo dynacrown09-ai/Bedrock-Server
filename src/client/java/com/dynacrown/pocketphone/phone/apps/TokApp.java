@@ -219,6 +219,13 @@ public final class TokApp extends App {
 		}
 	}
 
+	private final com.dynacrown.pocketphone.phone.ClipSound sound = new com.dynacrown.pocketphone.phone.ClipSound();
+
+	/** Samples of the videos' sound played so far. For the checks. */
+	public long soundPlayed() {
+		return sound.played();
+	}
+
 	private void advance(Clip clip) {
 		long now = phone.host.nowMillis();
 		if (at >= 0 && !paused) {
@@ -270,6 +277,7 @@ public final class TokApp extends App {
 			shown = f + 1;
 			of = clip.frames.size();
 			wholeScreen(g, clip.frames.get(f), clip.w, clip.h, oy);
+			sound.at(phone, clip, pos, !paused && slide == 0);
 			hit(0, Phone.TOP, Phone.W, Phone.BOTTOM - Phone.TOP, () -> {
 				phone.click();
 				toggle();

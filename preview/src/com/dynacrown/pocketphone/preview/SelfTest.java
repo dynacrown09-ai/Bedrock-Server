@@ -1573,6 +1573,7 @@ public final class SelfTest {
 		ViewTest.run(tmp);
 		CloudTest.run(tmp);
 		CallTest.run(tmp);
+		FilmTest.run(tmp);
 		video(tmp);
 		// The store holds ChatGPT back for now. The app itself is checked as before, released for the time of its checks.
 		Catalog.soon(Catalog.CHATGPT, false);

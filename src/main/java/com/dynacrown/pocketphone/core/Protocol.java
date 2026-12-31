@@ -327,8 +327,8 @@ public final class Protocol {
 	public static final int BT_REACH = 10;
 	/** Base64 characters in one part: 6000 bytes. */
 	public static final int BT_PART_CHARS = 8000;
-	/** Largest file that can be sent: the longest video the camera films. */
-	public static final int BT_MAX_BYTES = 21_000_000;
+	/** Largest file that can be sent: the largest video the camera films, with its sound ({@link #TOK_MAX_BYTES}). */
+	public static final int BT_MAX_BYTES = 23_000_000;
 	/** Packets one player may send in a second; a transfer sends 40. */
 	public static final int BT_PACKETS_PER_SECOND = 80;
 
@@ -390,7 +390,21 @@ public final class Protocol {
 	public static final int CLIP_FPS_OLD = 10;
 	/** Twenty seconds. */
 	public static final int CLIP_MAX_FRAMES = 400;
-	/** No file of {@link #CLIP_MAX_FRAMES} pictures is larger than this. */
+	/** A minute: what an admin of the server (an operator, or the owner of a single player world) may film. */
+	public static final int CLIP_ADMIN_FRAMES = 1200;
+	/** What all pictures of one video take together at most, however long it is: a minute is filmed rougher than twenty seconds. */
+	public static final int CLIP_PICTURE_BYTES = CLIP_MAX_FRAMES * CLIP_FRAME_BYTES;
+	/**
+	 * A video with sound has, after its last picture, {@link #CLIP_SOUND_MAGIC}, the number of
+	 * packets (4 bytes), and the packets: each {@link #CLIP_SOUND_PACKET} bytes for
+	 * {@link #VOICE_FRAME} samples, squeezed as the sound of a call is. A video without sound
+	 * ends with its last picture, as all did before 0.8.0.
+	 */
+	public static final String CLIP_SOUND_MAGIC = "PPS1";
+	public static final int CLIP_SOUND_PACKET = 3 + 640 / 2;
+	/** Server to one phone: whether its player is an admin, {@code {on}}. Told when the phone says hello and when it changes. */
+	public static final String ADMIN = "admin";
+	/** No video is larger than this, with its sound: {@link #CLIP_PICTURE_BYTES}, a minute of sound, and the lengths between. */
 	public static final int TOK_MAX_BYTES = 23_000_000;
 	/** All videos on the server together; beyond it the oldest are dropped, as beyond {@link #TOK_KEPT}. */
 	public static final long TOK_TOTAL_BYTES = 160_000_000L;

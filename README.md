@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.3, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.7.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.8.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -45,7 +45,42 @@ away, and presses S for full screen and back, in the call and in a game. Since 0
 a call that rings while the phone is put away, walks, answers with Y, mutes with M, ends with U
 and presses J for the recorder. The computer it runs on has no microphone, no loudspeaker and no
 second player: what is said and heard in a call, and a recording itself, are tried outside the
-game (`preview/`), not in it.
+game (`preview/`), not in it. Since 0.8.0 it films a video for more than twenty seconds as the
+owner of its world, mutes and unmutes with M and with the button while it films, and posts the
+video to DynaTok through the real server. Without a microphone the camera says "No microphone"
+and films on: the voice inside a video is tried outside the game too.
+
+**0.8.0** puts **your voice into your videos**, and gives **admins a minute**.
+
+- **A video has sound now.** In the Camera's VIDEO mode a round microphone button sits at the top
+  right, and the line under it says "With sound". Press the red button and talk: your microphone
+  is recorded with the pictures.
+- **Mute and unmute while you film.** Click the microphone button, or press **M**, as often as
+  you like: before you start or in the middle of a video. Muted, the microphone is switched off
+  (not just turned down) and that part of the video is silent; unmuted, your voice is back. A
+  video that was muted from the first picture to the last is saved without sound, as videos
+  were before.
+- **Playing it back.** Photos and DynaTok play the sound with the pictures. In Photos a
+  loudspeaker button at the top right, or **M**, silences a video and brings the sound back.
+  Videos you post to DynaTok or send by Bluetooth keep their sound.
+- **Admins film a minute.** An admin is an operator of the server (`/op`), or the owner of a
+  single player world. Their Camera says "Up to 1:00, with sound" and films 60 seconds; everyone
+  else keeps 20. The server checks it too: it takes a video of more than 20 seconds only from an
+  admin and tells anybody else "Only admins can post more than 20 seconds". Somebody who is made
+  an operator, or stops being one, gets the new length within a second, without joining again.
+- A minute has the same room for its pictures as 20 seconds had (22.4 MB at the very most), so
+  where a lot moves, a long video is filmed a little rougher. Most videos are far smaller.
+- One microphone: a call that comes in while you film ends the video and keeps what was filmed,
+  and the Camera does not use the microphone while the Voice Recorder records or a stream is
+  live. With no microphone on the computer the Camera says "No microphone" and films without
+  sound.
+- Server and phones need 0.8.0 together: a server with an older version does not take a video
+  with sound, and an older phone does not play one.
+- **Not tried:** a real microphone and a real loudspeaker. The computer that tests the mod in the
+  game has neither, so there the Camera says "No microphone". That the voice gets into the video,
+  that the muted part is silent and that it plays back in step is tried outside the game
+  (`preview/`) with a pretended microphone. An operator on a real multiplayer server was not
+  tried either: the test's player is the owner of a single player world.
 
 **0.7.0** is for **walking and talking**, and adds **Minecraft 26.3**.
 
@@ -114,7 +149,7 @@ streams and DynaTok; the rest works as before.
   its pixels.
 - Videos and photos from before still open. A video filmed with 0.5.0 does not play on a phone
   with 0.4, and such a phone shows a 0.5.0 post without its photo.
-- Checked: the test in the real game (all three versions) films a video and reads it back as
+- Checked: the test in the real game (every version) films a video and reads it back as
   252 x 448, and sees the camera's picture drawn as a texture. That game runs in a window of
   854 x 480 without a graphics card, so it says nothing about how it looks or how fast it is on a
   real one at 1080p. With the viewfinder open in PHOTO mode the phone reads the game's whole
@@ -179,7 +214,8 @@ Friends List in 26.4.
 - GPS: coordinates, compass, saved waypoints with distance and direction, share a location in a message
 - Notes, Calculator, Clock (world time, timer, stopwatch), Weather
 - Camera and Photos: full screen, a live viewfinder that shows what you look at right now, photos,
-  selfies, and videos of up to 20 seconds (20 pictures a second, upright, 252 x 448 pixels, kept
+  selfies, and videos of up to 20 seconds, a minute for admins, with your voice unless you mute
+  it (20 pictures a second, upright, 252 x 448 pixels, kept
   in the `videos` folder of the phone's data); Photos plays them back, full screen too. A photo
   is as high as the game's window (up to 2160 pixels), cut upright
 - DynaBank and Shop: an account for emeralds and gold nuggets, paying other players, and a market
@@ -427,14 +463,15 @@ Social, and is not one of the 100 planned apps.
 - **Notices.** The author hears when someone likes or comments, and a tap on the notice opens the
   video.
 - **The server** (`core/ClipBook.java`) keeps the 60 newest videos, at most 10 for one player and
-  21 MB each and 160 MB together, in `dynatok.json` and one file per video. It takes only what is
-  a video in the Camera's format (upright JPEG pictures of 252 x 448, or the plain ones of before at 126 x 224 or 216 x 120, at most 400 of them at 20 a second, nothing
-  before or after; the smaller and slower videos of earlier versions too), counts each
+  23 MB each and 160 MB together, in `dynatok.json` and one file per video. It takes only what is
+  a video in the Camera's format (upright JPEG pictures of 252 x 448, or the plain ones of before at 126 x 224 or 216 x 120, at most 400 of them at 20 a second, 1200 from an admin, and after them nothing or
+  the video's sound, which may not be longer than the pictures; the smaller and slower videos of earlier versions too), counts each
   player once as a viewer and never the author, lets only the author delete, and limits how often
   a phone may post (every 10 seconds), write and read. The phone checks what the server sends the
   same way before it shows or saves anything.
 - "Videos" are what the phone's Camera films: the view of the world, 252 x 448 pixels, 20 pictures
-  a second (one for every tick of the game), up to 20 seconds, without sound. The game shows all
+  a second (one for every tick of the game), up to 20 seconds (a minute for admins), with the
+  sound of your microphone unless you mute it. The game shows all
   of a video's pixels where it draws the phone at twice its count or more, which is any window
   from about 520 pixels high. Videos filmed before, at 126 x 224, 216 x 120, 108 x 60, 54 x 30 or
   at 10 pictures a second, still play. It is not a recording of the full game screen.

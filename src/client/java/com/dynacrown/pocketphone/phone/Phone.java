@@ -393,8 +393,24 @@ public final class Phone {
 		}
 	}
 
+	private boolean callCovers;
+
+	/** Whether the server has said our player is one of its admins: an operator, or the owner of a single player world. */
+	private boolean admin;
+
+	public boolean admin() {
+		return admin;
+	}
+
+	/** How many pictures the camera films at most: twenty seconds, for an admin a minute. */
+	public int filmFrames() {
+		return admin ? Clip.ADMIN_FRAMES : Clip.MAX_FRAMES;
+	}
+
 	/** Called after joining a world or server. */
 	public void connected() {
+		admin = false;
+		tok.admin = false;
 		messages.reset();
 		social.reset();
 		tok.reset();
@@ -492,6 +508,7 @@ public final class Phone {
 	}
 
 	public void launch(App app) {
+		if (!stack.isEmpty()) stack.get(stack.size() - 1).covered();
 		app.attach(this);
 		stack.add(app);
 		focus = null;
@@ -637,6 +654,11 @@ public final class Phone {
 			cloud.apply(p);
 			// The page that covered everything is gone, or has come: typing goes nowhere until a field is tapped.
 			if (was != cloud.ready()) focus = null;
+			return;
+		}
+		if (Protocol.ADMIN.equals(Json.str(p.get("t"), ""))) {
+			admin = Json.bool(p.get("on"), false);
+			tok.admin = admin;
 			return;
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.CALL)) {
@@ -836,6 +858,9 @@ public final class Phone {
 		tok.tick();
 		cloud.tick();
 		calls.tick();
+		// A call takes the screen: the page under it is told, once.
+		if (calls.showing() && !callCovers && !stack.isEmpty()) stack.get(stack.size() - 1).covered();
+		callCovers = calls.showing();
 		fillTick();
 		music.tick();
 		recorder.tick();

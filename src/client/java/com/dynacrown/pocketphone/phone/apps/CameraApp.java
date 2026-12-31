@@ -13,6 +13,7 @@ import com.dynacrown.pocketphone.phone.Icons;
 import com.dynacrown.pocketphone.phone.Key;
 import com.dynacrown.pocketphone.phone.Phone;
 import com.dynacrown.pocketphone.phone.Theme;
+import com.dynacrown.pocketphone.phone.Voice;
 
 /**
  * Photos and videos. The picture fills the whole screen, as on a real phone: it is what the
@@ -31,6 +32,20 @@ public final class CameraApp extends App {
 	private boolean selfie;
 	private boolean video;
 	private Clip.Maker filming;
+	/** Where the microphone's button is, for the checks: top right, in VIDEO mode. */
+	public static final int MIC_X = Phone.W - 14, MIC_Y = 19;
+	/** The player's choice: a video without their voice. It can be changed while filming. */
+	private boolean micOff;
+	/** True while this video has the microphone switched on: only while it is filmed with the voice. */
+	private boolean micOn;
+	/** The microphone was asked for and is not there; asked again when the button is pressed. */
+	private boolean micFailed;
+	/** This video has heard the microphone: it gets sound. */
+	private boolean voiced;
+	private final short[] heard = new short[Voice.FRAME * 6];
+	private int have;
+	private final int[] squeeze = new int[2];
+	private float level;
 	private int[] view;
 	private int viewW, viewH;
 	private int ticks;
@@ -58,6 +73,91 @@ public final class CameraApp extends App {
 
 	public void videoMode(boolean on) {
 		if (filming == null) video = on;
+	}
+
+	/** True when the next video, or the one being filmed, is without the player's voice. */
+	public boolean muted() {
+		return micOff;
+	}
+
+	/** The microphone's button, and M: with your voice, or without. Also while filming. */
+	public void toggleMute() {
+		micOff = !micOff;
+		micFailed = false;
+		level = 0;
+	}
+
+	/** True when a video is being filmed with the voice and this computer has no microphone for it. */
+	public boolean noMic() {
+		return filming != null && !micOff && micFailed;
+	}
+
+	/** True while a video is being filmed and the microphone is heard for it (muted or not). */
+	public boolean hasMic() {
+		return micOn;
+	}
+
+	/** How loud the microphone hears the player while filming, 0 to 1; 0 while muted. */
+	public float level() {
+		return level;
+	}
+
+	/** How long a video may get, in pictures: twenty seconds, for an admin a minute. */
+	public int mostFrames() {
+		return filming != null ? filming.most() : phone.filmFrames();
+	}
+
+	/**
+	 * What the microphone heard since the last tick goes into the video, squeezed as the sound of
+	 * a call is. The microphone is on only while the video wants the player's voice: muted, it is
+	 * switched off, and silence is kept in the voice's place so that sound and pictures stay in
+	 * step when the voice comes back. A video that never heard the microphone has no sound at all.
+	 */
+	private void listen() {
+		boolean want = !micOff && !phone.calls.showing() && !phone.recorder.recording() && !phone.live.live();
+		if (want && !micOn && !micFailed) {
+			micOn = phone.host.mic(true);
+			micFailed = !micOn;
+			have = 0;
+			// What was filmed without the voice is silent.
+			if (micOn) quiet(Clip.Maker.soundFor(filming.size()));
+		} else if (!want && micOn) {
+			micOn = false;
+			phone.host.mic(false);
+			have = 0;
+		}
+		if (!micOn) {
+			if (voiced) quiet(Clip.Maker.soundFor(filming.size()));
+			return;
+		}
+		while (true) {
+			int got = phone.host.micRead(heard, have, heard.length - have);
+			if (got <= 0) break;
+			have += got;
+			int at = 0;
+			for (; have - at >= Voice.FRAME; at += Voice.FRAME) {
+				long sum = 0;
+				for (int i = at; i < at + Voice.FRAME; i++) sum += (long) heard[i] * heard[i];
+				level = Math.max(level, (float) Math.min(1, Math.sqrt(sum / (double) Voice.FRAME) / 6000));
+				// More than the pictures have room for (the game stood still a moment) is dropped.
+				if (filming.sound(Voice.encode(heard, at, squeeze))) voiced = true;
+			}
+			System.arraycopy(heard, at, heard, 0, have - at);
+			have -= at;
+			if (got < Voice.FRAME) break;
+		}
+		// A microphone that fell behind: silence fills the gap, the pictures do not wait.
+		if (voiced) quiet(Clip.Maker.soundFor(filming.size()) - 5);
+	}
+
+	/** Silence, until the video has {@code packets} packets of sound. */
+	private void quiet(int packets) {
+		short[] none = null;
+		while (filming.soundSize() < packets) {
+			if (none == null) none = new short[Voice.FRAME];
+			if (!filming.sound(Voice.encode(none, 0, squeeze))) break;
+			voiced |= micOn;
+		}
 	}
 
 	/**
@@ -89,12 +189,16 @@ public final class CameraApp extends App {
 		ticks++;
 		if (flash > 0) flash--;
 		look();
+		level *= 0.7f;
 		if (filming == null) return;
-		if (view == null) {
+		// A call takes the phone and the microphone: what was filmed so far is kept.
+		if (view == null || phone.calls.showing()) {
 			finish();
 			return;
 		}
-		if (!filming.add(view, viewW, viewH) || filming.size() >= Clip.MAX_FRAMES) finish();
+		boolean added = filming.add(view, viewW, viewH);
+		listen();
+		if (!added || filming.size() >= filming.most()) finish();
 	}
 
 	/** The round button: takes a photo, or starts and stops a video. */
@@ -110,14 +214,30 @@ public final class CameraApp extends App {
 			phone.toast("No picture to film");
 		} else {
 			phone.sound(Host.Sound.SHUTTER);
-			filming = new Clip.Maker();
+			filming = new Clip.Maker(phone.filmFrames());
 			ticks = 0;
+			// The microphone comes on with the first picture, unless the video is to be without the voice.
+			micOn = false;
+			micFailed = false;
+			voiced = false;
+			have = 0;
+			squeeze[0] = 0;
+			squeeze[1] = 0;
+			level = 0;
 		}
 	}
 
 	private void finish() {
 		Clip.Maker frames = filming;
+		// The sound ends where the pictures end.
+		if (frames != null && voiced) quiet(Clip.Maker.soundFor(frames.size()));
 		filming = null;
+		if (micOn) {
+			micOn = false;
+			// A call that began meanwhile has the microphone now.
+			if (!phone.calls.showing()) phone.host.mic(false);
+		}
+		level = 0;
 		if (frames == null) return;
 		if (frames.size() < MIN_FRAMES) {
 			phone.toast("Too short, not saved");
@@ -138,6 +258,12 @@ public final class CameraApp extends App {
 		finish();
 	}
 
+	/** A call or another page in front: what was filmed so far is kept, and the microphone is let go. */
+	@Override
+	public void covered() {
+		finish();
+	}
+
 	@Override
 	public boolean back() {
 		if (filming == null) return false;
@@ -149,6 +275,11 @@ public final class CameraApp extends App {
 	public boolean key(Key k) {
 		if (k == Key.SPACE || k == Key.ENTER) {
 			shutter();
+			return true;
+		}
+		if (k == Key.M && video) {
+			phone.click();
+			toggleMute();
 			return true;
 		}
 		return false;
@@ -177,11 +308,34 @@ public final class CameraApp extends App {
 			Draw.round(g, x - 4, 13, tw + 16, 12, 5, 0xC0D8362F);
 			if (filming.size() / 5 % 2 == 0) Draw.circle(g, x + 2, 19, 2, Theme.WHITE);
 			g.text(t, x + 8, 15, Theme.WHITE);
-			// How much of the twenty seconds is used.
+			// How much of the twenty seconds (an admin's minute) is used.
 			g.fill(0, Phone.TOP, Phone.W, 2, 0x60000000);
-			g.fill(0, Phone.TOP, Phone.W * filming.size() / Clip.MAX_FRAMES, 2, Theme.RED);
+			g.fill(0, Phone.TOP, Phone.W * filming.size() / filming.most(), 2, Theme.RED);
 		} else {
 			Draw.textC(g, selfie ? "SELFIE" : video ? "VIDEO" : "PHOTO", Phone.W / 2, 15, Theme.YELLOW);
+		}
+
+		// The microphone, for a video: with your voice or without. It can be changed while filming.
+		if (video) {
+			boolean none = noMic();
+			boolean off = micOff || none;
+			boolean hot = over(mx, my, MIC_X - 10, MIC_Y - 10, 20, 20);
+			Draw.circle(g, MIC_X, MIC_Y, 8, off ? (hot ? 0xFFD8DCE4 : Theme.WHITE) : hot ? 0xC0303644 : 0xA0101216);
+			Icons.drawC(g, "mic", MIC_X, MIC_Y, off ? 0xFF14161B : Theme.WHITE);
+			if (off) {
+				// Struck through: no voice goes into the video.
+				for (int i = -5; i <= 5; i++) g.fill(MIC_X + i, MIC_Y + i, 2, 1, Theme.RED);
+			} else if (rec) {
+				// How loud the microphone hears you: a ring that grows with your voice.
+				int bars = Math.round(level * 5);
+				for (int i = 0; i < bars; i++) g.fill(MIC_X - 12, MIC_Y + 6 - i * 3, 2, 2, Theme.GREEN);
+			}
+			hit(MIC_X - 11, MIC_Y - 11, 22, 22, () -> {
+				phone.click();
+				toggleMute();
+			});
+			String says = none ? "No microphone" : micOff ? "Muted" : rec ? null : phone.admin() ? "Up to 1:00, with sound" : "With sound";
+			if (says != null && (!rec || none || micOff)) Draw.textR(g, says, Phone.W - 6, 31, off ? 0xFFFFC8C0 : 0xFFD0D4DC);
 		}
 
 		// Below it: photo or video, and the round button.

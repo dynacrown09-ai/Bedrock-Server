@@ -27,6 +27,12 @@ import com.dynacrown.pocketphone.core.Protocol;
  * the phone's screen, twice as wide and twice as high as the screen counts. Pictures are unpacked
  * as they are shown, so a video of twenty seconds takes a few megabytes of memory, not hundreds.
  *
+ * <p>Since 0.8.0 a video can have sound: what the microphone heard while it was filmed. It stands
+ * after the last picture, as {@link Protocol#CLIP_SOUND_MAGIC} says; a video filmed with the
+ * microphone off for all of its length, or on a computer without one, ends with its last picture
+ * as before. And an admin's camera films a minute, {@link #ADMIN_FRAMES} pictures: they are
+ * packed rougher, so that a minute takes no more room than twenty seconds can.
+ *
  * <p>Files from before begin with {@code "PPV1"}: the same head, then the pictures deflated, two
  * bytes a pixel, each as its difference from the one before. They were as fine as the screen
  * counts ({@link #W} by {@link #H}); before that videos lay on their side ({@link #OLD_W} by
@@ -51,6 +57,9 @@ public final class Clip {
 	public static final int FPS = Protocol.CLIP_FPS;
 	public static final int MAX_SECONDS = 20;
 	public static final int MAX_FRAMES = FPS * MAX_SECONDS;
+	/** What an admin's camera films: a minute. */
+	public static final int ADMIN_FRAMES = Protocol.CLIP_ADMIN_FRAMES;
+	private static final byte[] MAGIC_SOUND = {'P', 'P', 'S', '1'};
 	private static final byte[] MAGIC = {'P', 'P', 'V', '1'};
 	private static final String EXT = ".ppv";
 
@@ -60,6 +69,12 @@ public final class Clip {
 	public final long created;
 	/** 0xFFRRGGBB pixels, {@code w*h} for each picture. */
 	public final List<int[]> frames;
+	/** The video's sound, packet after packet as {@link Voice#decode} takes them; empty when it has none. */
+	public List<byte[]> sound = List.of();
+
+	public boolean hasSound() {
+		return !sound.isEmpty();
+	}
 
 	private Clip(int w, int h, int fps, long created, List<int[]> frames) {
 		this.w = w;
@@ -140,8 +155,46 @@ public final class Clip {
 	 */
 	public static final class Maker {
 		private final List<byte[]> packed = new ArrayList<>();
+		private final List<byte[]> sound = new ArrayList<>();
+		private final int most;
 		private float quality = QUALITY;
 		private int w, h;
+		private long bytes;
+
+		/** A video of twenty seconds at most. */
+		public Maker() {
+			this(MAX_FRAMES);
+		}
+
+		/** A video of {@code most} pictures at most; the more there may be, the rougher each is packed. */
+		public Maker(int most) {
+			this.most = Math.max(1, Math.min(ADMIN_FRAMES, most));
+		}
+
+		/** How many pictures this video may have. */
+		public int most() {
+			return most;
+		}
+
+		/**
+		 * The next {@link Voice#FRAME} samples of sound, squeezed. Sound is kept only as long as the
+		 * pictures are: what comes too early for that is dropped. True when it was taken.
+		 */
+		public boolean sound(byte[] packet) {
+			if (packet == null || packet.length != Voice.PACKET_BYTES || sound.size() >= soundFor(packed.size() + 2)) return false;
+			sound.add(packet);
+			return true;
+		}
+
+		/** Packets of sound taken so far. */
+		public int soundSize() {
+			return sound.size();
+		}
+
+		/** How many packets of sound go with {@code pictures} pictures. */
+		public static int soundFor(int pictures) {
+			return (int) ((long) pictures * Voice.RATE / FPS / Voice.FRAME);
+		}
 
 		/** Takes the next picture. False when it has another size than the first, or cannot be packed. */
 		public boolean add(int[] px, int w, int h) {
@@ -151,17 +204,25 @@ public final class Clip {
 			} else if (w != this.w || h != this.h) {
 				return false;
 			}
-			if (packed.size() >= MAX_FRAMES * 5) return false;
+			if (packed.size() >= most) return false;
+			// What is left of the room all pictures have together, shared among the pictures still to come.
+			// Twenty seconds never get near it; a minute does, and is packed rougher for it.
+			// A long video steers a little under its room, so that the last pictures still have theirs.
+			boolean longer = most > MAX_FRAMES;
+			long room = longer ? Protocol.CLIP_PICTURE_BYTES / 100 * 96 : Protocol.CLIP_PICTURE_BYTES;
+			int aim = (int) Math.max(1500, Math.min(AIM_BYTES, (room - bytes) / (most - packed.size())));
+			int cap = Math.min(Protocol.CLIP_FRAME_BYTES, Math.max(aim * 2, 6000));
 			byte[] jpg = Jpg.encode(px, w, h, quality);
 			// A picture too large is packed again, rougher, until it fits; the ones after it start rougher too.
-			if (jpg != null && jpg.length > AIM_BYTES) {
-				quality = Math.max(0.3f, quality - (jpg.length > AIM_BYTES * 3 / 2 ? 0.15f : 0.05f));
-				for (float q = 0.3f; jpg != null && jpg.length > Protocol.CLIP_FRAME_BYTES && q > 0.01f; q -= 0.14f) jpg = Jpg.encode(px, w, h, q);
-			} else if (jpg != null && jpg.length < AIM_BYTES * 2 / 3) {
+			if (jpg != null && jpg.length > aim) {
+				quality = Math.max(longer ? 0.04f : 0.3f, quality - (jpg.length > aim * 3 / 2 ? 0.15f : 0.05f));
+				for (float q = 0.3f; jpg != null && jpg.length > cap && q > 0.01f; q -= 0.14f) jpg = Jpg.encode(px, w, h, q);
+			} else if (jpg != null && jpg.length < aim * 2 / 3) {
 				quality = Math.min(QUALITY, quality + 0.02f);
 			}
-			if (jpg == null || jpg.length > Protocol.CLIP_FRAME_BYTES) return false;
+			if (jpg == null || jpg.length > cap || bytes + jpg.length > Protocol.CLIP_PICTURE_BYTES) return false;
 			packed.add(jpg);
+			bytes += jpg.length;
 			return true;
 		}
 
@@ -195,6 +256,13 @@ public final class Clip {
 			for (byte[] jpg : packed) {
 				out.writeInt(jpg.length);
 				out.write(jpg);
+			}
+			// The sound, as long as the pictures and no longer; none when the microphone was never on.
+			int packets = Math.min(sound.size(), soundFor(packed.size()) + 1);
+			if (packets > 0) {
+				out.write(MAGIC_SOUND);
+				out.writeInt(packets);
+				for (int i = 0; i < packets; i++) out.write(sound.get(i));
 			}
 			out.flush();
 		}
@@ -290,7 +358,29 @@ public final class Clip {
 		}
 		Clip c = new Clip(w, h, fps, created, new Packed(packed, w, h));
 		c.total = count;
+		// The sound follows the last picture; a file read only in part is not asked for it.
+		if (n == count) c.sound = readSound(in, count, fps);
 		return c;
+	}
+
+	/** The sound after the last picture: empty when there is none, or when it is not what sound looks like. */
+	private static List<byte[]> readSound(DataInputStream in, int count, int fps) {
+		try {
+			byte[] magic = new byte[4];
+			int got = in.readNBytes(magic, 0, 4);
+			if (got < 4 || !java.util.Arrays.equals(magic, MAGIC_SOUND)) return List.of();
+			int packets = in.readInt();
+			if (packets < 1 || packets > (long) count * Voice.RATE / fps / Voice.FRAME + 1) return List.of();
+			List<byte[]> out = new ArrayList<>(packets);
+			for (int i = 0; i < packets; i++) {
+				byte[] p = new byte[Voice.PACKET_BYTES];
+				in.readFully(p);
+				out.add(p);
+			}
+			return out;
+		} catch (IOException e) {
+			return List.of();
+		}
 	}
 
 	/** Pictures that stay packed until one is asked for; the last few asked for are kept unpacked. */

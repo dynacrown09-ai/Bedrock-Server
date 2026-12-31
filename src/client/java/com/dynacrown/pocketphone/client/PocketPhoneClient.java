@@ -427,6 +427,39 @@ public class PocketPhoneClient implements ClientModInitializer {
 				phone.launch(new com.dynacrown.pocketphone.phone.apps.VideoApp(clips.get(0)));
 				return clip.w + "x" + clip.h + ", " + clip.frames.size() + " pictures, " + moving + " of them new";
 			}
+			case "film" -> {
+				// The camera: whether it films, with the voice or without, and how long it may.
+				String who = (phone.admin() ? "admin" : "player") + ", up to " + phone.filmFrames();
+				if (!(phone.current() instanceof com.dynacrown.pocketphone.phone.apps.CameraApp cam)) return "no camera; " + who;
+				return (cam.recording() ? "filming " + cam.filmedMillis() + " ms" : "idle") + (cam.muted() ? ", muted" : ", with the voice")
+						+ ", microphone " + (cam.hasMic() ? "on" : cam.noMic() ? "none" : "off") + "; " + who;
+			}
+			case "shutter" -> {
+				if (!(phone.current() instanceof com.dynacrown.pocketphone.phone.apps.CameraApp cam)) return "no camera";
+				cam.videoMode(true);
+				cam.shutter();
+				return cam.recording() ? "filming" : "stopped";
+			}
+			case "video sound" -> {
+				// The newest video: its pictures, and how much sound is in it.
+				java.util.List<String> clips = com.dynacrown.pocketphone.phone.Clip.list(com.dynacrown.pocketphone.phone.Clip.dir(host));
+				if (clips.isEmpty()) return "no video";
+				com.dynacrown.pocketphone.phone.Clip clip = com.dynacrown.pocketphone.phone.Clip.load(com.dynacrown.pocketphone.phone.Clip.dir(host), clips.get(0));
+				if (clip == null) return "unreadable";
+				return clip.frames.size() + " pictures, " + clip.millis() + " ms, " + (clip.hasSound() ? clip.sound.size() + " packets of sound" : "no sound");
+			}
+			case "tok up" -> {
+				// The newest video goes to PocketTok, through the real server.
+				java.util.List<String> clips = com.dynacrown.pocketphone.phone.Clip.list(com.dynacrown.pocketphone.phone.Clip.dir(host));
+				if (clips.isEmpty()) return "no video";
+				String why = phone.tok.upload(clips.get(0), "A long one");
+				return why == null ? "sending" : why;
+			}
+			case "tok" -> {
+				int longest = 0;
+				for (com.dynacrown.pocketphone.phone.Tok.Video v : phone.tok.videos()) longest = Math.max(longest, v.frames);
+				return phone.tok.uploading() + (phone.tok.uploadNote().isEmpty() ? "" : " (" + phone.tok.uploadNote() + ")") + ", " + phone.tok.videos().size() + " videos, the longest " + longest + " pictures";
+			}
 			case "locks" -> {
 				StringBuilder all = new StringBuilder().append(phone.locks.locks().size());
 				for (com.dynacrown.pocketphone.phone.Locks.Lock l : phone.locks.locks()) {

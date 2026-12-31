@@ -106,6 +106,9 @@ public final class Tok {
 	private String upNote = "";
 	private long upId;
 
+	/** Whether the server has said our player is an admin; Phone keeps this up to date. */
+	boolean admin;
+
 	Tok(Host host) {
 		this.host = host;
 	}
@@ -303,7 +306,11 @@ public final class Tok {
 		} catch (IOException e) {
 			return "That video cannot be read";
 		}
-		if (ClipBook.frames(data) < 0) return "That video cannot be read";
+		int frames = ClipBook.frames(data);
+		if (frames < 0) return "That video cannot be read";
+		// The server would send it back after all of it had gone up: say it here, before a single piece is sent.
+		if (!admin && frames * Protocol.CLIP_FPS / Math.max(1, ClipBook.fps(data)) > Protocol.CLIP_MAX_FRAMES)
+			return "Only admins can post more than 20 seconds";
 		upData = data;
 		upNext = 0;
 		upParts = (data.length + Protocol.TOK_CHUNK_BYTES - 1) / Protocol.TOK_CHUNK_BYTES;
@@ -457,7 +464,7 @@ public final class Tok {
 		long id = Json.num(m.get("id"), 0);
 		String author = Json.str(m.get("a"), "");
 		int frames = (int) Json.num(m.get("frames"), 0), size = (int) Json.num(m.get("size"), 0);
-		if (id <= 0 || author.isEmpty() || frames < 1 || frames > Protocol.CLIP_MAX_FRAMES || size < 1 || size > Protocol.TOK_MAX_BYTES) return false;
+		if (id <= 0 || author.isEmpty() || frames < 1 || frames > Protocol.CLIP_ADMIN_FRAMES || size < 1 || size > Protocol.TOK_MAX_BYTES) return false;
 		v.id = id;
 		v.author = author;
 		v.name = plain(Json.str(m.get("name"), ""), 24);

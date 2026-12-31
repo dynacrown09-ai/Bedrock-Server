@@ -75,10 +75,16 @@ public final class ClipBook {
 	private final Map<String, Long> lastVideo = new HashMap<>();
 	private long nextId = 1;
 	private boolean dirty;
+	/** Who may post a video longer than twenty seconds. Nobody, until the world says who its admins are. */
+	private java.util.function.Predicate<String> admin = id -> false;
 
 	public ClipBook(MessageBook.Out out, LongSupplier clock) {
 		this.out = out;
 		this.clock = clock;
+	}
+
+	void admins(java.util.function.Predicate<String> admin) {
+		this.admin = admin;
 	}
 
 	public void join(String id, String name) {
@@ -229,6 +235,11 @@ public final class ClipBook {
 			fail(author, "That was not a video");
 			return;
 		}
+		// Longer than twenty seconds is for admins: the phone does not film it for others, and the server does not take it from them.
+		if (frames * Protocol.CLIP_FPS / Math.max(1, fps(data)) > Protocol.CLIP_MAX_FRAMES && !admin.test(author)) {
+			fail(author, "Only admins can post more than 20 seconds");
+			return;
+		}
 		long now = clock.getAsLong();
 		lastVideo.put(author, now);
 		Video v = new Video();
@@ -305,7 +316,9 @@ public final class ClipBook {
 
 	/**
 	 * The same for a video of JPEG pictures: the head, then picture after picture, each one a JPEG
-	 * of the size the head names, and nothing after the last. Nothing is unpacked for it.
+	 * of the size the head names, and after the last nothing, or the video's sound: no more of it
+	 * than the pictures last. A minute at most; who may post more than twenty seconds is the
+	 * server's to say. Nothing is unpacked for it.
 	 */
 	private static int framesHd(byte[] data) {
 		int head = 19;
@@ -315,7 +328,7 @@ public final class ClipBook {
 		int k = w / Protocol.CLIP_TALL_W;
 		if (k < 1 || k > 4 || w != Protocol.CLIP_TALL_W * k || h != Protocol.CLIP_TALL_H * k) return -1;
 		boolean slow = fps == Protocol.CLIP_FPS_OLD;
-		int most = slow ? Protocol.CLIP_MAX_FRAMES * Protocol.CLIP_FPS_OLD / Protocol.CLIP_FPS : Protocol.CLIP_MAX_FRAMES;
+		int most = slow ? Protocol.CLIP_ADMIN_FRAMES * Protocol.CLIP_FPS_OLD / Protocol.CLIP_FPS : Protocol.CLIP_ADMIN_FRAMES;
 		if (!slow && fps != Protocol.CLIP_FPS || count < 1 || count > most) return -1;
 		int at = head;
 		for (int i = 0; i < count; i++) {
@@ -327,7 +340,21 @@ public final class ClipBook {
 			if (size == null || size[0] != w || size[1] != h) return -1;
 			at += len;
 		}
-		return at == data.length ? count : -1;
+		if (at - head - 4L * count > Protocol.CLIP_PICTURE_BYTES) return -1;
+		if (at == data.length) return count;
+		// Sound: packets of one size, each beginning as a packet does, and no longer than the pictures (and one packet for the rest).
+		if (at + 8 > data.length) return -1;
+		for (int i = 0; i < 4; i++) {
+			if (data[at + i] != Protocol.CLIP_SOUND_MAGIC.charAt(i)) return -1;
+		}
+		int packets = (data[at + 4] & 255) << 24 | (data[at + 5] & 255) << 16 | (data[at + 6] & 255) << 8 | data[at + 7] & 255;
+		at += 8;
+		long samples = (long) count * Protocol.VOICE_RATE / fps;
+		if (packets < 1 || packets > samples / Protocol.VOICE_FRAME + 1 || at + (long) packets * Protocol.CLIP_SOUND_PACKET != data.length) return -1;
+		for (int i = 0; i < packets; i++) {
+			if ((data[at + i * Protocol.CLIP_SOUND_PACKET + 2] & 255) > 88) return -1;
+		}
+		return count;
 	}
 
 	// ---------------------------------------------------------------- watching
