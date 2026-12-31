@@ -80,7 +80,14 @@ jobs:
           $setup = (Get-ChildItem release\DynaHost-Setup-*.exe | Select-Object -First 1).FullName
           $i = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
           if (-not $i.WaitForExit(300000)) { $i.Kill(); "the installer did not finish in five minutes" | Tee-Object -Append "$out\window-test.txt"; exit 1 }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter DynaHost.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($i.ExitCode -ne 0) { "the installer returned exit code $($i.ExitCode)" | Tee-Object -Append "$out\window-test.txt"; exit 1 }
+          # NSIS can return before its child finishes copying files. Wait for the installed program.
+          $exe = $null
+          for ($attempt = 0; $attempt -lt 300; $attempt++) {
+            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter DynaHost.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe) { break }
+            Start-Sleep -Seconds 1
+          }
           if (-not $exe) { "the installer left no DynaHost.exe" | Tee-Object -Append "$out\window-test.txt"; exit 1 }
           "installed to $($exe.FullName)" | Tee-Object -Append "$out\window-test.txt"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList '--home',"$env:RUNNER_TEMP\dh-fresh",'--selftest',"$out\window-first-start.png" -PassThru
