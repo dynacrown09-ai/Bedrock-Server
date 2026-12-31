@@ -266,10 +266,9 @@ public class PhoneGameTest implements FabricClientGameTest {
 				all && "y u m j".equals(on.toString().trim()) && shared.isEmpty());
 		if (!all) return;
 		KeyMapping answer = keys[0], hangUp = keys[1], mute = keys[2], record = keys[3];
-		// A few steps forward, to the left, and to the right: the player ends up near where the test began.
+		// A step forward, a step back, a step forward: short ones, the test world has cliffs.
 		KeyMapping forward = context.computeOnClient(mc -> mc.options.keyUp);
-		KeyMapping left = context.computeOnClient(mc -> mc.options.keyLeft);
-		KeyMapping right = context.computeOnClient(mc -> mc.options.keyRight);
+		KeyMapping back = context.computeOnClient(mc -> mc.options.keyDown);
 
 		context.getInput().pressKey(answer);
 		context.getInput().pressKey(hangUp);
@@ -283,12 +282,13 @@ public class PhoneGameTest implements FabricClientGameTest {
 		int drawn = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
 		double from = place(context);
 		context.getInput().holdKey(forward);
-		context.waitTicks(15);
+		context.waitTicks(6);
+		context.getInput().releaseKey(forward);
+		context.waitTicks(9);
 		int drawnLater = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
 		check("a call rings in the corner while the phone is in the pocket and the player walks (" + ring + "; " + pocket(context) + "; drawn " + drawn + ", then " + drawnLater + ")",
 				ring.startsWith("RINGING") && pocket(context).startsWith("shows, RINGING") && !phoneShown(context) && drawnLater > drawn && from != place(context));
 		picture(context, "19-call-rings-while-walking");
-		context.getInput().releaseKey(forward);
 
 		// Y. No server knows this pretended call, so the server's "it is on" is pretended too.
 		context.getInput().pressKey(answer);
@@ -297,12 +297,13 @@ public class PhoneGameTest implements FabricClientGameTest {
 		String state = context.computeOnClient(mc -> PocketPhoneClient.test("voice on"));
 		context.waitTicks(20);
 		from = place(context);
-		context.getInput().holdKey(left);
-		context.waitTicks(12);
+		context.getInput().holdKey(back);
+		context.waitTicks(6);
+		context.getInput().releaseKey(back);
+		context.waitTicks(6);
 		check("Y answers without taking the phone out, and the call goes on while walking (" + answered + "; " + state + "; " + pocket(context) + ")",
 				answered.endsWith("last key Y done") && "ACTIVE".equals(state) && pocket(context).startsWith("shows, ACTIVE,") && !phoneShown(context) && from != place(context));
 		picture(context, "20-voice-call-while-walking");
-		context.getInput().releaseKey(left);
 
 		context.getInput().pressKey(mute);
 		context.waitTicks(6);
@@ -334,19 +335,21 @@ public class PhoneGameTest implements FabricClientGameTest {
 		context.waitTicks(6);
 		check("U declines a call that rings (" + pocket(context) + ")", pocket(context).contains(" OVER") && !phoneShown(context));
 		context.waitTicks(90);
+		String screen = context.computeOnClient(PhoneGameTest::screenName);
+		report.add("     the game's screen after the calls: " + screen + "; the player is " + context.computeOnClient(mc -> mc.player.isAlive() ? "alive" : "dead"));
 
 		// The voice recorder. With a microphone it records; without one it says so.
 		from = place(context);
-		context.getInput().holdKey(right);
+		context.getInput().holdKey(forward);
 		context.getInput().pressKey(record);
-		context.waitTicks(14);
+		context.waitTicks(5);
+		context.getInput().releaseKey(forward);
+		context.waitTicks(9);
 		String recording = pocket(context);
 		boolean runs = recording.contains(", recording");
 		if (runs) picture(context, "21-recording-while-walking");
 		context.getInput().pressKey(record);
 		context.waitTicks(8);
-		context.getInput().releaseKey(right);
-		context.waitTicks(4);
 		check("J reaches the voice recorder with the phone in the pocket, walking (" + recording + "; then " + pocket(context) + ")",
 				recording.endsWith("last key J done") && !pocket(context).contains(", recording") && !phoneShown(context) && from != place(context));
 		report.add("     " + (runs ? "this computer has a microphone: J recorded while walking and J again stopped it"
