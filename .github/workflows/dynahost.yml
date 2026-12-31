@@ -114,7 +114,7 @@ jobs:
           if-no-files-found: error
       # The download page: one release, "dynahost", that always holds the latest installer that passed everything above.
       - name: Put the installer on the download page
-        if: ${{ steps.real.outcome == 'success' && steps.window.outcome == 'success' && steps.installed.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ffe22a2a-unlock-bedrock' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.publish == true || github.event.inputs.publish == 'true'))) }}
+        if: ${{ steps.real.outcome == 'success' && steps.window.outcome == 'success' && steps.installed.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ffe22a2a-unlock-bedrock' || github.ref == 'refs/heads/arena/31df2314-bedrock-server' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.publish == true || github.event.inputs.publish == 'true'))) }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
