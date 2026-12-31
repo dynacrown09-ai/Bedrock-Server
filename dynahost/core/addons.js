@@ -27,6 +27,7 @@ const EXAMPLES = {
   mods: [
     ['lithium', 'Lithium', 'Makes the game run faster without changing how it plays.', 'jellysquid3', 45200000],
     ['fabric-api', 'Fabric API', 'What most Fabric mods need to work.', 'modmuss50', 98300000],
+    ['fabric-language-kotlin', 'Fabric Language Kotlin', 'Lets Fabric mods written in Kotlin load.', 'FabricMC', 5948986],
     ['ferrite-core', 'FerriteCore', 'Uses less memory.', 'malte0811', 61700000],
     ['c2me-fabric', 'Concurrent Chunk Management Engine', 'Makes and loads the world on several processor cores.', 'ishland', 9400000],
     ['simple-voice-chat', 'Simple Voice Chat', 'Talk to the players near you.', 'henkelmax', 30500000],
@@ -156,8 +157,8 @@ class Addons {
       (ok ? yes : no).push(a);
     }
     if (yes.length) this.m.line(s, `DynaHost: the server loaded ${yes.length} ${word}${yes.length === 1 ? '' : 's'}: ${yes.map((a) => a.title).join(', ')}.`, 'app');
-    // NeoForge does not always list its mods in the console, so silence proves nothing there.
-    if (s.meta.software === 'neoforge') {
+    // Forge and NeoForge do not always list their mods in the console, so silence proves nothing there.
+    if (['neoforge', 'forge'].includes(s.meta.software)) {
       for (const a of no) if (!a.problem) s.loaded[a.file] = null;
     }
     for (const a of no) {
@@ -170,7 +171,7 @@ class Addons {
   facets(type, s) {
     const f = [];
     if (type === 'packs') {
-      f.push(['project_type:modpack'], ['categories:fabric', 'categories:neoforge'], ['server_side:required', 'server_side:optional']);
+      f.push(['project_type:modpack'], ['categories:fabric', 'categories:forge', 'categories:neoforge'], ['server_side:required', 'server_side:optional']);
       return f;
     }
     const kind = this.folderOf(s).kind;
@@ -202,6 +203,54 @@ class Addons {
     if (!Array.isArray(versions) || !versions.length) return null;
     const release = versions.find((v) => v.version_type === 'release');
     return release || versions[0];
+  }
+
+  /** Whether one of DynaHost's two Fabric foundation mods is already in this server. */
+  hasFabricDependency(s, project) {
+    const dir = path.join(s.dir, 'mods');
+    const matches = (file) => {
+      const base = String(file).replace(/\.disabled$/i, '');
+      return base === `${project}.jar` || base.startsWith(`${project}-`);
+    };
+    for (const [file, info] of Object.entries(s.meta.addons || {})) {
+      if (((info && info.project === project) || matches(file)) && (fs.existsSync(path.join(dir, file)) || fs.existsSync(path.join(dir, file + '.disabled')))) return true;
+    }
+    try {
+      return fs.readdirSync(dir).some(matches);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Fabric mods commonly need these two foundation mods. Install only missing ones, and only for
+   * Fabric: Forge and NeoForge use different dependency systems. A failed optional download is
+   * reported in the console and retried later instead of making an offline server unusable.
+   */
+  async ensureFabricDependencies(s, { force = false } = {}) {
+    if (s.meta.software !== 'fabric') return { installed: [], problems: [] };
+    if (!force && Number(s.meta.fabricDependenciesRetryAt || 0) > Date.now()) return { installed: [], problems: [], deferred: true };
+    const result = { installed: [], problems: [] };
+    let failed = false;
+    for (const item of [
+      { project: 'fabric-api', title: 'Fabric API' },
+      { project: 'fabric-language-kotlin', title: 'Fabric Language Kotlin' },
+    ]) {
+      if (this.hasFabricDependency(s, item.project)) continue;
+      try {
+        this.m.progress(s, `Installing ${item.title}`);
+        const done = await this.install(s.meta.id, item.project, item.title);
+        result.installed.push(...done.installed);
+      } catch (e) {
+        failed = true;
+        result.problems.push(`${item.title}: ${e.message}`);
+        this.m.line(s, `DynaHost could not install ${item.title}: ${e.message} It will try again later.`, 'warn');
+      }
+    }
+    if (failed) s.meta.fabricDependenciesRetryAt = Date.now() + 300000;
+    else delete s.meta.fabricDependenciesRetryAt;
+    this.m.save(s);
+    return result;
   }
 
   /** Installs a project and everything it says it needs. */
@@ -377,14 +426,15 @@ class Addons {
   async packPlan(project) {
     if (this.demo) return { project, versionId: 'demo', title: project, software: 'fabric', version: '1.21.4', packVersion: '1.0.0' };
     const versions = await getJson(`${MODRINTH}/project/${encodeURIComponent(project)}/version`);
-    const fit = (Array.isArray(versions) ? versions : []).filter((v) => v.loaders.includes('fabric') || v.loaders.includes('neoforge'));
+    const fit = (Array.isArray(versions) ? versions : []).filter((v) => v.loaders.includes('fabric') || v.loaders.includes('forge') || v.loaders.includes('neoforge'));
     const pick = fit.find((v) => v.version_type === 'release') || fit[0];
-    if (!pick) throw new Error('This pack is made for neither Fabric nor NeoForge, so DynaHost cannot run it.');
+    if (!pick) throw new Error('This pack is not made for Fabric, Forge or NeoForge, so DynaHost cannot run it.');
     const game = [...pick.game_versions].filter((v) => /^\d+(\.\d+){1,2}$/.test(v)).sort(compareVersions)[0];
     if (!game) throw new Error('This pack does not say which Minecraft version it is for.');
     const info = await getJson(`${MODRINTH}/project/${encodeURIComponent(project)}`);
     const file = pick.files.find((f) => f.primary) || pick.files[0];
-    return { project: info.id, versionId: pick.id, title: info.title, software: pick.loaders.includes('fabric') ? 'fabric' : 'neoforge', version: game, packVersion: pick.version_number, url: file.url, sha512: file.hashes && file.hashes.sha512 };
+    const software = pick.loaders.includes('fabric') ? 'fabric' : pick.loaders.includes('neoforge') ? 'neoforge' : 'forge';
+    return { project: info.id, versionId: pick.id, title: info.title, software, version: game, packVersion: pick.version_number, url: file.url, sha512: file.hashes && file.hashes.sha512 };
   }
 
   /** Unpacks a mod pack into the server: its mods (those meant for a server) and its settings. */

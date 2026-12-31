@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ci-out"
           set -o pipefail
-          node --test --test-reporter=spec test/demo.test.js test/fabric.test.js test/java.test.js test/net.test.js test/update.test.js 2>&1 | tee "$RUNNER_TEMP/ci-out/logic-test.txt"
+          node --test --test-reporter=spec test/demo.test.js test/fabric.test.js test/forge.test.js test/java.test.js test/net.test.js test/update.test.js 2>&1 | tee "$RUNNER_TEMP/ci-out/logic-test.txt"
       - name: Build the installer and the portable program
         id: build
         env:

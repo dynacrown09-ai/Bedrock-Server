@@ -24,6 +24,34 @@ function put(el, ...kids) {
 
 const S = { info: null, servers: new Map(), id: null, tab: 'console', path: '', editing: null, history: [], historyAt: 0 };
 const inApp = !!window.dynahost;
+const THEME_KEY = 'dynahost.theme';
+const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+let themePreference = 'dark';
+try {
+  const saved = window.localStorage.getItem(THEME_KEY);
+  if (['dark', 'light', 'system'].includes(saved)) themePreference = saved;
+} catch { /* Storage can be unavailable in a private window. */ }
+
+function applyTheme() {
+  const resolved = themePreference === 'system' ? (themeMedia && themeMedia.matches ? 'light' : 'dark') : themePreference;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.style.colorScheme = resolved;
+  document.querySelectorAll('select[data-theme-choice]').forEach((el) => { el.value = themePreference; });
+}
+function setTheme(value) {
+  if (!['dark', 'light', 'system'].includes(value)) return;
+  themePreference = value;
+  try { window.localStorage.setItem(THEME_KEY, value); } catch { /* The theme still works for this visit. */ }
+  applyTheme();
+}
+function initTheme() {
+  applyTheme();
+  const changed = () => { if (themePreference === 'system') applyTheme(); };
+  if (themeMedia && themeMedia.addEventListener) themeMedia.addEventListener('change', changed);
+  else if (themeMedia && themeMedia.addListener) themeMedia.addListener(changed);
+}
+initTheme();
+
 const STATES = { stopped: 'Stopped', starting: 'Starting', running: 'Running', stopping: 'Stopping', crashed: 'Stopped by a problem', installing: 'Setting up', broken: 'Not set up' };
 
 async function api(method, url, body, raw) {
@@ -272,7 +300,7 @@ async function tabAddons(body) {
   const data = await get(`servers/${id}/addons`);
   if (!still(id, 'addons')) return;
   if (!data.kind) {
-    put(body, h('div', { class: 'card' }, h('h3', null, 'No add-ons on this kind of server'), h('p', null, `A ${s.softwareName} server is the plain game. For plugins make a Paper server, for mods a Fabric or NeoForge server.`)));
+    put(body, h('div', { class: 'card' }, h('h3', null, 'No add-ons on this kind of server'), h('p', null, `A ${s.softwareName} server is the plain game. For plugins make a Paper server, for mods a Fabric, Forge or NeoForge server.`)));
     return;
   }
   const word = data.kind === 'mods' ? 'mod' : 'plugin';
@@ -386,6 +414,14 @@ async function tabBackups(body) {
 }
 
 /* ---------- application settings and updates ---------- */
+function appAppearanceCard() {
+  const labels = { dark: 'Dark', light: 'Light', system: 'Match my system' };
+  const select = h('select', { 'data-theme-choice': '', 'aria-label': 'Theme', onchange: (e) => { setTheme(e.target.value); toast(`Theme: ${labels[themePreference]}.`); } },
+    Object.entries(labels).map(([value, label]) => h('option', { value, selected: themePreference === value }, label)));
+  return h('div', { class: 'card' }, h('h3', null, 'Appearance'), h('p', null, 'Choose how DynaHost looks. Your choice is kept on this PC.'),
+    h('div', { class: 'form' }, h('label', null, 'Theme'), h('div', null, select), h('div', { class: 'hint' }, 'Match my system follows the light or dark setting of Windows or your browser.')));
+}
+
 function appUpdateCard() {
   const card = h('div', { class: 'card' }, h('h3', null, 'DynaHost application'), h('p', null, `Version ${S.info.version}`));
   if (!inApp) {
@@ -533,7 +569,7 @@ function newServer() {
     if (o.mode === 'pack') {
       const q = h('input', { type: 'search', placeholder: 'Search Modrinth for a mod pack', onkeydown: (e) => e.key === 'Enter' && findPacks(e.target.value.trim()) });
       const old = box.querySelector('#packs');
-      put(box, tabs, h('h4', null, 'Mod pack'), h('p', { style: 'color:var(--dim);margin-top:0' }, 'DynaHost makes a Fabric or NeoForge server of the right version and fills it with the pack\'s mods. Your friends install the same pack in their own game.'), h('div', { class: 'rowf', style: 'margin-bottom:8px' }, q, h('button', { class: 'btn', onclick: () => findPacks(q.value.trim()) }, 'Search')), old || h('div', { id: 'packs' }), h('h4', null, 'Name'), nameIn, common);
+      put(box, tabs, h('h4', null, 'Mod pack'), h('p', { style: 'color:var(--dim);margin-top:0' }, 'DynaHost makes a Fabric, Forge or NeoForge server of the right version and fills it with the pack\'s mods. Your friends install the same pack in their own game.'), h('div', { class: 'rowf', style: 'margin-bottom:8px' }, q, h('button', { class: 'btn', onclick: () => findPacks(q.value.trim()) }, 'Search')), old || h('div', { id: 'packs' }), h('h4', null, 'Name'), nameIn, common);
       if (old) for (const b of old.querySelectorAll('.pick')) b.classList.toggle('on', !!o.pack && b.firstChild.textContent === o.pack.title);
       return;
     }
@@ -613,7 +649,7 @@ async function boot() {
   for (const s of S.info.servers) S.servers.set(s.id, s);
   S.id = S.info.servers.length ? S.info.servers[0].id : null;
   $('new').addEventListener('click', () => get('state').then((i) => ((S.info = i), newServer()), (e) => toast(e.message, true)));
-  $('app-settings').addEventListener('click', () => sheet('DynaHost settings', [appUpdateCard()], (close) => h('button', { class: 'btn gold', onclick: close }, 'Close')));
+  $('app-settings').addEventListener('click', () => sheet('DynaHost settings', [appAppearanceCard(), appUpdateCard()], (close) => h('button', { class: 'btn gold', onclick: close }, 'Close')));
   listenForUpdateStatus();
   document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal').hidden && $('modal').querySelector('header .btn').click());
   drawSide();

@@ -25,24 +25,26 @@ the program is not signed with a paid certificate: choose **More info**, then **
 
 ## What it does
 
-- **Kinds of server:** Paper, Purpur, Fabric, NeoForge, Vanilla, or a server `.jar` of your own.
+- **Kinds of server:** Paper, Purpur, Fabric, Forge, NeoForge, Vanilla, or a server `.jar` of your own.
   Each is fetched from its makers' own service; DynaHost carries no Minecraft server itself.
 - **Java:** the right version for the Minecraft version you chose (8, 17, 21 or 25) is found on the PC
   or fetched once (Eclipse Temurin). You install nothing by hand.
 - **One-click games:** Survival, Creative, Hardcore, Peaceful, Flat world, and the island games
   SkyBlock, OneBlock, AcidIsland and CaveBlock (these need Paper or Purpur on Minecraft 26.1 or newer).
-- **Mod packs:** search Modrinth, pick a pack, and DynaHost makes a Fabric or NeoForge server of the
+- **Mod packs:** search Modrinth, pick a pack, and DynaHost makes a Fabric, Forge or NeoForge server of the
   right version filled with the pack's mods.
 - **Console:** what the server says, live, and a line to type commands into.
 - **Players:** who is playing; make admin, kick, ban and lift a ban, the guest list (whitelist).
 - **Plugins and mods:** search Modrinth for add-ons that fit the server's kind and version, install
-  them with what they need, switch one off without deleting it, update them all.
+  them with what they need, switch one off without deleting it, update them all. Fabric servers
+  automatically try to install Fabric API and Fabric Language Kotlin when they are set up or started.
 - **Bedrock players:** one switch sets up Geyser and Floodgate, so phones, consoles and the Windows
   edition can join a Paper or Purpur server.
 - **Files:** look through the server's folder, edit its settings files, upload, rename, delete.
 - **Worlds and backups:** back up the world while the server runs, put a backup back, bring in a world
   from a `.zip`.
-- **Settings:** memory, port, game mode, difficulty, most players, guest list, and so on.
+- **Settings:** memory, port, game mode, difficulty, most players, guest list, and so on. The global
+  Settings panel also has Dark, Light and Match-system themes.
 - **When something goes wrong:** the usual troubles (port in use, out of memory, wrong Java, a plugin
   that does not fit) are said in plain words, and a server that falls over is started again.
 - **In the background:** close the window and the servers can keep running beside the clock.
@@ -51,7 +53,7 @@ the program is not signed with a paid certificate: choose **More info**, then **
 
 A `.jar` that is on your PC already (one you made, or one downloaded elsewhere) needs no Modrinth:
 
-1. Open the server and go to **Mods** (a Fabric or NeoForge server) or **Plugins** (Paper or Purpur).
+1. Open the server and go to **Mods** (a Fabric, Forge or NeoForge server) or **Plugins** (Paper or Purpur).
 2. Press **Add from this PC** and choose the `.jar` file, or several.
 3. Start the server, or restart it if it runs.
 

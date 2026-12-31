@@ -270,6 +270,10 @@ class Manager extends EventEmitter {
         this.progress(s, `Unpacking ${meta.modpack.title}`);
         await this.addons.applyPack(s);
       }
+      if (meta.software === 'fabric' && this.addons) {
+        this.progress(s, 'Preparing Fabric API and Fabric Language Kotlin');
+        await this.addons.ensureFabricDependencies(s, { force: true });
+      }
       const preset = PRESETS.find((p) => p.id === meta.preset);
       if (preset && preset.island && this.addons) {
         this.progress(s, `Setting up ${preset.name}`);
@@ -311,28 +315,46 @@ class Manager extends EventEmitter {
     return dest;
   }
 
-  /** NeoForge comes as an installer that builds the server in its folder. */
+  /** The argument file written by a modern Forge or NeoForge server installer. */
+  loaderArgsFile(s) {
+    const { meta, dir } = s;
+    const group = meta.software === 'forge' ? 'net/minecraftforge/forge' : 'net/neoforged/neoforge';
+    const file = `libraries/${group}/${meta.build}/${process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt'}`;
+    return { file, full: path.join(dir, file) };
+  }
+
+  /** Forge and NeoForge come as installers that build the server in their folder. */
   async runInstaller(s) {
     const { meta, dir } = s;
+    const provider = this.software.get(meta.software);
     const feature = meta.java || javaFor(meta.version);
     this.progress(s, `Getting Java ${feature} ready`);
     const java = await this.java.ensure(feature, (done, total) => this.progress(s, `Downloading Java ${feature}`, done, total), this.downloadRetry(s));
-    this.progress(s, 'NeoForge is building the server (a few minutes)');
+    this.progress(s, `${provider.name} is building the server (a few minutes)`);
     await new Promise((resolve, reject) => {
       const child = spawn(java, ['-jar', 'installer.jar', '--installServer'], { cwd: dir, windowsHide: true });
       let tail = '';
       const take = (d) => {
         tail = (tail + d).slice(-4000);
         const lines = String(d).split(/\r?\n/).map(clean).filter(Boolean);
-        if (lines.length) this.progress(s, `NeoForge: ${lines[lines.length - 1].slice(0, 80)}`);
+        if (lines.length) this.progress(s, `${provider.name}: ${lines[lines.length - 1].slice(0, 80)}`);
       };
       child.stdout.on('data', take);
       child.stderr.on('data', take);
       child.on('error', reject);
-      child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`The NeoForge installer failed: ${clean(tail).trim().split('\n').slice(-3).join(' ')}`))));
+      child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`The ${provider.name} installer failed: ${clean(tail).trim().split('\n').slice(-3).join(' ')}`))));
     });
     await fs.promises.rm(path.join(dir, 'installer.jar'), { force: true });
     await fs.promises.rm(path.join(dir, 'installer.jar.log'), { force: true });
+    const args = this.loaderArgsFile(s);
+    const legacy = meta.software === 'forge' ? `forge-${meta.build}.jar` : null;
+    const hasLegacy = legacy && fs.existsSync(path.join(dir, legacy));
+    if (!fs.existsSync(args.full) && !hasLegacy) throw new Error(`${provider.name} finished installing, but its server launch file is missing. Use "Download again" in Settings.`);
+    // Older Forge releases launch a generated forge-*.jar instead of an argument file.
+    if (meta.software === 'forge' && !fs.existsSync(args.full) && hasLegacy) {
+      meta.jar = legacy;
+      this.save(s);
+    }
   }
 
   /** The command line that starts this server. */
@@ -351,10 +373,17 @@ class Manager extends EventEmitter {
       // the vanilla jar already placed in .fabric/server instead of asking Mojang again.
       args.push('-Djava.net.useSystemProxies=true', `-Dfabric.installer.server.gameJar=${fabricVanilla}`);
     }
-    if (meta.software === 'neoforge') {
-      const file = `libraries/net/neoforged/neoforge/${meta.build}/${process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt'}`;
-      if (!fs.existsSync(path.join(dir, file))) throw new Error('The NeoForge server is not built yet. Use "Download again" in Settings.');
-      args.push(`@${file}`, 'nogui');
+    if (meta.software === 'neoforge' || meta.software === 'forge') {
+      const provider = this.software.get(meta.software);
+      const argsFile = this.loaderArgsFile(s);
+      if (fs.existsSync(argsFile.full)) {
+        args.push(`@${argsFile.file}`, 'nogui');
+      } else if (meta.software === 'forge' && meta.jar && /^forge-.+\.jar$/i.test(meta.jar) && fs.existsSync(path.join(dir, meta.jar))) {
+        // Forge before the argument-file format launched its generated forge-*.jar directly.
+        args.push('-jar', meta.jar, 'nogui');
+      } else {
+        throw new Error(`The ${provider.name} server is not built yet. Use "Download again" in Settings.`);
+      }
     } else {
       let jar = meta.jar || 'server.jar';
       if (!fs.existsSync(path.join(dir, jar))) {
@@ -379,6 +408,10 @@ class Manager extends EventEmitter {
     this.setState(s, 'starting');
     let cmd;
     try {
+      if (s.meta.software === 'fabric' && this.addons) {
+        this.progress(s, 'Checking Fabric API and Fabric Language Kotlin');
+        await this.addons.ensureFabricDependencies(s);
+      }
       cmd = await this.commandLine(s);
     } catch (e) {
       s.job = null;

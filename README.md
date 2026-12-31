@@ -495,7 +495,7 @@ separate from Pocket Phone; either works without the other. Its jars are on a do
 ## DynaHost
 
 A Windows program that runs Minecraft servers on your own PC: create one (Paper, Purpur, Fabric,
-NeoForge, Vanilla or your own file), press Start, and give your friends the address it shows. With a
+Forge, NeoForge, Vanilla or your own file), press Start, and give your friends the address it shows. With a
 console, players, plugins and mods from Modrinth, Bedrock players by one switch, files, and backups.
 It has nothing to do with the phone or the sign-in mod, and lives in its own folder:
 see [dynahost/README.md](dynahost/README.md). Download: the release page

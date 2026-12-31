@@ -8,7 +8,7 @@ const { readFromZip } = require('./zip');
 const NOTES = ['fabric.mod.json', 'quilt.mod.json', 'META-INF/neoforge.mods.toml', 'META-INF/mods.toml', 'paper-plugin.yml', 'plugin.yml', 'bungee.yml', 'velocity-plugin.json'];
 const KIND_NAMES = { fabric: 'a Fabric mod', quilt: 'a Quilt mod', neoforge: 'a NeoForge mod', forge: 'a Forge mod', plugin: 'a plugin for Paper, Purpur or Spigot', proxy: 'a plugin for a proxy (BungeeCord or Velocity), not for a game server' };
 // Which kinds each kind of server can load.
-const TAKES = { paper: ['plugin'], purpur: ['plugin'], custom: ['plugin', 'fabric', 'neoforge', 'forge', 'quilt'], fabric: ['fabric'], neoforge: ['neoforge'], vanilla: [] };
+const TAKES = { paper: ['plugin'], purpur: ['plugin'], custom: ['plugin', 'fabric', 'neoforge', 'forge', 'quilt'], fabric: ['fabric'], neoforge: ['neoforge'], forge: ['forge'], vanilla: [] };
 
 const cache = new Map();
 
@@ -79,7 +79,7 @@ function fitFor(info, software, softwareName) {
   if (info.clientOnly) return 'This mod is for the player\'s own game only (shaders, maps and the like). A server does not load it: each player puts it in their own game.';
   const takes = TAKES[software] || [];
   if (takes.includes(info.kind)) return null;
-  const want = software === 'fabric' ? 'Fabric mods' : software === 'neoforge' ? 'NeoForge mods' : software === 'vanilla' ? 'no add-ons at all' : 'plugins';
+  const want = software === 'fabric' ? 'Fabric mods' : software === 'neoforge' ? 'NeoForge mods' : software === 'forge' ? 'Forge mods' : software === 'vanilla' ? 'no add-ons at all' : 'plugins';
   return `This is ${KIND_NAMES[info.kind] || 'something else'}. A ${softwareName} server loads ${want}, so it will not load this file.`;
 }
 

@@ -84,7 +84,7 @@ async function step(name, work) {
   say(`home: ${home}`);
   const newest = {};
   await step('lists', async () => {
-    for (const kind of ['paper', 'purpur', 'fabric', 'neoforge', 'vanilla']) {
+    for (const kind of ['paper', 'purpur', 'fabric', 'forge', 'neoforge', 'vanilla']) {
       try {
         const { versions } = await m.software.versions(kind);
         newest[kind] = versions[0];
@@ -164,7 +164,7 @@ async function step(name, work) {
     await sleep(1500);
     const mods = (await app.addons.list(id)).items;
     check(mods.some((a) => /lithium/i.test(a.title) && a.loaded === true && a.type === 'fabric'), `DynaHost sees that the server loaded the mod: ${mods.map((a) => `${a.title} ${a.version} loaded=${a.loaded}`).join(', ')}`);
-    check(/DynaHost: the server loaded 1 mod: Lithium/.test(text(id)), `and says so in the console: ${(text(id).match(/DynaHost: the server loaded.*/) || ['(no such line)'])[0]}`);
+    check(/DynaHost: the server loaded \d+ mods: .*Lithium/.test(text(id)), `and says so in the console: ${(text(id).match(/DynaHost: the server loaded.*/) || ['(no such line)'])[0]}`);
     await down(`Fabric ${v}`, id);
     return id;
   });
@@ -187,6 +187,15 @@ async function step(name, work) {
     const id = keep(await bring(`NeoForge ${newest.neoforge}`, { name: 'NeoForge test', software: 'neoforge', version: newest.neoforge, ram: 3072, port: port++, eula: true }));
     await up(`NeoForge ${newest.neoforge}`, id);
     await down(`NeoForge ${newest.neoforge}`, id);
+    return id;
+  });
+
+  await step('forge', async (keep) => {
+    // A stable, widely used Forge release exercises the installer without depending on a new game version.
+    const id = keep(await bring('Forge 1.20.1', { name: 'Forge test', software: 'forge', version: '1.20.1', ram: 3072, port: port++, eula: true }));
+    await up('Forge 1.20.1', id);
+    check(fs.existsSync(path.join(m.get(id).dir, 'libraries', 'net', 'minecraftforge', 'forge')), 'Forge installed its loader libraries');
+    await down('Forge 1.20.1', id);
     return id;
   });
 

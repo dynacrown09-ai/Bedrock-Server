@@ -136,3 +136,32 @@ a.btn { text-decoration: none; display: inline-block; }
 .tag.good { background: #153d22; color: var(--green); }
 .tag.bad { background: #4a1820; color: var(--red); }
 .item .name small.err { color: #ff9a9a; }
+
+/* Light theme: the script resolves "system" to this attribute, so it also follows Windows. */
+html[data-theme="light"] {
+  --bg: #f3f6fc; --side: #e7edf7; --card: #ffffff; --card2: #e7eef9; --line: #c5d0e2;
+  --text: #182235; --dim: #536181; --gold: #8a5200; --gold2: #714000; --green: #18794e;
+  --red: #b42318; --blue: #175cd3; --amber: #8a5a00;
+  color-scheme: light;
+}
+html[data-theme="light"] .head { background: linear-gradient(180deg, #e7edf8, var(--bg)); }
+html[data-theme="light"] .pill { background: #e2e8f5; color: var(--dim); }
+html[data-theme="light"] .pill.running { background: #dcfce7; color: var(--green); }
+html[data-theme="light"] .pill.starting, html[data-theme="light"] .pill.stopping, html[data-theme="light"] .pill.installing { background: #fef3c7; color: var(--amber); }
+html[data-theme="light"] .pill.crashed, html[data-theme="light"] .pill.broken { background: #fee2e2; color: var(--red); }
+html[data-theme="light"] .problem { background: #fff1f2; border-color: #fda4af; color: #9f1239; }
+html[data-theme="light"] .log { background: #ffffff; color: var(--text); }
+html[data-theme="light"] .log .err, html[data-theme="light"] .err, html[data-theme="light"] .item .name small.err { color: var(--red); }
+html[data-theme="light"] .log .in { color: var(--gold2); }
+html[data-theme="light"] .log .app { color: var(--blue); }
+html[data-theme="light"] .log .warn { color: var(--amber); }
+html[data-theme="light"] input[type=text], html[data-theme="light"] input[type=number], html[data-theme="light"] input[type=search], html[data-theme="light"] select, html[data-theme="light"] textarea { background: #ffffff; }
+html[data-theme="light"] .item { border-top-color: var(--line); }
+html[data-theme="light"] .pick, html[data-theme="light"] .seg { background: #f5f8fd; }
+html[data-theme="light"] .pick.on { background: #fff4d6; }
+html[data-theme="light"] .switch i { background: #cbd5e1; }
+html[data-theme="light"] .toast { background: #ffffff; color: var(--text); }
+html[data-theme="light"] .btn.green, html[data-theme="light"] .btn.red { color: #ffffff; }
+html[data-theme="light"] .tag.good { background: #dcfce7; color: var(--green); }
+html[data-theme="light"] .tag.bad { background: #fee2e2; color: var(--red); }
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: #b6c2d4; }

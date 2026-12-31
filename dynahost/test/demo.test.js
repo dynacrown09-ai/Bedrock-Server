@@ -287,7 +287,8 @@ test('a mod pack makes a Fabric server with its mods', async () => {
   await until('the pack', async () => (await state(made.id)) === 'stopped');
   const list = await ok('GET', `/api/servers/${made.id}/addons`);
   assert.equal(list.kind, 'mods');
-  assert.equal(list.items.length, 3);
+  assert.equal(list.items.length, 4);
+  assert.ok(list.items.some((a) => a.file === 'fabric-language-kotlin-1.0.0.jar'));
   assert.match((await call('POST', `/api/servers/${made.id}/bedrock`, { on: true })).data.error, /Paper or Purpur/);
 });
 
@@ -312,7 +313,7 @@ test('mods of your own: named before the start, and checked against what the ser
   await until('up', async () => (await state(fabric.id)) === 'running');
   await until('the report', async () => /DynaHost: the server loaded/.test(await consoleText(fabric.id)));
   const text = await consoleText(fabric.id);
-  assert.match(text, /DynaHost: 6 mods in the "mods" folder \(and 1 switched off\):/);
+  assert.match(text, /DynaHost: 7 mods in the "mods" folder \(and 1 switched off\):/);
   assert.match(text, / {3}on {3}Dyna Realm sign-in 1\.0\.0 \(dynarealm-login-1\.0\.0\+mc26\.4\.jar\) · says it is for Minecraft ~26\.4/);
   assert.match(text, / {3}off {2}lithium/);
   assert.match(text, / {3}!! {3}Chunky 1\.5 \(Chunky-Paper-1\.5\.jar\): This is a plugin/);
@@ -325,7 +326,8 @@ test('mods of your own: named before the start, and checked against what the ser
   assert.equal(by('Chunky-Paper-1.5.jar').loaded, false);
   assert.equal(by('broken.jar').loaded, false);
   assert.equal(by('pretty-shaders.jar').loaded, false);
-  assert.match(text, /DynaHost: the server loaded 3 mods: Dyna Realm sign-in, fabric-api, ferrite-core\./);
+  assert.match(text, /DynaHost: the server loaded 4 mods: .*Dyna Realm sign-in/);
+  assert.match(text, /fabric-language-kotlin/);
   assert.equal(by('lithium-1.0.0.jar.disabled').loaded, null);
   await ok('POST', `/api/servers/${fabric.id}/stop`);
   await until('down', async () => (await state(fabric.id)) === 'stopped');

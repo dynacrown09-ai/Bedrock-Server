@@ -43,6 +43,32 @@ function neoToMinecraft(build) {
   return `1.${p[0]}${p[1] !== '0' ? '.' + p[1] : ''}`;
 }
 
+const FORGE_PROMOTIONS = 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json';
+
+/** The Minecraft versions for which Forge publishes a promoted installer. */
+function forgeVersions(data) {
+  const promos = (data && data.promos) || {};
+  const versions = Object.keys(promos).map((key) => {
+    const m = /^(\d+\.\d+(?:\.\d+)?)-(?:latest|recommended)$/.exec(key);
+    return m && isRelease(m[1]) ? m[1] : null;
+  }).filter(Boolean);
+  return [...new Set(versions)].sort(compareVersions);
+}
+
+/** Prefer Forge's recommended build, falling back to its latest build for a new Minecraft version. */
+function forgeBuild(data, minecraft) {
+  const promos = (data && data.promos) || {};
+  const recommended = promos[`${minecraft}-recommended`];
+  const latest = promos[`${minecraft}-latest`];
+  const loader = recommended || latest;
+  if (!loader || !/^[0-9A-Za-z.-]+$/.test(loader)) return null;
+  return { build: `${minecraft}-${loader}`, channel: recommended ? 'recommended' : 'latest' };
+}
+
+function forgeInstallerUrl(build) {
+  return `https://maven.minecraftforge.net/net/minecraftforge/forge/${build}/forge-${build}-installer.jar`;
+}
+
 const PROVIDERS = {
   paper: {
     name: 'Paper',
@@ -99,7 +125,7 @@ const PROVIDERS = {
   },
   fabric: {
     name: 'Fabric',
-    about: 'For mods. Players need the same mods in their own game, unless a mod is server-side only.',
+    about: 'For mods. DynaHost adds Fabric API and Fabric Language Kotlin; players need the same mods in their own game.',
     addons: 'mods',
     loaders: ['fabric'],
     bedrock: false,
@@ -144,6 +170,22 @@ const PROVIDERS = {
       return { url: `https://maven.neoforged.net/releases/net/neoforged/neoforge/${best}/neoforge-${best}-installer.jar`, check: null, build: best };
     },
   },
+  forge: {
+    name: 'Forge',
+    about: 'Classic Forge for mods. Players need the same Forge version and mods in their own game.',
+    addons: 'mods',
+    loaders: ['forge'],
+    bedrock: false,
+    installer: true,
+    async versions() {
+      return forgeVersions(await getJson(FORGE_PROMOTIONS));
+    },
+    async resolve(version) {
+      const selected = forgeBuild(await getJson(FORGE_PROMOTIONS), version);
+      if (!selected) throw new Error(`Forge has no promoted build for Minecraft ${version}.`);
+      return { url: forgeInstallerUrl(selected.build), check: null, build: selected.build };
+    },
+  },
   vanilla: {
     name: 'Vanilla',
     about: 'Minecraft as Mojang makes it. No plugins, no mods.',
@@ -185,6 +227,7 @@ const DEMO_VERSIONS = {
   purpur: ['26.4.1', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.20.6', '1.19.4'],
   fabric: ['26.4.1', '26.4', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.20.6', '1.20.1'],
   neoforge: ['26.4.1', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.21.1', '1.20.6', '1.20.4'],
+  forge: ['26.4.1', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.21.1', '1.20.1', '1.20.4', '1.16.5'],
   vanilla: ['26.4.1', '26.4', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.20.6', '1.19.4'],
   custom: [],
 };
@@ -276,4 +319,4 @@ class Software {
   }
 }
 
-module.exports = { Software, PROVIDERS, compareVersions, isRelease, javaFor, neoToMinecraft };
+module.exports = { Software, PROVIDERS, FORGE_PROMOTIONS, compareVersions, isRelease, javaFor, neoToMinecraft, forgeVersions, forgeBuild, forgeInstallerUrl };
