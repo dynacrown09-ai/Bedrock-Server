@@ -41,9 +41,20 @@ public final class CallApp extends App {
 	@Override
 	public boolean key(Key k) {
 		Calls c = phone.calls;
-		if (k == Key.ENTER && c.state() == Calls.State.RINGING) {
+		// Y, U and M are the keys that do the same with the phone in the pocket.
+		if ((k == Key.ENTER || k == Key.Y) && c.state() == Calls.State.RINGING) {
 			phone.click();
 			c.accept();
+			return true;
+		}
+		if (k == Key.U && c.state() != Calls.State.OVER) {
+			phone.click();
+			c.hangUp();
+			return true;
+		}
+		if (k == Key.M && c.state() == Calls.State.ACTIVE) {
+			phone.click();
+			c.toggleMute();
 			return true;
 		}
 		return false;

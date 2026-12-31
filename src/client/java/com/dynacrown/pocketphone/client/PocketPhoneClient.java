@@ -36,6 +36,18 @@ public class PocketPhoneClient implements ClientModInitializer {
 	private static int pretendTicks;
 	/** The name of the phone's key in the game's controls. Not the name 0.2.0 used: what was saved under that one was wrong on 26.4. */
 	public static final String OPEN_KEY = "key.pocketphone.phone";
+	/**
+	 * The keys that work while the phone is in the pocket and the player walks: Y answers a call,
+	 * U declines it or hangs up, M mutes, J starts the voice recorder and stops it. All four are
+	 * letters the game leaves alone as it comes, and each can be changed in the game's controls.
+	 */
+	public static final String[] POCKET_KEYS = {"key.pocketphone.answer", "key.pocketphone.hangup", "key.pocketphone.mute", "key.pocketphone.record"};
+	private static final com.dynacrown.pocketphone.phone.Key[] POCKET_DOES = {
+			com.dynacrown.pocketphone.phone.Key.Y, com.dynacrown.pocketphone.phone.Key.U,
+			com.dynacrown.pocketphone.phone.Key.M, com.dynacrown.pocketphone.phone.Key.J};
+	private static final KeyMapping[] pocketKeys = new KeyMapping[POCKET_KEYS.length];
+	private static final boolean[] pocketFresh = {true, true, true, true};
+	private static String pocketLast = "none";
 	/** Ticks until the camera's picture is taken, and until the phone comes back after it; -1 when neither is due. */
 	private static int shotIn = -1, reopenIn = -1;
 	private static boolean told;
@@ -62,6 +74,15 @@ public class PocketPhoneClient implements ClientModInitializer {
 			fillKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(FILL_KEY, s, KeyMapping.Category.MISC));
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.warn("The phone gets no key for the large picture: {}", e.toString());
+		}
+		for (int i = 0; i < POCKET_KEYS.length; i++) {
+			try {
+				int n = McKeys.number("KEY_" + POCKET_DOES[i].name());
+				if (n == Integer.MIN_VALUE) n = -1;
+				pocketKeys[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping(POCKET_KEYS[i], n, KeyMapping.Category.MISC));
+			} catch (RuntimeException e) {
+				PocketPhone.LOGGER.warn("The phone gets no key {}: {}", POCKET_KEYS[i], e.toString());
+			}
 		}
 		PocketHud.register();
 		ClientPlayNetworking.registerGlobalReceiver(PhonePackets.ToClient.TYPE, (packet, context) -> {
@@ -117,6 +138,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 				while (openKey.consumeClick()) open();
 			}
 			if (fillKey != null) fillKeyTick();
+			pocketKeysTick();
 			if (pretend != null) pretendFilms();
 			phone.tick();
 			host.cameraTick(screen != null);
@@ -190,6 +212,57 @@ public class PocketPhoneClient implements ClientModInitializer {
 			}
 		}
 		if (screen == null && !fillKey.isDown()) fillFresh = true;
+	}
+
+	/**
+	 * Y, U, M and J with the phone in the pocket: a call is answered, ended and muted and the voice
+	 * recorder started and stopped without taking the phone out, so the player keeps walking. With
+	 * the phone out, or a chest or the chat open, the game does not count these presses at all.
+	 * A key that is held is one press.
+	 */
+	private static void pocketKeysTick() {
+		for (int i = 0; i < pocketKeys.length; i++) {
+			KeyMapping key = pocketKeys[i];
+			if (key == null) continue;
+			boolean pressed = false;
+			while (key.consumeClick()) pressed = true;
+			if (pressed) {
+				boolean act = pocketFresh[i] && screen == null && Mc.screen(Minecraft.getInstance()) == null;
+				pocketFresh[i] = false;
+				if (act) {
+					boolean did = phone.pocketKey(POCKET_DOES[i]);
+					pocketLast = POCKET_DOES[i] + (did ? " done" : " nothing to do");
+				}
+			}
+			if (!key.isDown()) pocketFresh[i] = true;
+		}
+	}
+
+	/** With the phone out: which of the pocket's keys this is, as the game's controls have them now. Null for none. */
+	static com.dynacrown.pocketphone.phone.Key pocketKeyOf(net.minecraft.client.input.KeyEvent e) {
+		try {
+			for (int i = 0; i < pocketKeys.length; i++) {
+				if (pocketKeys[i] != null && pocketKeys[i].matches(e)) return POCKET_DOES[i];
+			}
+		} catch (RuntimeException ex) {
+			// Then it is no such key.
+		}
+		return null;
+	}
+
+	/** What is written on one of the pocket's keys: its letter, or what the player has put in its place. */
+	static String pocketKeyName(com.dynacrown.pocketphone.phone.Key does) {
+		try {
+			for (int i = 0; i < pocketKeys.length; i++) {
+				if (POCKET_DOES[i] != does) continue;
+				if (pocketKeys[i] == null || pocketKeys[i].isUnbound()) break;
+				String name = pocketKeys[i].getTranslatedKeyMessage().getString();
+				if (name != null && !name.isBlank() && name.length() <= 12) return name.toUpperCase(java.util.Locale.ROOT);
+			}
+		} catch (RuntimeException e) {
+			// The letter it comes with.
+		}
+		return does.name();
 	}
 
 	private static final int FILL_QUIET_TICKS = 6;
@@ -311,6 +384,23 @@ public class PocketPhoneClient implements ClientModInitializer {
 			}
 			case "call" -> {
 				return phone.calls.state() + ", " + phone.calls.framesGot() + " pictures";
+			}
+			case "voice ring" -> {
+				// Somebody rings, without video; nobody has answered yet.
+				phone.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map(
+						"t", Protocol.CALL_RING, "from", "00000000-0000-0000-0000-00000000c0de", "name", "Alex", "video", false)));
+				return phone.calls.state() + (phone.calls.video() ? " video" : " voice");
+			}
+			case "voice on" -> {
+				// What the server says once the call is answered. No server knows this pretended call.
+				phone.onPacket(com.dynacrown.pocketphone.core.Json.write(com.dynacrown.pocketphone.core.Json.map(
+						"t", Protocol.CALL_ON, "peer", "00000000-0000-0000-0000-00000000c0de", "name", "Alex", "video", false)));
+				return String.valueOf(phone.calls.state());
+			}
+			case "pocket" -> {
+				// What the pocket shows and what its keys did last.
+				return (phone.pocketShows() ? "shows" : "empty") + ", " + phone.calls.state() + (phone.calls.muted() ? " muted" : "")
+						+ (phone.recorder.recording() ? ", recording" : "") + ", last key " + pocketLast;
 			}
 			case "size" -> {
 				return phone.filling() ? "large" : phone.callInPocket() ? "pocket" : phone.canFill() ? "small" : "none";

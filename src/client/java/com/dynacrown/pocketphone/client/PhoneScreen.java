@@ -257,7 +257,9 @@ final class PhoneScreen extends Screen {
 			if (fillKeyHeld) return true;
 			fillKeyHeld = true;
 		}
-		Key k = e.isPaste() ? Key.PASTE : fill ? Key.S : McKeys.of(e);
+		Key known = e.isPaste() ? Key.PASTE : fill ? Key.S : McKeys.of(e);
+		// The keys that answer, end and mute a call from the pocket do the same on the call's own screen.
+		Key k = known == null && phone.calls.showing() ? PocketPhoneClient.pocketKeyOf(e) : known;
 		// The game's text for this key follows at once. If it never has, the key's own letter is kept ready.
 		if (!textCame && McText.canMakeLetters()) {
 			String letter = McText.letter(e);

@@ -143,6 +143,12 @@ public final class Recorder {
 		return null;
 	}
 
+	/** In the phone when it is out; over the game when it is in the pocket. */
+	private void say(String text) {
+		if (phone.visible()) phone.toast(text);
+		else host.alert("Voice Recorder", text);
+	}
+
 	void tick() {
 		deck.tick();
 		if (writer == null) {
@@ -152,7 +158,7 @@ public final class Recorder {
 		// A call takes the microphone: what was recorded so far is kept.
 		if (phone.calls.showing()) {
 			stop();
-			phone.toast("Recording saved");
+			say("Recording saved");
 			return;
 		}
 		float peak = 0;
@@ -166,7 +172,7 @@ public final class Recorder {
 			}
 		} catch (IOException e) {
 			stop();
-			phone.toast("The disk is full: recording stopped");
+			say("The disk is full: recording stopped");
 			return;
 		}
 		level = Math.max(level * 0.6f, peak);
@@ -174,7 +180,7 @@ public final class Recorder {
 		shapeAt = (shapeAt + 1) % SHAPE;
 		if (writer.samples() >= (long) MAX_SECONDS * Voice.RATE) {
 			stop();
-			phone.toast("Recording saved: ten minutes is the most");
+			say("Recording saved: ten minutes is the most");
 		}
 	}
 

@@ -297,6 +297,11 @@ final class McHost implements Host {
 		return PocketPhoneClient.fillKeyName();
 	}
 
+	@Override
+	public String keyName(com.dynacrown.pocketphone.phone.Key key) {
+		return key == com.dynacrown.pocketphone.phone.Key.S ? fillKey() : PocketPhoneClient.pocketKeyName(key);
+	}
+
 	// ---------------------------------------------------------------- camera and photos
 
 	private Path photoDir() {

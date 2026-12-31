@@ -11,9 +11,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
- * A video call that goes on while the phone is in the pocket: the other side's picture, small, in
- * the top left corner of the game, with the key that brings it up large. Drawn with the rest of
- * what the game shows over the world, so it is there while the player walks, digs and builds.
+ * What goes on in the phone while it is in the pocket, small, in the top left corner of the game:
+ * a call that rings or is on, with the keys that answer, mute and end it (a video call with the
+ * other side's picture and the key that brings it up large), and a voice recording that runs.
+ * Drawn with the rest of what the game shows over the world, so it is there while the player
+ * walks, digs and builds.
  */
 final class PocketHud implements HudElement {
 	private static final McGfx GFX = new McGfx();
@@ -48,7 +50,7 @@ final class PocketHud implements HudElement {
 
 	private static void draw(GuiGraphicsExtractor g) {
 		Phone phone = PocketPhoneClient.phone();
-		if (failed || phone == null || PocketPhoneClient.screenShown() || !phone.callInPocket()) return;
+		if (failed || phone == null || PocketPhoneClient.screenShown() || !phone.pocketShows()) return;
 		try {
 			Minecraft mc = Minecraft.getInstance();
 			int gui = Math.max(1, mc.getWindow().getGuiScale());

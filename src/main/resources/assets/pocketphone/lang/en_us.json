@@ -1,5 +1,9 @@
 {
   "item.pocketphone.phone": "Pocket Phone",
   "key.pocketphone.phone": "Open Pocket Phone",
-  "key.pocketphone.full": "Pocket Phone: full screen (video call, game)"
+  "key.pocketphone.full": "Pocket Phone: full screen (video call, game)",
+  "key.pocketphone.answer": "Pocket Phone: answer a call",
+  "key.pocketphone.hangup": "Pocket Phone: decline or end a call",
+  "key.pocketphone.mute": "Pocket Phone: mute my microphone in a call",
+  "key.pocketphone.record": "Pocket Phone: start or stop the voice recorder"
 }

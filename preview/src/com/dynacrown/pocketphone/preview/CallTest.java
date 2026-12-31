@@ -63,6 +63,141 @@ final class CallTest {
 		incoming(tmp);
 		edges(tmp);
 		large(tmp);
+		pocket(tmp);
+	}
+
+	/** Walking and talking: a call is answered, muted and ended, and a voice recording made, with the phone in the pocket. */
+	private static void pocket(Path tmp) throws Exception {
+		Sim sim = phone(tmp, "call-pocket");
+		Phone p = sim.phone;
+		sim.host.moving = false;
+		sim.closePhone();
+		ticks(sim, 2);
+		var clock = sim.host.clock;
+		java.awt.image.BufferedImage empty = sim.window(398);
+		eq("pocket: with nothing going on the pocket shows nothing", false, p.pocketShows());
+		for (Key k : new Key[] {Key.Y, Key.U, Key.M}) sim.key(k);
+		eq("pocket: with no call Y, U and M do nothing", "IDLE false", p.calls.state() + " " + sim.open);
+
+		// Somebody rings.
+		sim.host.friendCalls(ALEX, false);
+		ticks(sim, 4);
+		eq("pocket: a call rings in the corner, with the keys that answer and decline", true, p.calls.state() == Calls.State.RINGING && !sim.open && p.pocketShows()
+				&& sim.textDrawn("Alex") && sim.textDrawn("is calling you") && sim.textDrawn("Y") && sim.textDrawn("answer") && sim.textDrawn("U") && sim.textDrawn("decline"));
+		// The same moment of the day as the picture without a call: the sky does not stand still.
+		var later = sim.host.clock;
+		sim.host.clock = clock;
+		java.awt.image.BufferedImage ringing = sim.window(398);
+		sim.host.clock = later;
+		double in = covered(ringing, empty, Sim.POCKET_X, Sim.POCKET_Y, com.dynacrown.pocketphone.phone.apps.PocketCard.W, 44);
+		double out = covered(ringing, empty, Sim.POCKET_X + com.dynacrown.pocketphone.phone.apps.PocketCard.W + 4, 0, 398 - Sim.POCKET_X - com.dynacrown.pocketphone.phone.apps.PocketCard.W - 4, Sim.VH);
+		eq("pocket: the ringing call sits in the corner and nowhere else", true, in > 0.9 && out < 0.02);
+		sim.key(Key.M);
+		eq("pocket: M does nothing while it rings", Calls.State.RINGING, p.calls.state());
+		sim.key(Key.Y);
+		ticks(sim, 4);
+		eq("pocket: Y answers, the phone stays in the pocket", true, p.calls.state() == Calls.State.ACTIVE && !sim.open && ALEX.equals(sim.host.callWith));
+		eq("pocket: the call shows its time and the keys that mute and end it", true, sim.textDrawn("mute") && sim.textDrawn("end") && sim.textDrawn("M") && !sim.textDrawn("answer"));
+
+		// Talking while walking: what is said gets to the other side, and what they say is heard.
+		sim.host.botParrots = false;
+		int heard = sim.host.botHeardPackets;
+		long played = sim.host.speakerSamples;
+		sim.host.micSay(tone(Voice.RATE, 300, 9000));
+		ticks(sim, 40);
+		eq("pocket: our voice gets to the other side while the phone is away", true, sim.host.botHeardPackets - heard >= 20 && sim.host.botHeardPeak > 4000);
+		eq("pocket: their voice is played while the phone is away", true, sim.host.speakerSamples > played);
+		sim.key(Key.M);
+		ticks(sim, 12);
+		heard = sim.host.botHeardPackets;
+		sim.host.micSay(tone(Voice.RATE, 300, 9000));
+		ticks(sim, 30);
+		eq("pocket: M mutes us, and the corner says so", true, p.calls.muted() && sim.host.botHeardPackets == heard && sim.textDrawn("unmute") && !sim.open);
+		sim.key(Key.M);
+		ticks(sim, 2);
+		eq("pocket: M again and we are heard again", false, p.calls.muted());
+		sim.key(Key.J);
+		eq("pocket: no recording during a call, and it says why", true, !p.recorder.recording() && "Voice Recorder".equals(sim.host.alertTitle) && "Not during a call".equals(sim.host.alertBody));
+		sim.key(Key.U);
+		ticks(sim, 2);
+		eq("pocket: U ends the call", true, p.calls.state() == Calls.State.OVER && sim.host.callWith == null && sim.textDrawn("Call ended") && !sim.open);
+		ticks(sim, 80);
+		eq("pocket: a moment later the corner is empty again", "IDLE false", p.calls.state() + " " + p.pocketShows());
+		eq("pocket: the call stands in the list of calls", true, !p.calls.log().isEmpty() && p.calls.log().get(0).name.equals("Alex"));
+
+		// U while it rings says no.
+		sim.host.friendCalls(ALEX, true);
+		ticks(sim, 4);
+		eq("pocket: a video call rings in the corner too", true, p.pocketShows() && !p.callInPocket() && sim.textDrawn("Video call"));
+		sim.key(Key.U);
+		ticks(sim, 2);
+		eq("pocket: U declines a call that rings", true, p.calls.state() == Calls.State.OVER && sim.textDrawn("Declined") && !sim.open);
+		ticks(sim, 80);
+		sim.host.friendCalls(ALEX, true);
+		ticks(sim, 4);
+		sim.key(Key.Y);
+		ticks(sim, 30);
+		eq("pocket: a video call answered with Y goes on in the small picture", true, p.callInPocket() && !sim.open && sim.textDrawn("full screen") && sim.textDrawn("M: mute  U: end"));
+		sim.key(Key.U);
+		ticks(sim, 80);
+		eq("pocket: U ends a video call as well", Calls.State.IDLE, p.calls.state());
+
+		// The voice recorder.
+		int before = p.recorder.takes().size();
+		sim.key(Key.J);
+		ticks(sim, 2);
+		eq("pocket: J starts the voice recorder with the phone away", true, p.recorder.recording() && !sim.open && p.pocketShows() && sim.host.micOn
+				&& sim.textDrawn("Recording") && sim.textDrawn("stop and keep") && sim.textDrawn("J"));
+		sim.host.micSay(tone(Voice.RATE * 2, 500, 9000));
+		ticks(sim, 40);
+		eq("pocket: it records while walking, and shows how long", true, p.recorder.recordedMs() >= 1800 && p.recorder.level() > 0.1f && sim.textDrawn(com.dynacrown.pocketphone.phone.Clip.time(p.recorder.recordedMs())));
+		sim.key(Key.J);
+		ticks(sim, 2);
+		List<com.dynacrown.pocketphone.phone.Recorder.Take> takes = p.recorder.takes();
+		eq("pocket: J again stops and keeps the recording", true, !p.recorder.recording() && !sim.host.micOn && takes.size() == before + 1 && !p.pocketShows()
+				&& "Voice Recorder".equals(sim.host.alertTitle) && sim.host.alertBody.startsWith("Saved: Recording "));
+		sim.openPhone();
+		if (p.locked()) p.unlock();
+		p.launch(new com.dynacrown.pocketphone.phone.apps.RecorderApp());
+		ticks(sim, 2);
+		eq("pocket: the recording made while walking is in the Voice Recorder", true, sim.textDrawn(takes.get(0).name) || sim.textDrawn(takes.get(takes.size() - 1).name));
+
+		// Started in the phone, a recording goes on when the phone is put away.
+		p.recorder.start();
+		sim.host.micSay(tone(Voice.RATE * 2, 500, 9000));
+		ticks(sim, 10);
+		sim.closePhone();
+		ticks(sim, 20);
+		eq("pocket: a recording started in the phone goes on in the pocket", true, p.recorder.recording() && p.pocketShows() && p.recorder.recordedMs() >= 1000);
+		sim.host.friendCalls(ALEX, false);
+		ticks(sim, 4);
+		eq("pocket: a call that comes in keeps the recording and takes the microphone", true, !p.recorder.recording() && p.calls.state() == Calls.State.RINGING
+				&& "Recording saved".equals(sim.host.alertBody) && p.recorder.takes().size() == before + 2);
+		sim.key(Key.U);
+		ticks(sim, 80);
+
+		// A computer without a microphone.
+		sim.host.hasMic = false;
+		sim.key(Key.J);
+		eq("pocket: without a microphone J says so", true, !p.recorder.recording() && "No microphone found".equals(sim.host.alertBody));
+		sim.host.hasMic = true;
+
+		// With the phone out the letters are letters.
+		sim.openPhone();
+		if (p.locked()) p.unlock();
+		p.goHome();
+		eq("pocket: with the phone out the pocket's keys are not the pocket's", false, p.pocketKey(Key.J) || p.recorder.recording());
+		sim.host.friendCalls(ALEX, false);
+		ticks(sim, 4);
+		p.key(Key.Y);
+		ticks(sim, 4);
+		eq("pocket: on the call's own screen Y answers too", Calls.State.ACTIVE, p.calls.state());
+		p.key(Key.M);
+		eq("pocket: and M mutes", true, p.calls.muted());
+		p.key(Key.U);
+		ticks(sim, 2);
+		eq("pocket: and U ends", Calls.State.OVER, p.calls.state());
+		ticks(sim, 80);
 	}
 
 	/** How much of a picture's rectangle differs from the world behind it: 0 to 1. */

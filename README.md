@@ -14,10 +14,10 @@ one for each supported version of the game. See [In the game](#in-the-game).
 ## In the game
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for your version of the game
-   (26.1.2, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
+   (26.1.2, 26.3, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.6.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.7.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -36,12 +36,39 @@ behind the phone.
 
 GitHub starts the real game for every change, enters a world, right clicks with the phone, unlocks
 it, sets it up, opens Settings and the Camera and takes a photo (`src/gametest`). That is how the
-item, the right click, the clicks and the keys are checked, on each of the three versions. Since
+item, the right click, the clicks and the keys are checked, on each of the four versions. Since
 0.4.0 it also locks a chest and a door, tries to open and to break them, puts a hopper under the
 chest, opens both from the phone, plays an .ogg file and starts a stream. Since 0.4.1 it goes at
 the locked chest and door the way mobs, redstone, TNT, a piston, a hopper on top and a hopper
 minecart do. Since 0.6.0 it pretends a video call, looks for it in the corner with the phone put
-away, and presses S for full screen and back, in the call and in a game.
+away, and presses S for full screen and back, in the call and in a game. Since 0.7.0 it pretends
+a call that rings while the phone is put away, walks, answers with Y, mutes with M, ends with U
+and presses J for the recorder. The computer it runs on has no microphone, no loudspeaker and no
+second player: what is said and heard in a call, and a recording itself, are tried outside the
+game (`preview/`), not in it.
+
+**0.7.0** is for **walking and talking**, and adds **Minecraft 26.3**.
+
+- **A call reaches you while you walk.** With the phone put away, a call that comes in shows in
+  the top left corner of the game: who it is, and two keys. **Y answers, U declines.** The phone
+  stays in the pocket and you keep walking, digging and building.
+- **The call goes on in the corner**: the name, the time, a bar that moves when the other player
+  speaks, and the keys **M** (your microphone off and on) and **U** (end the call). A video call
+  shows the other side's picture there as before, S still brings it up full screen, and M and U
+  work there too. A call you started in the phone goes on the same way when you put the phone
+  away.
+- **J starts the Voice Recorder from anywhere** and J again stops and keeps the recording. While
+  it runs, the corner shows a red light, the time and how loud the microphone hears you. A
+  recording started in the Voice Recorder app goes on when you put the phone away, too. The
+  recordings are in the Voice Recorder as before.
+- A recording cannot run during a call, and a call that comes in stops the recording and keeps
+  what was recorded: both use the one microphone. The phone says so over the game.
+- On the call's own screen, with the phone out, Y, M and U do the same.
+- All four keys are letters the game does not use as it comes, and each can be changed in the
+  game's controls under Miscellaneous. They only count while no screen is open, so typing a Y in
+  the chat answers nothing.
+- **Minecraft 26.3** has its own jar now, `pocketphone-0.7.0+mc26.3.jar`, built and tried in the
+  real game like the others.
 
 **0.6.0** gives the **S** key a job in the phone: full screen.
 
@@ -500,7 +527,7 @@ locked block is then not safe from, rather than a lock quietly holding less than
 
 Not stopped: an operator's commands, and a player who has the server's files.
 
-What was tried, and where: the real game is started by GitHub on each of the three versions, and
+What was tried, and where: the real game is started by GitHub on each of the four versions, and
 there a chest and a door were locked with the gesture, tried, opened from the phone and shut again
 by the clock; breaking was refused; a hopper under the locked chest got nothing; the locked chest
 and door were then gone at the way a villager, redstone, a zombie, a wither, TNT, a piston, a hopper
@@ -690,7 +717,7 @@ see [dynahost/README.md](dynahost/README.md). Download: the release page
 
 ## Building the mod
 
-GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.4, 26.4.1) on every
+GitHub Actions builds a jar for each supported Minecraft version (26.1.2, 26.3, 26.4, 26.4.1) on every
 push, tries it in the real game, and puts the three jars on the
 [download page](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/pocket-phone).
 

@@ -104,6 +104,8 @@ final class Sim {
 		} else if (k == Key.S && phone.callInPocket() && reopenIn < 0) {
 			openPhone();
 			phone.fillFromPocket();
+		} else if (phone.pocketKey(k)) {
+			pump();
 		}
 	}
 
@@ -270,7 +272,7 @@ final class Sim {
 			for (int i = 0; i <= 9; i++) g.fill(VW / 2 - hw / 2 + i * 14, VH - 20, 1, 16, 0x60FFFFFF);
 			Draw.textC(g, "Phone closed", VW / 2, VH / 2 + 14, 0xFFFFFFFF);
 			Draw.textC(g, "Click to open it again", VW / 2, VH / 2 + 25, 0xD0FFFFFF);
-			if (phone.callInPocket()) {
+			if (phone.pocketShows()) {
 				g.origin(POCKET_X, POCKET_Y);
 				phone.renderPocket(g);
 				g.origin(0, 0);

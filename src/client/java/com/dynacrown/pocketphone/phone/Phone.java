@@ -16,6 +16,7 @@ import com.dynacrown.pocketphone.phone.apps.DynaBookApp;
 import com.dynacrown.pocketphone.phone.apps.GptApp;
 import com.dynacrown.pocketphone.phone.apps.HomeScreen;
 import com.dynacrown.pocketphone.phone.apps.LockScreen;
+import com.dynacrown.pocketphone.phone.apps.PocketCard;
 import com.dynacrown.pocketphone.phone.apps.PostApp;
 import com.dynacrown.pocketphone.phone.apps.RadarApp;
 import com.dynacrown.pocketphone.phone.apps.ScreenTimeApp;
@@ -285,32 +286,60 @@ public final class Phone {
 	}
 
 	/**
-	 * The video call as it shows while the phone is in the pocket: the other side's picture,
-	 * {@link #POCKET_W} by {@link #POCKET_H}, who it is, how long it has run, and which key
-	 * brings it up large. Drawn from 0,0.
+	 * True while the pocket has something to show: a call that rings, is being made, is on or is
+	 * just over, or a voice recording that runs. All of that goes on while the player walks.
 	 */
+	public boolean pocketShows() {
+		return !visible && (calls.showing() || recorder.recording());
+	}
+
+	/** What the pocket shows, drawn from 0,0: see {@link PocketCard}. */
 	public void renderPocket(Gfx g) {
-		if (!callInPocket()) return;
-		int w = POCKET_W, h = POCKET_H;
-		Draw.round(g, -2, -2, w + 4, h + 4, 4, 0xE0101319);
-		g.pushClip(0, 0, w, h);
-		int[] theirs = calls.peerCam() ? calls.peerView() : null;
-		if (theirs != null) {
-			g.image(theirs, calls.peerW(), calls.peerH(), 0, 0, w, h);
-		} else {
-			g.gradient(0, 0, w, h, 0xFF1C2638, 0xFF06080C);
-			Icons.drawC(g, "person", w / 2, h / 2 - 8, Theme.DIM);
-			Draw.textC(g, calls.peerCam() ? "Connecting.." : "Camera off", w / 2, h / 2 + 4, Theme.SUB);
+		if (pocketShows()) PocketCard.render(this, g);
+	}
+
+	/**
+	 * A key pressed while the phone is in the pocket: {@link Key#Y} answers the call that rings,
+	 * {@link Key#U} declines it or hangs up, {@link Key#M} switches our microphone off and on in a
+	 * call, {@link Key#J} starts the voice recorder and stops it. True when the key did something.
+	 */
+	public boolean pocketKey(Key k) {
+		if (visible || k == null) return false;
+		Calls.State s = calls.state();
+		switch (k) {
+			case Y -> {
+				if (s != Calls.State.RINGING) return false;
+				click();
+				calls.accept();
+				return true;
+			}
+			case U -> {
+				if (s != Calls.State.RINGING && s != Calls.State.CALLING && s != Calls.State.ACTIVE) return false;
+				click();
+				calls.hangUp();
+				return true;
+			}
+			case M -> {
+				if (s != Calls.State.ACTIVE) return false;
+				click();
+				calls.toggleMute();
+				return true;
+			}
+			case J -> {
+				if (recorder.recording()) {
+					Recorder.Take t = recorder.stop();
+					host.alert("Voice Recorder", t == null ? "Nothing was recorded" : "Saved: " + t.name);
+					return true;
+				}
+				String why = recorder.start();
+				if (why != null && !why.isEmpty()) host.alert("Voice Recorder", why);
+				else click();
+				return true;
+			}
+			default -> {
+				return false;
+			}
 		}
-		g.gradient(0, 0, w, 26, 0xD0000000, 0x00000000);
-		g.text(Draw.fit(g, calls.peerName(), w - 6), 3, 3, Theme.WHITE);
-		String time = Clip.time(calls.seconds() * 1000L);
-		if (calls.muted()) time += "  muted";
-		g.text(Draw.fit(g, time, w - 6), 3, 13, calls.muted() ? Theme.SUB : Theme.GREEN);
-		g.gradient(0, h - 34, w, 34, 0x00000000, 0xE8000000);
-		Draw.textC(g, "Press " + host.fillKey() + " for", w / 2, h - 21, Theme.WHITE);
-		Draw.textC(g, "full screen", w / 2, h - 11, Theme.WHITE);
-		g.popClip();
 	}
 
 	public boolean visible() {

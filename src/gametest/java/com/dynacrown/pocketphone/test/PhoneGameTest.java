@@ -218,6 +218,141 @@ public class PhoneGameTest implements FabricClientGameTest {
 		}
 	}
 
+	private static String pocket(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> PocketPhoneClient.test("pocket"));
+	}
+
+	private static double place(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> mc.player.getX() * 1000 + mc.player.getZ());
+	}
+
+	/**
+	 * Walking and talking: a call rings in the corner while the phone is in the pocket, Y answers
+	 * it, M mutes, U ends it, J starts the voice recorder, and the player walks all the while.
+	 * The other side is pretended by the phone itself: no second player is here, and this computer
+	 * has no microphone and no loudspeaker.
+	 */
+	private void walkAndTalk(ClientGameTestContext context) {
+		for (int i = 0; i < 4 && phoneShown(context); i++) {
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(5);
+		}
+		context.waitTicks(80);
+		KeyMapping[] keys = context.computeOnClient(mc -> {
+			KeyMapping[] found = new KeyMapping[PocketPhoneClient.POCKET_KEYS.length];
+			for (KeyMapping k : mc.options.keyMappings) {
+				for (int i = 0; i < found.length; i++) if (k.getName().equals(PocketPhoneClient.POCKET_KEYS[i])) found[i] = k;
+			}
+			return found;
+		});
+		String shared = context.computeOnClient(mc -> {
+			StringBuilder s = new StringBuilder();
+			for (KeyMapping mine : keys) {
+				if (mine == null) continue;
+				for (KeyMapping k : mc.options.keyMappings) {
+					if (k != mine && k.getDefaultKey().equals(mine.getDefaultKey())) s.append(k.getName()).append(' ');
+				}
+			}
+			return s.toString().trim();
+		});
+		StringBuilder on = new StringBuilder();
+		boolean all = true;
+		for (KeyMapping k : keys) {
+			all &= k != null;
+			String name = k == null ? "none" : k.getDefaultKey().getName();
+			on.append(name.substring(name.lastIndexOf('.') + 1)).append(' ');
+		}
+		check("the pocket's keys are Y, U, M and J, and the game has nothing else on them (" + on.toString().trim() + "; shared with: " + (shared.isEmpty() ? "nothing" : shared) + ")",
+				all && "y u m j".equals(on.toString().trim()) && shared.isEmpty());
+		if (!all) return;
+		KeyMapping answer = keys[0], hangUp = keys[1], mute = keys[2], record = keys[3];
+		// A few steps forward, to the left, and to the right: the player ends up near where the test began.
+		KeyMapping forward = context.computeOnClient(mc -> mc.options.keyUp);
+		KeyMapping left = context.computeOnClient(mc -> mc.options.keyLeft);
+		KeyMapping right = context.computeOnClient(mc -> mc.options.keyRight);
+
+		context.getInput().pressKey(answer);
+		context.getInput().pressKey(hangUp);
+		context.getInput().pressKey(mute);
+		context.waitTicks(6);
+		check("with no call Y, U and M do nothing (" + pocket(context) + ")", pocket(context).startsWith("empty, IDLE") && !phoneShown(context));
+
+		// Somebody rings.
+		String ring = context.computeOnClient(mc -> PocketPhoneClient.test("voice ring"));
+		context.waitTicks(10);
+		int drawn = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
+		double from = place(context);
+		context.getInput().holdKey(forward);
+		context.waitTicks(15);
+		int drawnLater = Integer.parseInt(context.computeOnClient(mc -> PocketPhoneClient.test("pocket drawn")));
+		check("a call rings in the corner while the phone is in the pocket and the player walks (" + ring + "; " + pocket(context) + "; drawn " + drawn + ", then " + drawnLater + ")",
+				ring.startsWith("RINGING") && pocket(context).startsWith("shows, RINGING") && !phoneShown(context) && drawnLater > drawn && from != place(context));
+		picture(context, "19-call-rings-while-walking");
+		context.getInput().releaseKey(forward);
+
+		// Y. No server knows this pretended call, so the server's "it is on" is pretended too.
+		context.getInput().pressKey(answer);
+		context.waitTicks(6);
+		String answered = pocket(context);
+		String state = context.computeOnClient(mc -> PocketPhoneClient.test("voice on"));
+		context.waitTicks(20);
+		from = place(context);
+		context.getInput().holdKey(left);
+		context.waitTicks(12);
+		check("Y answers without taking the phone out, and the call goes on while walking (" + answered + "; " + state + "; " + pocket(context) + ")",
+				answered.endsWith("last key Y done") && "ACTIVE".equals(state) && pocket(context).startsWith("shows, ACTIVE,") && !phoneShown(context) && from != place(context));
+		picture(context, "20-voice-call-while-walking");
+		context.getInput().releaseKey(left);
+
+		context.getInput().pressKey(mute);
+		context.waitTicks(6);
+		String muted = pocket(context);
+		context.getInput().pressKey(mute);
+		context.waitTicks(6);
+		check("M mutes and unmutes (" + muted + "; " + pocket(context) + ")",
+				muted.startsWith("shows, ACTIVE muted") && pocket(context).startsWith("shows, ACTIVE,") && !phoneShown(context));
+
+		// A key that is held is one press: held M mutes once and stays muted.
+		context.getInput().holdKey(mute);
+		context.waitTicks(30);
+		String held = pocket(context);
+		context.getInput().releaseKey(mute);
+		context.waitTicks(4);
+		check("M held down mutes once (" + held + ")", held.startsWith("shows, ACTIVE muted") && pocket(context).startsWith("shows, ACTIVE muted"));
+
+		context.getInput().pressKey(hangUp);
+		context.waitTicks(6);
+		String ended = pocket(context);
+		context.waitTicks(90);
+		check("U ends the call, and a moment later the corner is empty (" + ended + "; " + pocket(context) + ")",
+				ended.contains(" OVER") && ended.endsWith("last key U done") && pocket(context).startsWith("empty, IDLE") && !phoneShown(context));
+
+		// U while it rings says no.
+		context.computeOnClient(mc -> PocketPhoneClient.test("voice ring"));
+		context.waitTicks(10);
+		context.getInput().pressKey(hangUp);
+		context.waitTicks(6);
+		check("U declines a call that rings (" + pocket(context) + ")", pocket(context).contains(" OVER") && !phoneShown(context));
+		context.waitTicks(90);
+
+		// The voice recorder. With a microphone it records; without one it says so.
+		from = place(context);
+		context.getInput().holdKey(right);
+		context.getInput().pressKey(record);
+		context.waitTicks(14);
+		String recording = pocket(context);
+		boolean runs = recording.contains(", recording");
+		if (runs) picture(context, "21-recording-while-walking");
+		context.getInput().pressKey(record);
+		context.waitTicks(8);
+		context.getInput().releaseKey(right);
+		context.waitTicks(4);
+		check("J reaches the voice recorder with the phone in the pocket, walking (" + recording + "; then " + pocket(context) + ")",
+				recording.endsWith("last key J done") && !pocket(context).contains(", recording") && !phoneShown(context) && from != place(context));
+		report.add("     " + (runs ? "this computer has a microphone: J recorded while walking and J again stopped it"
+				: "this computer has no microphone: J only said so (the recording itself is tried outside the game)"));
+	}
+
 	private static int photos() {
 		try (Stream<Path> files = Files.list(Path.of("pocketphone", "photos"))) {
 			return (int) files.filter(p -> p.toString().endsWith(".png")).count();
@@ -881,6 +1016,12 @@ public class PhoneGameTest implements FabricClientGameTest {
 				largeAndSmall(context);
 			} catch (RuntimeException e) {
 				check("the key for the large picture could be tried (" + e + ")", false);
+			}
+
+			try {
+				walkAndTalk(context);
+			} catch (RuntimeException e) {
+				check("calls and the recorder with the phone in the pocket could be tried (" + e + ")", false);
 			}
 
 			world.getServer().runCommand("clear @a");

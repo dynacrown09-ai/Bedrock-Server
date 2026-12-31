@@ -12,7 +12,7 @@ It has nothing to do with Pocket Phone: either mod works without the other.
 1. The server needs Fabric Loader and Fabric API (as for Pocket Phone).
 2. Take the jar for your version of Minecraft: Java Edition from the download page
    [Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login):
-   `dynarealm-login-1.0.0+mc26.1.2.jar`, `…+mc26.4.jar` or `…+mc26.4.1.jar`.
+   `dynarealm-login-1.0.0+mc26.1.2.jar`, `…+mc26.3.jar`, `…+mc26.4.jar` or `…+mc26.4.1.jar`.
 3. Put it in the server's `mods` folder and start the server. That is all.
 
 ## What a player sees

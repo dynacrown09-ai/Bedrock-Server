@@ -6,7 +6,9 @@ package com.dynacrown.pocketphone.phone;
  */
 public enum Key {
 	ENTER, BACKSPACE, DELETE, LEFT, RIGHT, UP, DOWN, HOME, END, ESCAPE, PASTE, TAB,
-	W, A, S, D, P, SPACE;
+	W, A, S, D, P, SPACE,
+	/** With the phone in the pocket: answer a call, hang up, mute, and start or stop the voice recorder. */
+	Y, U, M, J;
 
 	/** True for keys that also arrive as typed text. */
 	public boolean typing() {

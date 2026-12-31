@@ -101,6 +101,15 @@ public interface Host {
 	}
 
 	/**
+	 * What is written on one of the keys that work while the phone is in the pocket:
+	 * {@link Key#Y} answers a call, {@link Key#U} hangs up, {@link Key#M} mutes, {@link Key#J}
+	 * starts and stops the voice recorder. The game lets the player give them other keys.
+	 */
+	default String keyName(Key key) {
+		return key == Key.S ? fillKey() : key.name();
+	}
+
+	/**
 	 * Keeps what the camera sees as a photo: the world without the phone in front of it. Where the
 	 * game cannot hand out such a picture while the phone is shown, the phone steps aside for a
 	 * moment and comes back.
