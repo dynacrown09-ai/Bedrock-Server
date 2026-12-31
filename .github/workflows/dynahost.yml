@@ -10,6 +10,12 @@ on:
     branches: ['**']
     paths: ['dynahost/**', '.github/workflows/dynahost.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Replace the public DynaHost release after all Windows checks pass
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write   # to save the test's report to a hidden ref (refs/ci-logs/dynahost) and to put the installer on the release page
@@ -108,7 +114,7 @@ jobs:
           if-no-files-found: error
       # The download page: one release, "dynahost", that always holds the latest installer that passed everything above.
       - name: Put the installer on the download page
-        if: ${{ steps.real.outcome == 'success' && steps.window.outcome == 'success' && steps.installed.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ffe22a2a-unlock-bedrock') }}
+        if: ${{ steps.real.outcome == 'success' && steps.window.outcome == 'success' && steps.installed.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ffe22a2a-unlock-bedrock' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.publish == true || github.event.inputs.publish == 'true'))) }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -122,7 +128,7 @@ jobs:
 
           Windows will say "Windows protected your PC" the first time, because the program is not signed with a paid certificate: choose **More info**, then **Run anyway**.
 
-          Create a server (Paper, Purpur, Fabric, NeoForge, Vanilla or your own file), press Start, and give your friends the address DynaHost shows. It fetches the server and the right Java by itself the first time; after that it starts without internet. Your servers are kept in `C:\Users\<you>\DynaHost`.
+          Create a server (Paper, Purpur, Fabric, Forge, NeoForge, Vanilla or your own file), press Start, and give your friends the address DynaHost shows. Fabric servers automatically install Fabric API and Fabric Language Kotlin. Settings has Dark, Light and Match-system themes. DynaHost fetches the server and the right Java by itself the first time; after that it starts without internet. Your servers are kept in `C:\Users\<you>\DynaHost`.
 
           This build was made by GitHub on Windows and tried there before it was put here: it fetched and ran real servers, and the installed program was opened and a server started from its window.
           NOTES
