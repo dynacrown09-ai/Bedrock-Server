@@ -278,10 +278,12 @@ final class Sim {
 				g.origin(0, 0);
 			}
 			if (host.alertTicks > 0) {
-				g.fill(VW - 112, 4, 108, 28, 0xF0202020);
-				g.fill(VW - 112, 4, 108, 1, 0xFF6A6A6A);
-				g.text(Draw.fit(g, host.alertTitle, 100), VW - 108, 9, 0xFFFFDD55);
-				g.text(Draw.fit(g, host.alertBody == null ? "" : host.alertBody, 100), VW - 108, 20, 0xFFFFFFFF);
+				// The game's notice is top right; this window is narrow, so here it goes under what the pocket shows.
+				int ay = phone.pocketShows() ? (phone.callInPocket() ? Phone.POCKET_H + 14 : 58) : 4;
+				g.fill(VW - 112, ay, 108, 28, 0xF0202020);
+				g.fill(VW - 112, ay, 108, 1, 0xFF6A6A6A);
+				g.text(Draw.fit(g, host.alertTitle, 100), VW - 108, ay + 5, 0xFFFFDD55);
+				g.text(Draw.fit(g, host.alertBody == null ? "" : host.alertBody, 100), VW - 108, ay + 16, 0xFFFFFFFF);
 			}
 			if (flash > 0) g.fill(0, 0, VW, VH, Draw.alpha(0xFFFFFFFF, flash * 40));
 		}
