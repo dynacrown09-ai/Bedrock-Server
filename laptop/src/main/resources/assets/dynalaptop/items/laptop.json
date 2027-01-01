@@ -1,0 +1,6 @@
+{
+	"model": {
+		"type": "minecraft:model",
+		"model": "dynalaptop:block/laptop_open"
+	}
+}

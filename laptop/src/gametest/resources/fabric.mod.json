@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"id": "dynalaptop-test",
+	"version": "1.0.0",
+	"name": "Dyna Laptop, tried in the real game",
+	"description": "Not part of the mod's jar: GitHub starts the game with this, puts a laptop down and uses it.",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"com.dynacrown.dynalaptop.test.LaptopGameTest"
+		]
+	},
+	"depends": {
+		"dynalaptop": "*"
+	}
+}

@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "dynalaptop",
+	"version": "${version}",
+	"name": "Dyna Laptop",
+	"description": "A laptop to put on your table. Open it and DynaOS starts: write notes, paint pictures, send mail to the other players, and get more apps from the market. Your desk is kept on the server and follows you to every laptop. By Dynacrown👑",
+	"authors": [
+		"Dynacrown👑"
+	],
+	"contact": {
+		"sources": "https://github.com/dynacrown09-ai/Bedrock-Server"
+	},
+	"license": "MIT",
+	"icon": "assets/dynalaptop/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.dynacrown.dynalaptop.DynaLaptop"
+		],
+		"client": [
+			"com.dynacrown.dynalaptop.client.DynaLaptopClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
