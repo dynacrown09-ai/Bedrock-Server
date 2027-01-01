@@ -1,0 +1,11 @@
+{
+  "id": "pocketphone",
+  "name": "Pocket Phone",
+  "version": "${version}",
+  "server": "com.dynacrown.pocketphone.paper.PaperSide",
+  "channels": {
+    "in": ["pocketphone:up"],
+    "out": ["pocketphone:down"]
+  },
+  "folders": ["dynatok"]
+}

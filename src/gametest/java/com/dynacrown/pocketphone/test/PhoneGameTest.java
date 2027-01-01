@@ -903,8 +903,269 @@ public class PhoneGameTest implements FabricClientGameTest {
 		check("and ending it takes it off again (the phone: " + live + "; the server has " + counts[1] + ")", live.startsWith("not live") && counts[1] == 0);
 	}
 
+	// ---------------------------------------------------------------- a server that runs plugins
+
+	/** The folder of the Paper server this test plays on; it runs on the same computer. */
+	private Path paperDir;
+	private int consoleLine;
+
+	/** Types a line into the server's console: it is picked up from a folder the console reads (see ci/paper.sh). */
+	private void console(String line) {
+		try {
+			Path dir = paperDir.resolve("console");
+			Files.createDirectories(dir);
+			Path tmp = dir.resolve(String.format("%04d.tmp", ++consoleLine));
+			Files.writeString(tmp, line + "\n");
+			Files.move(tmp, dir.resolve(String.format("%04d.cmd", consoleLine)));
+		} catch (IOException e) {
+			System.out.println("[phone test] the console could not be reached: " + e);
+		}
+	}
+
+	/** Whether the server's log has a line with all of these in it. */
+	private boolean logged(String... parts) {
+		try {
+			for (String line : Files.readAllLines(paperDir.resolve("logs").resolve("latest.log"))) {
+				boolean all = true;
+				for (String part : parts) all &= line.contains(part);
+				if (all) return true;
+			}
+		} catch (IOException | RuntimeException e) {
+			// Not yet, then.
+		}
+		return false;
+	}
+
+	private boolean waitLogged(ClientGameTestContext context, int seconds, String... parts) {
+		for (int i = 0; i < seconds * 2; i++) {
+			if (logged(parts)) return true;
+			context.waitTicks(10);
+		}
+		return logged(parts);
+	}
+
+	private static int carried(ClientGameTestContext context, net.minecraft.world.item.Item item) {
+		return context.computeOnClient(mc -> {
+			int n = 0;
+			for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
+				net.minecraft.world.item.ItemStack stack = mc.player.getInventory().getItem(i);
+				if (stack.getItem() == item) n += stack.getCount();
+			}
+			return n;
+		});
+	}
+
+	/** Whether the player's own game sees a light where their head is. */
+	private static boolean litHere(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			net.minecraft.core.BlockPos head = net.minecraft.core.BlockPos.containing(mc.player.getX(), mc.player.getEyeY(), mc.player.getZ());
+			return mc.level.getBlockState(head).getBlock() == net.minecraft.world.level.block.Blocks.LIGHT
+					|| mc.level.getBlockState(head.below()).getBlock() == net.minecraft.world.level.block.Blocks.LIGHT;
+		});
+	}
+
+	/**
+	 * The phone on a Paper server that has the plugin Dyna's Core and this mod's jar in its folder
+	 * dyna_mod. The game joins it as any player would; nothing of the mod is on the server but what
+	 * Dyna's Core runs.
+	 */
+	private void paperTest(ClientGameTestContext context, String address) {
+		try {
+			check("the server took the mod in from dyna_mod before anybody joined", logged("Pocket Phone", "is running"));
+			check("and made the mod's folder with the folder for DynaTok's videos in it", Files.isDirectory(paperDir.resolve("dynacore").resolve("data").resolve("pocketphone").resolve("dynatok")));
+
+			context.runOnClient(mc -> {
+				net.minecraft.client.multiplayer.ServerData data = new net.minecraft.client.multiplayer.ServerData("Paper", address, net.minecraft.client.multiplayer.ServerData.Type.OTHER);
+				// Textures the server offers are taken without a question, so that the test can go on.
+				data.setResourcePackStatus(net.minecraft.client.multiplayer.ServerData.ServerPackStatus.ENABLED);
+				net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new net.minecraft.client.gui.screens.TitleScreen(), mc,
+						net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(address), data, false, null);
+			});
+			boolean in = false;
+			for (int i = 0; i < 120 && !in; i++) {
+				context.waitTicks(20);
+				in = context.computeOnClient(mc -> mc.player != null && mc.level != null);
+			}
+			check("the game with the mod joins the Paper server (the screen: " + context.computeOnClient(PhoneGameTest::screenName) + ")", in);
+			if (!in) {
+				picture(context, "paper-0-not-in");
+				return;
+			}
+			context.waitTicks(100);
+			picture(context, "paper-1-joined");
+
+			String signal = ask(context, "signal");
+			for (int i = 0; i < 20 && !signal.startsWith("signal"); i++) {
+				context.waitTicks(20);
+				signal = ask(context, "signal");
+			}
+			check("the phone finds its server side on Paper (" + signal + ")", signal.startsWith("signal"));
+			for (int i = 0; i < 20 && (signal.contains("OFFLINE") || signal.contains("ASKING")); i++) {
+				context.waitTicks(20);
+				signal = ask(context, "signal");
+			}
+			check("the server answers the phone: packets go both ways (" + signal + ")", signal.startsWith("signal") && !signal.contains("OFFLINE") && !signal.contains("ASKING"));
+
+			String item = ask(context, "phone item");
+			for (int i = 0; i < 10 && !item.contains("1 dressed"); i++) {
+				context.waitTicks(20);
+				item = ask(context, "phone item");
+			}
+			check("the server hands out a phone, as a thing a Paper server can have (" + item + ")", item.startsWith("0 of the mod, 1 dressed"));
+			int slot = Integer.parseInt(ask(context, "hold phone"));
+			if (slot >= 0) {
+				int at = slot;
+				context.getInput().pressKey(options -> options.keyHotbarSlots[at]);
+				context.waitTicks(5);
+			}
+			item = ask(context, "phone item");
+			check("it is in the hand (" + item + ")", item.endsWith("holding a dressed one"));
+			picture(context, "paper-2-phone-in-hand");
+
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitTicks(10);
+			check("a right click with it shows the phone", phoneShown(context));
+			check("the phone starts locked", "locked".equals(state(context)));
+			tap(context, 63, 186);
+			check("a click on the lock screen unlocks the phone", "set-up".equals(state(context)));
+			context.waitTicks(10);
+			context.getInput().typeChars("lava-bucket9");
+			context.getInput().pressKey(KEY_TAB);
+			context.getInput().typeChars("lava-bucket9");
+			context.waitTicks(5);
+			picture(context, "paper-3-set-up");
+			context.getInput().pressKey(KEY_ENTER);
+			context.waitTicks(60);
+			check("Dyna Cloud on the Paper server makes the account (" + state(context) + ", " + ask(context, "signal") + ")", "open".equals(state(context)));
+			picture(context, "paper-4-home-screen");
+
+			// The torch: a light where the player's head is.
+			check("no light at the player before the torch is on", !litHere(context));
+			ask(context, "torch on");
+			context.waitTicks(20);
+			check("the torch lights the world at the player", litHere(context));
+			ask(context, "torch off");
+			context.waitTicks(20);
+			check("the torch off: the light is gone", !litHere(context));
+
+			// The bank takes real emeralds and gives them back.
+			console("give @a minecraft:emerald 5");
+			for (int i = 0; i < 20 && carried(context, net.minecraft.world.item.Items.EMERALD) != 5; i++) context.waitTicks(10);
+			check("the console gives emeralds (" + carried(context, net.minecraft.world.item.Items.EMERALD) + " carried)", carried(context, net.minecraft.world.item.Items.EMERALD) == 5);
+			ask(context, "pay in");
+			context.waitTicks(30);
+			String paid = ask(context, "money");
+			int left = carried(context, net.minecraft.world.item.Items.EMERALD);
+			check("paying in takes the emeralds out of the inventory (" + paid + ", " + left + " carried)", paid.startsWith("$3 ") && left == 2);
+			ask(context, "take out");
+			context.waitTicks(30);
+			paid = ask(context, "money");
+			left = carried(context, net.minecraft.world.item.Items.EMERALD);
+			check("taking out gives them back (" + paid + ", " + left + " carried)", paid.startsWith("$0 ") && left == 5);
+
+			// A video goes to DynaTok through the Paper server and comes back in the list.
+			tap(context, 77, 195);
+			context.waitTicks(30);
+			String cam = ask(context, "film");
+			if (cam.startsWith("no camera")) {
+				check("the camera opens (" + cam + ")", false);
+			} else {
+				String began = ask(context, "shutter");
+				context.waitTicks(70);
+				String filmed = ask(context, "film");
+				ask(context, "shutter");
+				context.waitTicks(30);
+				picture(context, "paper-5-filmed");
+				String sent = ask(context, "tok up");
+				String tok = ask(context, "tok");
+				for (int i = 0; i < 120 && tok.startsWith("SENDING"); i++) {
+					context.waitTicks(10);
+					tok = ask(context, "tok");
+				}
+				check("a video goes up to DynaTok through the Paper server (" + began + "; " + filmed + "; " + ask(context, "video sound") + "; " + sent + "; " + tok + ")", tok.startsWith("DONE"));
+				check("the server keeps the video in the folder dynatok", waitFile(context, 40, paperDir.resolve("dynacore").resolve("data").resolve("pocketphone").resolve("dynatok"), ".ppv"));
+			}
+			for (int i = 0; i < 5 && phoneShown(context); i++) {
+				context.getInput().pressKey(KEY_ESCAPE);
+				context.waitTicks(5);
+			}
+			check("Escape puts the phone away", !phoneShown(context));
+
+			// The phone's own key opens it with nothing in the hand.
+			console("clear @a");
+			for (int i = 0; i < 20 && !ask(context, "phone item").startsWith("0 of the mod, 0 dressed"); i++) context.waitTicks(10);
+			KeyMapping phoneKey = context.computeOnClient(mc -> {
+				for (KeyMapping k : mc.options.keyMappings) if (k.getName().equals(PocketPhoneClient.OPEN_KEY)) return k;
+				return null;
+			});
+			if (phoneKey != null) {
+				context.getInput().pressKey(phoneKey);
+				context.waitTicks(10);
+				check("with no phone in the inventory, the phone's key opens it (" + ask(context, "phone item") + ")", phoneShown(context));
+				context.getInput().pressKey(KEY_ESCAPE);
+				context.waitTicks(5);
+				if (phoneShown(context)) {
+					context.getInput().pressKey(KEY_ESCAPE);
+					context.waitTicks(5);
+				}
+			} else {
+				check("the phone's key is among the game's keys", false);
+			}
+			context.runOnClient(mc -> mc.player.connection.sendCommand("phone"));
+			String back = ask(context, "phone item");
+			for (int i = 0; i < 20 && !back.contains("1 dressed"); i++) {
+				context.waitTicks(10);
+				back = ask(context, "phone item");
+			}
+			check("/phone gives a lost phone back (" + back + ")", back.contains("1 dressed"));
+
+			// The textures: Dyna's Core offers them, the game downloads them from the server and uses them.
+			console("dynacore textures *");
+			boolean offered = waitLogged(context, 20, "is offered the mods' textures from");
+			check("Dyna's Core offers the mods' textures", offered);
+			boolean loaded = waitLogged(context, 90, "has the mods' textures now");
+			check("the game downloads them from the server and takes them as a resource pack" + (loaded ? "" : logged("could not download") ? " (the download failed)" : logged("could not use them") ? " (the game refused the pack)" : " (no answer)"), loaded);
+			context.waitTicks(60);
+			picture(context, "paper-6-textures");
+
+			console("dynacore status");
+			check("the console's list names the mod and that one player has it", waitLogged(context, 20, "Pocket Phone", "running; 1 player(s) have it"));
+			// What is not money is written down once a minute.
+			check("the account is kept in the mod's folder on the server", waitFile(context, 80, paperDir.resolve("dynacore").resolve("data").resolve("pocketphone"), "dynacloud"));
+			check("nothing went wrong in the mod on the server", !logged("[Pocket Phone]", "stumbled") && !logged("Pocket Phone does not run"));
+		} finally {
+			try {
+				report.add(failed == 0 ? "all passed" : failed + " failed");
+				Files.write(Path.of("paper-test.txt"), report);
+			} catch (IOException e) {
+				System.out.println("[phone test] the report could not be written: " + e);
+			}
+		}
+		if (failed > 0) throw new AssertionError("The phone failed on the Paper server: " + report);
+	}
+
+	/** Waits until a folder has a file whose name contains {@code part}. */
+	private static boolean waitFile(ClientGameTestContext context, int seconds, Path dir, String part) {
+		for (int i = 0; i <= seconds * 2; i++) {
+			try (Stream<Path> files = Files.list(dir)) {
+				if (files.anyMatch(f -> f.getFileName().toString().contains(part))) return true;
+			} catch (IOException | RuntimeException e) {
+				// Not yet, then.
+			}
+			context.waitTicks(10);
+		}
+		return false;
+	}
+
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		// On GitHub the same test is run a second time against a Paper server (ci/paper.sh).
+		String paper = System.getenv("POCKETPHONE_PAPER");
+		if (paper != null && !paper.isBlank()) {
+			paperDir = Path.of(System.getenv().getOrDefault("POCKETPHONE_PAPER_DIR", "paper-server")).toAbsolutePath();
+			paperTest(context, paper.trim());
+			return;
+		}
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			context.waitFor(mc -> mc.player != null && mc.level != null);
 			context.waitTicks(100);

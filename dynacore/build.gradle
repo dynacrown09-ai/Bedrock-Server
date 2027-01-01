@@ -1,0 +1,43 @@
+// Dyna's Core: a plugin for Paper. Built from the repository's root with:  ./gradlew -p dynacore build
+// The jar is build/libs/DynaCore-<version>.jar and goes into the server's "plugins" folder.
+plugins {
+	id 'java'
+}
+
+version = project.plugin_version
+group = project.group
+
+base {
+	archivesName = 'DynaCore'
+}
+
+repositories {
+	maven {
+		name = 'PaperMC'
+		url = 'https://repo.papermc.io/repository/maven-public/'
+	}
+	mavenCentral()
+}
+
+dependencies {
+	compileOnly "io.papermc.paper:paper-api:${project.paper_version}.build.+"
+}
+
+processResources {
+	def props = [version: project.version, api: project.paper_version]
+	inputs.properties props
+	filesMatching('plugin.yml') {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = 'UTF-8'
+}
+
+jar {
+	from('../LICENSE') {
+		rename { "${it}_dynacore" }
+	}
+}

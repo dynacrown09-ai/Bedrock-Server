@@ -34,7 +34,32 @@ fabricApi {
 	}
 }
 
+// The phones' side of a server that runs plugins (Paper). The plugin Dyna's Core (the folder "dynacore")
+// finds it in this very jar and runs it there. It sees the mod's own "core" classes, Paper's API and
+// Dyna's Core's few interfaces, and nothing of Fabric or of the game; Fabric never loads it.
+sourceSets {
+	paper {
+		java {
+			srcDir 'src/paper/java'
+			srcDir 'dynacore/src/main/java'
+			include 'com/dynacrown/pocketphone/paper/**'
+			include 'com/dynacrown/dynacore/api/**'
+		}
+		compileClasspath += sourceSets.main.output
+	}
+}
+
+repositories {
+	maven {
+		name = 'PaperMC'
+		url = 'https://repo.papermc.io/repository/maven-public/'
+	}
+}
+
 dependencies {
+	// The oldest Paper the mod is for; what is built against it runs on the newer ones.
+	paperCompileOnly "io.papermc.paper:paper-api:${project.paper_api_version}"
+
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -48,7 +73,7 @@ processResources {
 	]
 	inputs.properties props
 
-	filesMatching("fabric.mod.json") {
+	filesMatching(["fabric.mod.json", "dyna.mod.json"]) {
 		expand props
 	}
 }
@@ -66,6 +91,10 @@ java {
 jar {
 	from("LICENSE") {
 		rename { "${it}_pocketphone" }
+	}
+	// Dyna's Core has its own interfaces itself; the jar brings only the phones' side.
+	from(sourceSets.paper.output) {
+		exclude 'com/dynacrown/dynacore/**'
 	}
 }
 

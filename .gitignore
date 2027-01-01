@@ -38,3 +38,4 @@ __pycache__/
 
 # the server's private Python folder, made by backend/start.py
 backend/.venv/
+paper-server/

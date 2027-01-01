@@ -55,6 +55,21 @@ public class PocketPhoneClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		PocketPhone.openOnClient = PocketPhoneClient::rightClick;
+		// A server that runs plugins cannot have the mod's item. Dyna's Core hands out a piece of paper there
+		// that is told to look like the phone: a right click with it opens the phone as the real one does.
+		try {
+			net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+				if (!level.isClientSide() || !dressedPhone(player.getItemInHand(hand))) return net.minecraft.world.InteractionResult.PASS;
+				try {
+					rightClick();
+				} catch (Throwable t) {
+					PocketPhone.LOGGER.error("The phone could not be opened", t);
+				}
+				return net.minecraft.world.InteractionResult.SUCCESS;
+			});
+		} catch (RuntimeException | LinkageError e) {
+			PocketPhone.LOGGER.warn("The phone of a plugin server only opens with its key: {}", e.toString());
+		}
 		try {
 			// The letter K: free in the game as it comes (O, the key before, became the game's own
 			// Friends List in 26.4). It can be changed in the game's controls. Its number is asked
@@ -98,6 +113,19 @@ public class PocketPhoneClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(PocketPhoneClient::tick);
 	}
 
+	/** Whether this is the phone a plugin server hands out: not the mod's own item, but something that is told to look like it. */
+	static boolean dressedPhone(net.minecraft.world.item.ItemStack stack) {
+		try {
+			return stack != null && !stack.isEmpty() && stack.getItem() != PocketPhone.PHONE
+					&& PocketPhone.id("phone").equals(stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL));
+		} catch (RuntimeException | LinkageError e) {
+			return false;
+		}
+	}
+
+	/** Whether the server had the phones' side when it was last looked at. */
+	private static boolean signal;
+
 	/** A world was entered: a phone for it. */
 	private static void entered(Minecraft mc) {
 		left();
@@ -105,6 +133,7 @@ public class PocketPhoneClient implements ClientModInitializer {
 			host = new McHost(mc);
 			phone = new Phone(host);
 			phone.connected();
+			signal = serverHasMod();
 		} catch (RuntimeException e) {
 			PocketPhone.LOGGER.error("The phone could not be started", e);
 			phone = null;
@@ -134,6 +163,11 @@ public class PocketPhoneClient implements ClientModInitializer {
 	private static void tick(Minecraft mc) {
 		if (phone == null || mc.player == null) return;
 		try {
+			// A server that runs plugins says a moment after the world is entered that it has the phones'
+			// side (Dyna's Core): the phone signs on then, as it does at once on a server with the mod.
+			boolean now = serverHasMod();
+			if (now && !signal) phone.connected();
+			signal = now;
 			if (openKey != null) {
 				while (openKey.consumeClick()) open();
 			}
@@ -459,6 +493,33 @@ public class PocketPhoneClient implements ClientModInitializer {
 				int longest = 0;
 				for (com.dynacrown.pocketphone.phone.Tok.Video v : phone.tok.videos()) longest = Math.max(longest, v.frames);
 				return phone.tok.uploading() + (phone.tok.uploadNote().isEmpty() ? "" : " (" + phone.tok.uploadNote() + ")") + ", " + phone.tok.videos().size() + " videos, the longest " + longest + " pictures";
+			}
+			case "signal" -> {
+				// Whether the server has the phones' side, and whether the phone is signed in to its cloud.
+				return (serverHasMod() ? "signal" : "no signal") + ", cloud " + phone.cloud.state() + (phone.admin() ? ", admin" : "");
+			}
+			case "phone item" -> {
+				// What the player holds and carries, as far as phones go.
+				Minecraft mc = Minecraft.getInstance();
+				if (mc.player == null) return "no player";
+				int own = 0, dressed = 0;
+				for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
+					net.minecraft.world.item.ItemStack s = mc.player.getInventory().getItem(i);
+					if (s.getItem() == PocketPhone.PHONE) own++;
+					else if (dressedPhone(s)) dressed++;
+				}
+				net.minecraft.world.item.ItemStack held = mc.player.getMainHandItem();
+				return own + " of the mod, " + dressed + " dressed, holding " + (held.getItem() == PocketPhone.PHONE ? "the mod's" : dressedPhone(held) ? "a dressed one" : "none");
+			}
+			case "hold phone" -> {
+				// The slot of the hotbar that has a phone, or -1.
+				Minecraft mc = Minecraft.getInstance();
+				if (mc.player == null) return "-1";
+				for (int i = 0; i < 9; i++) {
+					net.minecraft.world.item.ItemStack s = mc.player.getInventory().getItem(i);
+					if (s.getItem() == PocketPhone.PHONE || dressedPhone(s)) return String.valueOf(i);
+				}
+				return "-1";
 			}
 			case "locks" -> {
 				StringBuilder all = new StringBuilder().append(phone.locks.locks().size());

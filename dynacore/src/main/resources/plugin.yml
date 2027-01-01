@@ -1,0 +1,15 @@
+name: DynaCore
+version: '${version}'
+main: com.dynacrown.dynacore.paper.DynaCorePlugin
+api-version: '${api}'
+description: "Dyna's Core: the server's half of Dynacrown's mods, on a server that runs plugins."
+author: Dynacrown
+commands:
+  dynacore:
+    description: Lists the mods Dyna's Core has taken in and what they do.
+    usage: "/dynacore status | reload | textures <player> | textures *"
+    permission: dynacore.admin
+permissions:
+  dynacore.admin:
+    description: May use /dynacore.
+    default: op
