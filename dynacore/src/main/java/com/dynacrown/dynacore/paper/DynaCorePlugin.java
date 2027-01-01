@@ -173,8 +173,20 @@ public final class DynaCorePlugin extends JavaPlugin implements Listener, Plugin
 	public String address(UUID player) {
 		Player p = getServer().getPlayer(player);
 		if (p == null) return null;
+		// The name the player typed into their game to get here: that is where their game finds this server.
 		InetSocketAddress host = p.getVirtualHost();
-		return host == null ? null : host.getHostString();
+		if (host != null && host.getHostString() != null && !host.getHostString().isBlank()) return host.getHostString();
+		// Not every server says it. A player on this very computer finds the server there.
+		InetSocketAddress from = p.getAddress();
+		if (from != null && from.getAddress() != null && from.getAddress().isLoopbackAddress()) return "127.0.0.1";
+		// Else the address the server was given in server.properties, if it was given one.
+		String ip = getServer().getIp();
+		if (ip == null || ip.isBlank()) return null;
+		try {
+			return java.net.InetAddress.getByName(ip).isAnyLocalAddress() ? null : ip;
+		} catch (java.io.IOException | RuntimeException e) {
+			return null;
+		}
 	}
 
 	@Override

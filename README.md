@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.3, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.8.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.9.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -49,6 +49,23 @@ game (`preview/`), not in it. Since 0.8.0 it films a video for more than twenty 
 owner of its world, mutes and unmutes with M and with the button while it films, and posts the
 video to DynaTok through the real server. Without a microphone the camera says "No microphone"
 and films on: the voice inside a video is tried outside the game too.
+
+**0.9.0** makes the phone work on a **Paper server** (a server that runs plugins, not mods),
+through the plugin **Dyna's Core**; see [Dyna's Core](#dynas-core) below.
+
+- The same jar goes two ways now: into the `mods` folder of a player's game (and of a Fabric
+  server), and into the folder `dynacore/dyna_mod` of a Paper server that has the plugin.
+- On a Paper server the phone in the inventory is a piece of paper that is told to look like the
+  phone, because a Paper server cannot have an item of a mod. The mod opens the phone on a right
+  click with it, as with the real one; **K** and `/phone` work as always.
+- GitHub tries this on a real Paper server (26.1.2 and 26.3) with the real game on every push: the
+  game joins, gets its phone, makes a Dyna Cloud account, lights the torch, pays emeralds into the
+  bank and takes them out, films a video and sends it to DynaTok, and downloads the textures the
+  server offers. **Not tried on a Paper server:** DynaLock at a real chest or door, the Shop, and
+  anything that takes two players (calls, Bluetooth, voice): those are built and compile, and are
+  tried on a Fabric server and in the preview only.
+- For a player's game nothing else changes, and a Fabric server works as before. Phones and
+  server still need the same version.
 
 **0.8.0** puts **your voice into your videos**, and gives **admins a minute**.
 
@@ -733,6 +750,25 @@ The server and the app were laid out so these can be added without rebuilding wh
 - **Inventory:** the server accepts an `inventory` list in the game info; the phone does not read the
   inventory yet, because nothing in the phone does.
 
+## Dyna's Core
+
+A plugin for a **Paper** server, in the folder [`dynacore`](dynacore/README.md). A Paper server
+runs plugins and no mods; Dyna's Core runs the server half of the mods there, Pocket Phone first.
+
+1. Put `DynaCore-<version>.jar` from the page
+   [Dyna's Core](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-core) into the
+   server's `plugins` folder and start the server once. It makes the folder `dynacore`, with
+   `dyna_mod` in it.
+2. Put the Pocket Phone jar for the server's version into `dynacore/dyna_mod`. Within seconds,
+   without a restart, the plugin makes the phone's folder (`dynacore/data/pocketphone`, with
+   `dynatok` in it) and starts the phones' server.
+3. Players put Pocket Phone into their own game, as above.
+
+The plugin also puts the mods' textures together as a resource pack and offers it to players
+whose game does not have a mod (port 8127), and it can pass a mod's video and audio packets from
+one player to the others. All of it, the settings and how to make a mod for it:
+[dynacore/README.md](dynacore/README.md).
+
 ## Dyna👑Realm sign-in
 
 A second mod in this repository, in the folder [`login`](login/README.md): the sign-in of the
@@ -760,9 +796,13 @@ push, tries it in the real game, and puts the three jars on the
 
 On your own computer: `./gradlew build` (Java 25) makes `build/libs/pocketphone-<version>.jar`;
 `./gradlew runClientGameTest` starts the game and tries the phone in it.
+`./gradlew -p dynacore build` makes the plugin, `dynacore/build/libs/DynaCore-<version>.jar`.
 
 ## Layout
 
+- `src/paper/java/.../paper`: the phones' side of a Paper server (`PaperSide`, `PaperPockets`,
+  `PaperLocks`), run by Dyna's Core; `src/main/resources/dyna.mod.json` tells the plugin about it
+- `dynacore/`: the plugin Dyna's Core, a Gradle project of its own
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores,
   the Bluetooth relay, the DynaTok videos)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes
