@@ -181,7 +181,7 @@ public final class DynaCorePlugin extends JavaPlugin implements Listener, Plugin
 			// Some versions of the game send more after the name, set off by a sign no name can have.
 			for (int i = 0; i < joinedBy.length(); i++) {
 				char c = joinedBy.charAt(i);
-				if (c < ' ' || c == '/' || c == '%') {
+				if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-')) {
 					String name = joinedBy.substring(0, i);
 					if (Core.host(name) != null) return name;
 					break;
