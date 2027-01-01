@@ -1,14 +1,17 @@
 #!/bin/bash
-# Tries Dyna's Core and the phone on a real Paper server, with the real game as the player.
+# Tries Dyna's Core, the phone and the sign-in on a real Paper server, with the real game as the player.
 #
 #   ci/paper.sh <minecraft version> <folder for logs>
 #
 # 1. Downloads Paper for that version and starts it with nothing but the plugin Dyna's Core.
 # 2. Looks whether the first start made the folder dynacore/dyna_mod.
 # 3. Puts the phone's jar into dyna_mod while the server runs, and waits until it is taken in.
-# 4. Starts the game with the mod (the client game test), which joins the server and uses the phone.
+# 4. Starts the game with the phone mod (the client game test), which joins the server and uses the phone.
+# 5. Puts the sign-in's jar into dyna_mod beside the phone's, and waits until it is taken in.
+# 6. Starts the game with the sign-in mod, which joins, is held, and signs in: with the mod's screen,
+#    and as a game without the mod (the game's own dialog, and /login).
 #
-# The test in the game types into the server's console by writing files into <server>/console.
+# The tests in the game type into the server's console by writing files into <server>/console.
 set -u
 MC="$1"
 OUT="$2"
@@ -55,9 +58,11 @@ curl -fsSL -A "$AGENT" "$url" -o "$SERVER/paper.jar" || { say "Paper could not b
 # ---------------------------------------------------------------- the server
 PLUGIN="$(ls "$ROOT"/dynacore/build/libs/DynaCore-*.jar | head -n 1)"
 MOD="$(ls "$ROOT"/build/libs/pocketphone-*+mc"$MC".jar | grep -v sources | head -n 1)"
+LOGIN="$(ls "$ROOT"/login/build/libs/dynarealm-login-*+mc"$MC".jar | grep -v sources | head -n 1)"
 say "plugin: $PLUGIN"
 say "mod: $MOD"
-[ -f "$PLUGIN" ] && [ -f "$MOD" ] || { say "The jars are not built."; exit 3; }
+say "sign-in: $LOGIN"
+[ -f "$PLUGIN" ] && [ -f "$MOD" ] && [ -f "$LOGIN" ] || { say "The jars are not built."; exit 3; }
 cp "$PLUGIN" "$SERVER/plugins/"
 echo "eula=true" > "$SERVER/eula.txt"
 cat > "$SERVER/server.properties" <<'PROPS'
@@ -105,6 +110,7 @@ finish() {
 	( cd "$SERVER" && find dynacore -maxdepth 4 | sort ) > "$OUT/paper-folder.txt" 2>/dev/null
 	cp "$SERVER/dynacore/config.properties" "$SERVER/dynacore/README.txt" "$OUT/" 2>/dev/null
 	cp "$SERVER/dynacore/data/pocketphone/about.txt" "$OUT/paper-about.txt" 2>/dev/null
+	cp "$SERVER/dynacore/data/realmlogin/settings.properties" "$OUT/paper-login-settings.properties" 2>/dev/null
 }
 
 waitlog() {
@@ -156,11 +162,37 @@ cd "$ROOT"
 ./gradlew runClientGameTest --stacktrace > "$OUT/game.log" 2>&1
 GAME=$?
 [ "$GAME" = 0 ] || tail -n 80 "$OUT/game.log"
-finish
 {
 	grep '^\[paper\] \(ok\|FAIL\)' "$OUT/paper.log" | sed 's/^\[paper\] //'
 	cat "$ROOT/build/run/clientGameTest/paper-test.txt" 2>/dev/null || echo "FAIL the game did not get as far as the test"
 } > "$OUT/paper-test.txt"
 cat "$OUT/paper-test.txt"
-grep -i "dyna\|pocket" "$OUT/paper-server.log" | tail -n 60
-[ "$GAME" = 0 ] && ! grep -q '^FAIL' "$OUT/paper-test.txt"
+
+# ---------------------------------------------------------------- the sign-in, beside the phone
+# A second mod is put in while the server runs. From here on everybody who joins is asked for a password.
+LOGIN_GAME=1
+if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+	say "FAIL the server was still up for the sign-in"
+else
+	cp "$LOGIN" "$SERVER/dynacore/dyna_mod/"
+	if waitlog 90 'Dyna Realm sign-in .*is running'; then
+		say "ok   the sign-in's jar, put into dyna_mod beside the phone's, is taken in without a restart"
+		sleep 3
+		export REALMLOGIN_PAPER="127.0.0.1:25565"
+		export REALMLOGIN_PAPER_DIR="$SERVER"
+		./gradlew -p login runClientGameTest --stacktrace > "$OUT/login-game.log" 2>&1
+		LOGIN_GAME=$?
+		[ "$LOGIN_GAME" = 0 ] || tail -n 80 "$OUT/login-game.log"
+	else
+		say "FAIL the sign-in's jar, put into dyna_mod beside the phone's, is taken in without a restart"
+		grep -i "dyna\|realm" "$SERVER/logs/latest.log" | tail -n 40
+	fi
+fi
+finish
+{
+	grep '^\[paper\] \(ok\|FAIL\).*sign-in' "$OUT/paper.log" | sed 's/^\[paper\] //'
+	cat "$ROOT/login/build/run/clientGameTest/paper-login-test.txt" 2>/dev/null || echo "FAIL the game did not get as far as the sign-in's test"
+} > "$OUT/paper-login-test.txt"
+cat "$OUT/paper-login-test.txt"
+grep -i "dyna\|pocket\|realm" "$OUT/paper-server.log" | tail -n 80
+[ "$GAME" = 0 ] && [ "$LOGIN_GAME" = 0 ] && ! grep -q '^FAIL' "$OUT/paper-test.txt" && ! grep -q '^FAIL' "$OUT/paper-login-test.txt"

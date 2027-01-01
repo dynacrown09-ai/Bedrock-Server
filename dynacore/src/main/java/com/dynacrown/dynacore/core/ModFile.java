@@ -127,6 +127,9 @@ public final class ModFile {
 			folders.add(f);
 		}
 		if (folders.size() > 64) throw new IOException("its " + MANIFEST + " asks for more than 64 folders");
+		// "textures": false: what the jar has under assets is for games that have the mod (a picture
+		// for a screen of its own, say) and of no use to the others. Nothing of it is offered.
+		if (m.get("textures") instanceof Boolean wanted && !wanted) assets = 0;
 		return new ModFile(jar, size, id, clean(Json.str(m.get("name"), id), id), clean(Json.str(m.get("version"), "?"), "?"), server, in, out, relay, folders, true, assets);
 	}
 

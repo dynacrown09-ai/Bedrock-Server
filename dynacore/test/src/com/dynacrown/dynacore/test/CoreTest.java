@@ -191,6 +191,7 @@ public final class CoreTest {
 		first(tmp.resolve("first"));
 		relay(tmp.resolve("relay"));
 		textures(tmp.resolve("textures"));
+		hold(tmp.resolve("hold"));
 		trouble(tmp.resolve("trouble"));
 		System.out.println(passed + " passed, " + failed + " failed");
 		if (failed > 0) System.exit(1);
@@ -254,8 +255,8 @@ public final class CoreTest {
 		jar(jar, false, ModFile.MANIFEST, "{\"id\": \"m\", \"relay\": [\"m:voice\", {\"channel\": \"m:near\", \"reach\": 24}]}");
 		f = ModFile.read(jar);
 		eq("file: relays, for everybody and within a reach", "[Relay[channel=m:voice, reach=0], Relay[channel=m:near, reach=24]] [m:voice, m:near]", f.relay + " " + f.channels());
-		for (String name : List.of("assets/m/textures/a.png", "assets/m/models/item/a.json", "assets/m/sounds/x.ogg")) ok("pack: " + name + " belongs in it", Pack.wanted(name));
-		for (String name : List.of("assets/../pack.mcmeta", "assets/m/Upper.png", "data/m/recipe.json", "pack.mcmeta", "assets/m/a b.png", "assets\\m\\a.png", "assets/m/", "assets//m/a.png", "fabric.mod.json", "com/x/A.class")) {
+		for (String name : List.of("assets/m/textures/a.png", "assets/m/models/item/a.json", "assets/m/sounds/x.ogg", "assets/m/sounds.json")) ok("pack: " + name + " belongs in it", Pack.wanted(name));
+		for (String name : List.of("assets/../pack.mcmeta", "assets/m/Upper.png", "data/m/recipe.json", "pack.mcmeta", "assets/m/a b.png", "assets\\m\\a.png", "assets/m/", "assets//m/a.png", "fabric.mod.json", "com/x/A.class", "assets/m/icon.png", "assets/icon.png")) {
 			ok("pack: " + name + " does not", !Pack.wanted(name));
 		}
 		eq("pack: what a game of today is told", "{\"pack\":{\"description\":\"d\",\"min_format\":75,\"max_format\":75}}", Pack.meta(75, "d"));
@@ -530,6 +531,66 @@ public final class CoreTest {
 					five.warned("cannot be handed out on port " + taken.getLocalPort()) && five.warned("textures.url") && five.offers.isEmpty() && core.mods().iterator().next().state().equals("running"));
 			core.stop();
 		}
+	}
+
+	/** A mod at the door (a sign-in) holds players back: the other mods do not hear them until it lets them go. */
+	private static void hold(Path dir) throws Exception {
+		Fake fake = new Fake();
+		Path folder = dir.resolve("dynacore");
+		Path mods = folder.resolve("dyna_mod");
+		Files.createDirectories(mods);
+		int port = freePort();
+		Files.writeString(folder.resolve("config.properties"), "textures.port=" + port + "\n");
+		jar(mods.resolve("a-sample.jar"), true, ModFile.MANIFEST, SAMPLE, "assets/sample/textures/item/thing.png", PNG);
+		jar(mods.resolve("b-gate.jar"), true, ModFile.MANIFEST,
+				"{\"id\": \"gate\", \"name\": \"Gate\", \"version\": \"1\", \"server\": \"sample.GateSide\", \"channels\": {\"in\": [\"gate:up\"], \"out\": [\"gate:down\"]}, \"textures\": false}",
+				"assets/gate/icon.png", PNG, "assets/gate/textures/gui/background.png", PNG);
+		jar(mods.resolve("c-talk.jar"), false, ModFile.MANIFEST, "{\"id\": \"talk\", \"name\": \"Talk\", \"version\": \"1\", \"relay\": [\"talk:all\"]}");
+		Core core = new Core(folder, fake, CoreTest.class.getClassLoader(), 75, "1.1.0");
+		core.start();
+		eq("hold: three mods run side by side", "[running, running, passing its packets between players]", core.mods().stream().map(Core.Loaded::state).toList().toString());
+		ok("hold: a mod can say its textures are of no use without it (and an icon for the list of mods is none): only the other mod's are in the pack",
+				core.pack() != null && core.pack().files == 1 && core.mods().stream().filter(m -> m.file.assets > 0).count() == 1);
+		UUID free = fake.join(core, "Free", "sample:down", "talk:all");
+		UUID bare = fake.join(core, "FreeAndBare");
+		UUID held = fake.join(core, "Held", "talk:all");
+		ticks(core, 10);
+		ok("hold: the mod at the door holds who it wants, and nobody else", core.held(held) && !core.held(free) && !core.held(bare));
+		ok("hold: the console's list says so", core.status().stream().anyMatch(l -> l.contains("Gate") && l.contains("it holds 1 player(s) back")));
+		fake.sent.clear();
+		core.received(held, "sample:up", DynaText.write("abc"));
+		eq("hold: another mod does not hear a player who is held back", List.of(), fake.sent);
+		core.received(held, "talk:all", new byte[] {1, 2, 3});
+		eq("hold: nothing of theirs is passed on to other players", List.of(), fake.sent);
+		core.received(free, "talk:all", new byte[] {1, 2, 3});
+		eq("hold: and nothing of the others is passed on to them", List.of(), fake.sent);
+		core.received(free, "sample:up", DynaText.write("abc"));
+		eq("hold: a player who is not held is heard as ever", List.of("Free sample:down cba"), fake.sent);
+		ticks(core, 200);
+		eq("hold: of the two who lack the textures, only the one who is not held is offered them (" + fake.offers + ")", true, fake.offers.size() == 1 && fake.offers.get(0).startsWith("FreeAndBare "));
+		// The mod that holds them hears them, and lets them go.
+		core.received(held, "gate:up", DynaText.write("knock"));
+		ok("hold: the mod that holds a player does hear them", fake.logged("[Gate] the gate heard knock") && core.held(held));
+		core.received(held, "gate:up", DynaText.write("open"));
+		ok("hold: it lets them go", !core.held(held));
+		fake.sent.clear();
+		core.received(held, "sample:up", DynaText.write("xyz"));
+		core.received(held, "talk:all", new byte[] {1, 2, 3});
+		core.received(free, "talk:all", new byte[] {1, 2, 3});
+		eq("hold: from then on the other mods hear them, and packets pass both ways", List.of("Free talk:all 19 bytes", "Held talk:all 19 bytes"), fake.sent);
+		eq("hold: the textures are not offered in the same moment", 1, fake.offers.size());
+		ticks(core, 30);
+		ok("hold: but soon after (" + fake.offers + ")", fake.offers.size() == 2 && fake.offers.get(1).startsWith("Held "));
+		// Held again (a /logout), and gone while held: nothing of the hold stays.
+		core.received(held, "gate:up", DynaText.write("shut"));
+		ok("hold: a mod can hold a player again", core.held(held));
+		fake.leave(core, held);
+		ok("hold: it ends when the player leaves", !core.held(held));
+		held = fake.join(core, "Held", "talk:all");
+		ok("hold: and starts anew when they come back", core.held(held));
+		// The mod at the door is taken away: nobody stays held by a mod that is not there.
+		core.stop();
+		ok("hold: nothing is held once the core has stopped", !core.held(held));
 	}
 
 	private static String hex(byte[] b) {

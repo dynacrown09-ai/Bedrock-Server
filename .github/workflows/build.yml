@@ -121,7 +121,9 @@ jobs:
           2. Put the Pocket Phone jar next to it.
           3. Enter a world: the phone is in your inventory. Hold it and right click, or press K. Escape or a click beside the phone puts it away.
 
-          If you lose the phone, type `/phone`. On a server, the server needs the mod too.
+          If you lose the phone, type `/phone`.
+
+          **On a server** the server needs the phone too. A Fabric server: the same jar in its `mods` folder. A Paper server: the plugin Dyna's Core (its own download page), and this same jar in the folder `dynacore/dyna_mod`.
 
           These jars were built by GitHub and tried in the real game before they were put here.
           NOTES
@@ -247,11 +249,12 @@ jobs:
 
           Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 
-          **On the server:** Fabric Loader, Fabric API and this jar in the `mods` folder.
-          **For the players: nothing.** It is a server-side mod. The game shows them a dialog that asks for the password; `/register <password> <password>` and `/login <password>` work as well.
+          **On a Fabric server:** Fabric Loader, Fabric API and this jar in the `mods` folder.
+          **On a Paper server:** the plugin Dyna's Core (1.1.0 or newer, its own download page) in `plugins`, and this jar in the folder `dynacore/dyna_mod`. It is taken in within seconds, without a restart.
+          **For the players: nothing.** The game shows them a dialog that asks for the password; `/register <password> <password>` and `/login <password>` work as well.
           A player who likes may put the same jar in their own `mods` folder: they then get the mod's own screen, with its picture, instead of the dialog.
 
-          The passwords are kept on the server in `config/dynarealm-login/passwords.txt`, never as they were typed. `config/dynarealm-login/settings.properties` holds the server's name, the time to sign in and the number of tries.
+          The passwords are kept on the server, never as they were typed: in `config/dynarealm-login/passwords.txt` on a Fabric server, in `dynacore/data/realmlogin/passwords.txt` on a Paper server. `settings.properties` beside it holds the server's name, the time to sign in and the number of tries.
 
           These jars were built by GitHub and tried in the real game before they were put here.
           NOTES
@@ -326,28 +329,37 @@ jobs:
           set -o pipefail
           ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-out/build-phone.log"
           unzip -l build/libs/pocketphone-*+mc${{ matrix.mc }}.jar | grep -E "dyna.mod.json|paper/" | tee -a "$RUNNER_TEMP/ci-out/build-phone.log"
+      - name: Build the sign-in
+        run: |
+          set -o pipefail
+          ./gradlew -p login build --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-out/build-login.log"
+          unzip -l login/build/libs/dynarealm-login-*+mc${{ matrix.mc }}.jar | grep -E "dyna.mod.json|paper/|core/Door" | tee -a "$RUNNER_TEMP/ci-out/build-login.log"
       - name: Prepare a game without a monitor
         continue-on-error: true
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq mesa-vulkan-drivers xvfb
-          mkdir -p build/run/clientGameTest
+          mkdir -p build/run/clientGameTest login/build/run/clientGameTest
           if [ -n "${{ matrix.backend }}" ]; then
-            echo 'version:999999' >> build/run/clientGameTest/options.txt
-            echo 'preferredGraphicsBackend:"${{ matrix.backend }}"' >> build/run/clientGameTest/options.txt
+            for options in build/run/clientGameTest/options.txt login/build/run/clientGameTest/options.txt; do
+              echo 'version:999999' >> "$options"
+              echo 'preferredGraphicsBackend:"${{ matrix.backend }}"' >> "$options"
+            done
           fi
-      # A real Paper server with the plugin; the mod's jar is put into dyna_mod while it runs; the real game joins.
-      - name: Try the phone on a Paper server
+      # A real Paper server with the plugin; the mods' jars are put into dyna_mod while it runs; the real game joins.
+      - name: Try the phone and the sign-in on a Paper server
         id: game
         if: ${{ success() }}
         continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: ci/paper.sh "${{ matrix.mc }}" "$RUNNER_TEMP/ci-out"
       - name: Keep what the game showed
         if: ${{ always() }}
         run: |
           cp build/run/clientGameTest/screenshots/*.png "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
           cp build/run/clientGameTest/logs/latest.log "$RUNNER_TEMP/ci-out/latest.log" 2>/dev/null || true
+          cp login/build/run/clientGameTest/screenshots/*.png "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
+          cp login/build/run/clientGameTest/logs/latest.log "$RUNNER_TEMP/ci-out/login-latest.log" 2>/dev/null || true
           ls -la "$RUNNER_TEMP/ci-out" || true
       - name: Save build log
         if: ${{ always() }}
@@ -375,11 +387,12 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           **Dyna's Core, by Dynacrown👑**
 
-          A plugin for a **Paper** server (Minecraft: Java Edition 26.1.2 and newer). It runs the server half of Dynacrown's mods there, Pocket Phone first.
+          A plugin for a **Paper** server (Minecraft: Java Edition 26.1.2 and newer). It runs the server half of Dynacrown's mods there: Pocket Phone, and the Dyna👑Realm sign-in.
 
           1. Put `DynaCore-<version>.jar` into the server's `plugins` folder and start the server once. It makes the folder `dynacore` next to `plugins`, with `dyna_mod` in it.
           2. Put a mod's jar (for example `pocketphone-<version>+mc<your version>.jar` from the Pocket Phone page) into `dynacore/dyna_mod`. It is taken in within seconds, without a restart; its files are kept in `dynacore/data/<mod>`.
-          3. Players put the same mod into their own game (Fabric). Players without it are offered the mod's textures as a resource pack; for that, open port 8127 (TCP) to the players, or see `dynacore/config.properties`.
+          3. Players put the phone mod into their own game (Fabric). Players without it are offered the mod's textures as a resource pack; for that, open port 8127 (TCP) to the players, or see `dynacore/config.properties`.
+          4. The sign-in goes into `dynacore/dyna_mod` the same way (`dynarealm-login-<version>+mc<your version>.jar` from the sign-in's page, version 1.1.0 or newer). Players need nothing for it. It needs this plugin in version 1.1.0 or newer.
 
           In the console: `dynacore status`, `dynacore reload`, `dynacore textures <player>`.
 
@@ -401,4 +414,6 @@ jobs:
         if: ${{ always() }}
         run: |
           cat "$RUNNER_TEMP/ci-out/paper-test.txt" 2>/dev/null || echo "The Paper server did not get as far as the test."
+          echo "---- the sign-in"
+          cat "$RUNNER_TEMP/ci-out/paper-login-test.txt" 2>/dev/null || echo "The Paper server did not get as far as the sign-in's test."
           [ "${{ steps.game.outcome }}" = "success" ]

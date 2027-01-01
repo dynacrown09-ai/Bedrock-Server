@@ -21,6 +21,28 @@ loom {
 	}
 }
 
+// The sign-in's half for a Paper server, run there by the plugin Dyna's Core (../dynacore). It is
+// compiled against Paper and Dyna's Core's few interfaces, and nothing of Fabric or of the game;
+// Fabric never loads it.
+sourceSets {
+	paper {
+		java {
+			srcDir 'src/paper/java'
+			srcDir '../dynacore/src/main/java'
+			include 'com/dynacrown/realmlogin/paper/**'
+			include 'com/dynacrown/dynacore/api/**'
+		}
+		compileClasspath += sourceSets.main.output
+	}
+}
+
+repositories {
+	maven {
+		name = 'PaperMC'
+		url = 'https://repo.papermc.io/repository/maven-public/'
+	}
+}
+
 // "./gradlew -p login runClientGameTest" starts the real game, enters a world and signs in (src/gametest).
 // It is not part of the jar.
 fabricApi {
@@ -36,6 +58,11 @@ fabricApi {
 }
 
 dependencies {
+	// The oldest Paper the sign-in is for; what is built against it runs on the newer ones.
+	paperCompileOnly "io.papermc.paper:paper-api:${project.paper_api_version}"
+	// The server's own log, to keep typed passwords out of it. The server brings it; the jar does not.
+	paperCompileOnly "org.apache.logging.log4j:log4j-core:${project.log4j_version}"
+
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -51,6 +78,16 @@ processResources {
 
 	filesMatching("fabric.mod.json") {
 		expand props
+	}
+	filesMatching("dyna.mod.json") {
+		expand props
+	}
+}
+
+jar {
+	// Dyna's Core has its own interfaces itself; the jar brings only the sign-in's side.
+	from(sourceSets.paper.output) {
+		exclude 'com/dynacrown/dynacore/**'
 	}
 }
 

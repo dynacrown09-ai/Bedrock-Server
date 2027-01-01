@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.dynacrown.realmlogin.core.Accounts;
+import com.dynacrown.realmlogin.core.Door;
 import com.dynacrown.realmlogin.core.Gate;
 import com.dynacrown.realmlogin.core.Settings;
 import com.dynacrown.realmlogin.core.Wire;
@@ -364,12 +365,375 @@ public final class CoreTest {
 		check("a flat window cuts above and below", flat[0] == 0 && flat[2] == 1 && flat[1] > 0 && flat[3] < 1);
 	}
 
+	/** A server for the door, for the test: it remembers what it was asked to do. */
+	private static final class FakeHost implements Door.Host {
+		final List<String> did = new ArrayList<>(), log = new ArrayList<>(), warnings = new ArrayList<>();
+		final java.util.Set<UUID> online = new java.util.HashSet<>(), screens = new java.util.HashSet<>(), heldBack = new java.util.HashSet<>(), kept = new java.util.HashSet<>();
+		final java.util.Map<UUID, String> who = new java.util.HashMap<>();
+		final List<Runnable> soon = new ArrayList<>();
+		boolean dialogs = true;
+		long now = 1_000_000;
+		Door door;
+
+		UUID join(String name, boolean screen) {
+			UUID id = UUID.nameUUIDFromBytes(("door:" + name).getBytes(StandardCharsets.UTF_8));
+			online.add(id);
+			who.put(id, name);
+			if (screen) screens.add(id);
+			door.joined(id, name);
+			return id;
+		}
+
+		void leave(UUID id) {
+			online.remove(id);
+			screens.remove(id);
+			door.left(id);
+		}
+
+		/** So many ticks of the server; a tick is a twentieth of a second on the clock as well. */
+		void ticks(int n) {
+			for (int i = 0; i < n; i++) {
+				now += 50;
+				List<Runnable> run = new ArrayList<>(soon);
+				soon.clear();
+				for (Runnable r : run) r.run();
+				door.tick();
+			}
+		}
+
+		/** What was done since the last look, and forgets it. */
+		String done() {
+			String all = String.join(" | ", did);
+			did.clear();
+			return all;
+		}
+
+		private void note(UUID player, String what) {
+			did.add(who.getOrDefault(player, "?") + " " + what);
+		}
+
+		@Override
+		public boolean online(UUID player) {
+			return online.contains(player);
+		}
+
+		@Override
+		public boolean hasScreen(UUID player) {
+			return screens.contains(player);
+		}
+
+		@Override
+		public void toScreen(UUID player, String text) {
+			note(player, "screen:" + text.replace('\t', ','));
+		}
+
+		@Override
+		public boolean dialog(UUID player, String realm, String name, boolean register, int shortest, int longest, int secondsLeft, String error) {
+			if (!dialogs) return false;
+			note(player, "dialog:" + (register ? "register" : "login") + (error == null ? "" : ":" + error));
+			return true;
+		}
+
+		@Override
+		public void closeDialog(UUID player) {
+			note(player, "dialog closed");
+		}
+
+		@Override
+		public void say(UUID player, String text, Door.Tone tone) {
+			note(player, "chat " + tone + ":" + text);
+		}
+
+		@Override
+		public void bar(UUID player, String text) {
+			note(player, "bar:" + text);
+		}
+
+		@Override
+		public void title(UUID player, String title, String below) {
+			note(player, "title:" + below);
+		}
+
+		@Override
+		public void kick(UUID player, String why) {
+			note(player, "kicked:" + why);
+			leave(player);
+		}
+
+		@Override
+		public void keep(UUID player) {
+			kept.add(player);
+		}
+
+		@Override
+		public void back(UUID player) {
+		}
+
+		@Override
+		public void release(UUID player) {
+			kept.remove(player);
+		}
+
+		@Override
+		public void hold(UUID player, boolean held) {
+			if (held) heldBack.add(player);
+			else heldBack.remove(player);
+		}
+
+		@Override
+		public void work(Runnable slow) {
+			slow.run();
+		}
+
+		@Override
+		public void soon(Runnable task) {
+			soon.add(task);
+		}
+
+		@Override
+		public void log(String text) {
+			log.add(text);
+		}
+
+		@Override
+		public void warn(String text) {
+			warnings.add(text);
+		}
+
+		boolean logged(String part) {
+			for (String l : log) if (l.contains(part)) return true;
+			return false;
+		}
+	}
+
+	private static FakeHost host(Path dir) {
+		FakeHost h = new FakeHost();
+		h.door = new Door(h, () -> h.now);
+		h.door.start(dir);
+		return h;
+	}
+
+	/** The door: the sign-in as a Paper server runs it through Dyna's Core. */
+	private static void door() throws Exception {
+		Path dir = Files.createTempDirectory("door");
+		FakeHost h = host(dir);
+		Door door = h.door;
+		check("door: the first start writes the settings", Files.isRegularFile(dir.resolve("settings.properties")));
+		check("door: and says in the log that everybody is asked", h.logged("asks everybody for their password: 0 player(s) known; 120 seconds, 5 tries"));
+
+		// A new player whose game does not have the mod.
+		UUID ann = h.join("Ann", false);
+		check("door: a player is held from the moment they join", door.held(ann) && h.heldBack.contains(ann) && h.kept.contains(ann));
+		same("door: nothing is shown in the first moment (a game with the mod may still say so)", "", h.done());
+		h.ticks(20);
+		String told = h.done();
+		check("door: after a second, chat tells a new player what to type (" + told + ")", told.startsWith("Ann chat GOLD:Welcome to ") && told.contains("/register <password> <password>") && !told.contains("dialog"));
+		h.ticks(60);
+		same("door: the dialog waits for the game to have loaded the world", "", h.done());
+		door.loaded(ann);
+		h.ticks(1);
+		same("door: then it is shown, with two boxes for a new player", "Ann dialog:register", h.done());
+		h.ticks(200);
+		same("door: and not again while it stands", "", h.done());
+		door.nudged(ann);
+		h.ticks(1);
+		same("door: a click or a line of chat means the dialog is gone: it is shown again", "Ann dialog:register", h.done());
+		door.nudged(ann);
+		h.ticks(30);
+		same("door: but not twice within two seconds", "", h.done());
+		h.ticks(20);
+		door.pressed(ann, "submit", GOOD, "other-pass7");
+		h.ticks(1);
+		same("door: two passwords that differ: said in chat, and the dialog comes back with it in red",
+				"Ann chat RED:The two are not the same. Type it again. | Ann dialog:register:The two are not the same. Type it again.", h.done());
+		check("door: still held", door.held(ann));
+		check("door: the console's list names who stands at the door, how they are asked and what they were told",
+				door.status().toString().contains("1 at the door; dialogs work") && door.status().toString().contains("Ann: asked by the dialog to choose a password")
+						&& door.status().toString().contains("told: The two are not the same"));
+		h.ticks(25);
+		door.pressed(ann, "submit", "abc", "abc");
+		h.ticks(1);
+		check("door: a password that is too short is refused the same way (" + h.did + ")", h.done().contains("Ann dialog:register:Too short") && door.held(ann));
+		h.ticks(25);
+		door.pressed(ann, "submit", GOOD, GOOD);
+		h.ticks(1);
+		String in = h.done();
+		check("door: the same twice opens the gate: the dialog goes, and the other mods hear the player again (" + in + ")",
+				!door.held(ann) && !h.heldBack.contains(ann) && !h.kept.contains(ann) && in.contains("Ann dialog closed") && in.contains("Ann bar:Your password is kept. Welcome to "));
+		check("door: the log says so, without the password", h.logged("Ann chose a password and is in") && !String.join(" ", h.log).contains(GOOD));
+		String file = Files.readString(dir.resolve("passwords.txt"));
+		check("door: the password is written down, and not as it was typed", file.contains("\tAnn\t") && !file.contains(GOOD));
+		h.ticks(300);
+		same("door: a player who is in is left alone", "", h.done());
+		same("door: the console's list of players", "1 player(s) have a password: Ann", door.list());
+
+		// The same player again: /logout, a wrong password in the dialog, the right one typed.
+		same("door: /logout puts a player back before the gate", null, door.logout(ann, "Ann"));
+		check("door: held again", door.held(ann) && h.heldBack.contains(ann));
+		h.ticks(3);
+		String again = h.done();
+		check("door: a known player is told to type /login, and gets the dialog with one box at once (" + again + ")",
+				again.contains("Ann chat GOLD:Welcome back to ") && again.contains("/login <password>") && again.endsWith("Ann dialog:login"));
+		h.ticks(25);
+		door.pressed(ann, "submit", "wrong-pass1", "");
+		h.ticks(1);
+		same("door: a wrong password stays out, and the dialog says how many tries are left",
+				"Ann chat RED:Wrong password. 4 tries left. | Ann dialog:login:Wrong password. 4 tries left.", h.done());
+		h.ticks(25);
+		same("door: /login without a password", "Type: /login <password>", door.typed(ann, false, "  "));
+		same("door: /login with the password is looked at", null, door.typed(ann, false, GOOD));
+		h.ticks(1);
+		String typed = h.done();
+		check("door: and opens the gate; the dialog that still stood goes (" + typed + ")", !door.held(ann) && typed.contains("Ann dialog closed") && typed.contains("Ann bar:Welcome back to "));
+		same("door: /login when in already", "You are signed in already.", door.typed(ann, false, GOOD));
+		check("door: the log says who signed in", h.logged("Ann signed in"));
+
+		// Changing the password.
+		same("door: /changepassword wants two words", "Type: /changepassword <old> <new>", door.change(ann, "Ann", "one"));
+		same("door: /changepassword with the old and a new one", null, door.change(ann, "Ann", GOOD + " magma-cube77"));
+		h.ticks(1);
+		same("door: is done and said", "Ann chat GREEN:Your password is changed.", h.done());
+		check("door: the log says so, without either password", h.logged("Ann changed their password") && !String.join(" ", h.log).contains("magma-cube77"));
+		same("door: with a wrong old one it is not", null, door.change(ann, "Ann", GOOD + " other-pass77"));
+		h.ticks(1);
+		same("door: and that is said", "Ann chat RED:The old password is wrong.", h.done());
+		h.leave(ann);
+
+		// A player whose game has the mod: its own screen, no dialog, no chat.
+		UUID bob = h.join("Bob", true);
+		same("door: a game with the mod is told at once what its screen is to ask", "Bob screen:need,register,Dyna\uD83D\uDC51Realm,Bob,120,5,6,32", h.done());
+		h.ticks(100);
+		String reminded = h.done();
+		check("door: no dialog and no chat for it; it is told again every five seconds, with the time that is left (" + reminded + ")",
+				reminded.matches("Bob screen:need,register,Dyna\uD83D\uDC51Realm,Bob,11[5-9],5,6,32"));
+		door.fromScreen(bob, Wire.join(Wire.LOGIN, GOOD));
+		h.ticks(1);
+		same("door: signing in without a password chosen is answered on the screen", "Bob screen:error,You are new here. Choose a password first.,5", h.done());
+		h.ticks(25);
+		door.fromScreen(bob, "x".repeat(Wire.MAX_CHARS + 1));
+		door.fromScreen(bob, "nonsense");
+		h.ticks(1);
+		same("door: what is no word of the screen's is not answered", "", h.done());
+		door.fromScreen(bob, Wire.join(Wire.REGISTER, "bobs-password1"));
+		h.ticks(1);
+		String bobIn = h.done();
+		check("door: a password from the screen opens the gate, and the screen is told (" + bobIn + ")", !door.held(bob) && bobIn.startsWith("Bob screen:ok,register") && !bobIn.contains("dialog"));
+		door.fromScreen(bob, Wire.join(Wire.QUIT));
+		same("door: the screen's words count for nothing once a player is in", "", h.done());
+		h.leave(bob);
+
+		// A game that says a moment after joining that it has the mod.
+		UUID cy = h.join("Cy", false);
+		h.ticks(5);
+		h.screens.add(cy);
+		door.ready(cy);
+		same("door: a game that says a moment later that it has the mod gets the screen, and never the line in chat", "Cy screen:need,register,Dyna\uD83D\uDC51Realm,Cy,120,5,6,32", h.done());
+		h.ticks(150);
+		check("door: nor the dialog (" + h.did + ")", !h.done().contains("dialog") && door.status().toString().contains("Cy: asked by the mod's screen"));
+		door.fromScreen(cy, Wire.join(Wire.QUIT));
+		same("door: the screen's way out", "Cy kicked:See you soon!", h.done());
+		check("door: who leaves is not at the door any more", !door.held(cy) && !h.kept.contains(cy));
+		UUID di = h.join("Di", false);
+		door.loaded(di);
+		h.ticks(2);
+		h.done();
+		h.screens.add(di);
+		door.ready(di);
+		same("door: a dialog that was shown already is taken away for the screen", "Di dialog closed | Di screen:need,register,Dyna\uD83D\uDC51Realm,Di,120,5,6,32", h.done());
+		door.pressed(di, "leave", "", "");
+		same("door: the dialog's way out", "Di kicked:See you soon!", h.done());
+
+		// Too slow, and too many wrong passwords.
+		UUID eve = h.join("Eve", false);
+		h.ticks(120 * 20 - 21);
+		check("door: within the time a player stays", h.online.contains(eve) && door.held(eve));
+		h.done();
+		h.ticks(40);
+		check("door: a player who takes too long is sent away (" + h.did + ")", h.done().contains("Eve kicked:You took too long to sign in.") && !door.held(eve) && h.logged("Eve took too long to sign in"));
+		ann = h.join("Ann", false);
+		String last = "";
+		for (int i = 0; i < 5; i++) {
+			h.ticks(25);
+			h.done();
+			door.typed(ann, false, "wrong-pass" + i);
+			h.ticks(1);
+			last = h.done();
+		}
+		check("door: five wrong passwords and the player is sent away (" + last + ")", last.contains("Ann kicked:Too many wrong passwords.") && !door.held(ann) && h.logged("Ann was sent away"));
+
+		// The owner, at the console.
+		same("door: the console resets a password nobody has", "No player called Nobody has a password here.", door.reset("Nobody"));
+		bob = h.join("Bob", true);
+		h.done();
+		same("door: the console resets a player's password", "Bob will choose a new password when they next join.", door.reset("bob"));
+		same("door: a player who is there is sent out to come again", "Bob kicked:Your password was reset. Join again and choose a new one.", h.done());
+		bob = h.join("Bob", true);
+		check("door: and is then asked to choose a new one (" + h.did + ")", h.done().startsWith("Bob screen:need,register"));
+		h.leave(bob);
+
+		// A server that shows no dialogs: chat, large words, and a line above the hotbar.
+		h.dialogs = false;
+		UUID flo = h.join("Flo", false);
+		door.loaded(flo);
+		h.ticks(1);
+		same("door: a server that cannot show the dialog says what to type in large words", "Flo title:/register <password> <password>", h.done());
+		check("door: and the log says why", h.warnings.toString().contains("shows no sign-in dialog"));
+		h.ticks(20);
+		check("door: chat says it as well (" + h.did + ")", h.done().contains("Flo chat GOLD:Welcome to "));
+		h.ticks(100);
+		check("door: and a line above the hotbar, every five seconds, with the time left (" + h.did + ")", h.done().contains("Flo bar:/register <password> <password>   ("));
+		same("door: /register with one word", "Type the password twice, without spaces in it: /register <password> <password>", door.typed(flo, true, GOOD));
+		same("door: /register with two that differ", "The two are not the same. Type it again.", door.typed(flo, true, GOOD + " " + GOOD + "x"));
+		same("door: /register with the same twice", null, door.typed(flo, true, GOOD + " " + GOOD));
+		h.ticks(1);
+		String floIn = h.done();
+		check("door: opens the gate, and no dialog is spoken of (" + floIn + ")", !door.held(flo) && !floIn.contains("dialog"));
+
+		// The server stops with somebody at the door.
+		UUID gus = h.join("Gus", false);
+		door.stop();
+		check("door: when the sign-in stops nobody stays held by it", !door.held(gus) && !h.heldBack.contains(gus) && !h.kept.contains(gus));
+
+		// Passwords that cannot be read: nobody gets in, and nobody can take a name.
+		Files.write(dir.resolve("passwords.txt"), new byte[] {'a', (byte) 0xC3, (byte) 0x28, '\n'});
+		FakeHost broken = host(dir);
+		check("door: passwords that cannot be read are said in the log", broken.warnings.toString().contains("nobody can sign in until that is put right"));
+		UUID hal = broken.join("Hal", false);
+		check("door: then a player is held", broken.door.held(hal));
+		broken.ticks(1);
+		same("door: and shown out, with the reason", "Hal kicked:The sign-in of this server is out of order. Please tell the owner.", broken.done());
+		check("door: the console's list says it is out of order", broken.door.status().toString().contains("OUT OF ORDER"));
+		Files.delete(dir.resolve("passwords.txt"));
+
+		// A file with a line that cannot be read.
+		Files.writeString(dir.resolve("passwords.txt"), file + "this is no line of the file\n");
+		FakeHost damaged = host(dir);
+		boolean copy;
+		try (var list = Files.list(dir)) {
+			copy = list.anyMatch(f -> f.getFileName().toString().endsWith(".damaged.txt"));
+		}
+		check("door: a file with a line that cannot be read is kept as it was, and the rest is used", copy && damaged.warnings.toString().contains("1 line(s)") && damaged.logged("1 player(s) known"));
+
+		// Which commands a held player may type, and which lines of a log give a password away.
+		for (String c : List.of("login x", "/login x", "register a a", "REGISTER a a", " login", "realmlogin:login x")) check("door: \"" + c + "\" is let through before the gate", Door.signsIn(c));
+		for (String c : List.of("logout", "loginx", "say login x", "changepassword a b", "realmlogin reset Ann", "", "tp 0 0 0")) check("door: \"" + c + "\" is not", !Door.signsIn(c));
+		for (String l : List.of("Ann issued server command: /login lava-bucket9", "Ann issued server command: /register a a", "[12:00:00 INFO]: Ann issued server command: /changepassword a b",
+				"Ann issued server command: /realmlogin:login x", "Ann issued server command: /LOGIN x")) {
+			check("door: the log line \"" + l + "\" gives a password away", Door.tellsPassword(l));
+		}
+		for (String l : List.of("Ann issued server command: /logout", "Ann issued server command: /login", "Ann issued server command: /say login now", "<Ann> /login x is how you sign in", "Ann signed in",
+				"Ann issued server command: /loginfo x")) {
+			check("door: the log line \"" + l + "\" does not", !Door.tellsPassword(l));
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
 		accounts();
 		settings();
 		gate();
 		wire();
 		form();
+		door();
 		System.out.println(passed + " passed, " + failed + " failed");
 		if (failed > 0) System.exit(1);
 	}

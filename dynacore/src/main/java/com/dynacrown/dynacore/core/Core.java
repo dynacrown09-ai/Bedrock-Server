@@ -59,12 +59,16 @@ public final class Core {
 	public static final int MAX_PACKET = 1_048_576;
 	/** Ticks after a player came in until the textures are offered: by then their game has said which mods it has. */
 	private static final int OFFER_AFTER = 60;
+	/** Ticks after a mod let a player go until they are offered the textures. */
+	private static final int OFFER_AFTER_HOLD = 20;
 
 	/** One mod from {@code dyna_mod}, and what Dyna's Core gives it. */
 	public final class Loaded implements DynaServer {
 		public final ModFile file;
 		public final Path folder;
 		private final Set<UUID> ready = new HashSet<>();
+		/** The players this mod holds back: what they send reaches no other mod. */
+		private final Set<UUID> holds = new HashSet<>();
 		private DynaMod side;
 		private URLClassLoader loader;
 		private String state = "";
@@ -103,6 +107,13 @@ public final class Core {
 		@Override
 		public boolean has(UUID player) {
 			return ready.contains(player);
+		}
+
+		@Override
+		public void hold(UUID player, boolean held) {
+			if (player == null) return;
+			if (held) holds.add(player);
+			else holds.remove(player);
 		}
 
 		@Override
@@ -228,6 +239,7 @@ public final class Core {
 
 	private void close(Loaded m) {
 		m.side = null;
+		m.holds.clear();
 		if (m.loader != null) {
 			try {
 				m.loader.close();
@@ -509,6 +521,11 @@ public final class Core {
 			for (var it = offerAt.entrySet().iterator(); it.hasNext();) {
 				Map.Entry<UUID, Long> e = it.next();
 				if (e.getValue() > tick) continue;
+				// Somebody a mod holds back (at a sign-in, say) has other things to look at: asked once let go.
+				if (held(e.getKey())) {
+					e.setValue(tick + OFFER_AFTER_HOLD);
+					continue;
+				}
 				it.remove();
 				look(e.getKey());
 				if (settings.offer && pack != null && lacksTextures(e.getKey())) {
@@ -567,6 +584,7 @@ public final class Core {
 		relayed.remove(player);
 		for (Loaded m : mods.values()) {
 			m.ready.remove(player);
+			m.holds.remove(player);
 			if (m.side == null) continue;
 			try {
 				m.side.left(player);
@@ -576,11 +594,24 @@ public final class Core {
 		}
 	}
 
+	/** Whether a mod other than {@code but} holds this player back. */
+	private boolean heldBack(UUID player, Loaded but) {
+		for (Loaded m : mods.values()) {
+			if (m != but && m.holds.contains(player)) return true;
+		}
+		return false;
+	}
+
+	/** Whether any mod holds this player back. */
+	public boolean held(UUID player) {
+		return heldBack(player, null);
+	}
+
 	public void received(UUID player, String channel, byte[] data) {
 		if (!running || player == null || data == null) return;
 		for (Loaded m : mods.values()) {
 			if (m.file.in.contains(channel)) {
-				if (m.side == null) return;
+				if (m.side == null || heldBack(player, m)) return;
 				try {
 					m.side.received(player, channel, data);
 				} catch (Throwable t) {
@@ -590,7 +621,7 @@ public final class Core {
 			}
 			for (ModFile.Relay r : m.file.relay) {
 				if (r.channel().equals(channel)) {
-					relay(r, player, data);
+					if (!heldBack(player, m)) relay(r, player, data);
 					return;
 				}
 			}
@@ -613,7 +644,7 @@ public final class Core {
 		}
 		System.arraycopy(data, 0, out, 16, data.length);
 		for (UUID to : wire.players()) {
-			if (to.equals(from) || !wire.listens(to, r.channel())) continue;
+			if (to.equals(from) || !wire.listens(to, r.channel()) || held(to)) continue;
 			if (r.reach() > 0) {
 				double d = wire.distance(from, to);
 				if (d < 0 || d > r.reach()) continue;
@@ -630,6 +661,7 @@ public final class Core {
 		for (Loaded m : mods.values()) {
 			out.add("  " + m.file.name + " " + m.file.version + " (" + m.file.id + "): " + m.state
 					+ (m.file.channels().isEmpty() ? "" : "; " + m.ready.size() + " player(s) have it")
+					+ (m.holds.isEmpty() ? "" : "; it holds " + m.holds.size() + " player(s) back")
 					+ (m.file.assets > 0 ? "; " + m.file.assets + " textures and texts" : ""));
 		}
 		if (pack == null) out.add("  Textures: none");

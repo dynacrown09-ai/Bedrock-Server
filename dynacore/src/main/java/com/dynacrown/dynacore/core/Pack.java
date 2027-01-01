@@ -51,7 +51,7 @@ public final class Pack {
 		this.size = size;
 	}
 
-	/** Whether an entry of a mod's jar belongs in the pack: what is under {@code assets/}, and nothing with a name that climbs out of it. */
+	/** Whether an entry of a mod's jar belongs in the pack: what is under {@code assets/} and the game reads, and nothing with a name that climbs out of it. */
 	public static boolean wanted(String entry) {
 		if (!entry.startsWith("assets/") || entry.endsWith("/") || entry.length() > 240) return false;
 		if (entry.contains("..") || entry.contains("\\") || entry.contains("//") || entry.indexOf(':') >= 0) return false;
@@ -60,6 +60,11 @@ public final class Pack {
 			// The game takes only these in the names of its files.
 			if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '/')) return false;
 		}
+		// Right inside "assets/<mod>/" the game reads a few lists (sounds.json) and nothing else. What
+		// mods keep there is their icon for the list of mods: no texture, and no reason to offer a pack.
+		int inner = entry.indexOf('/', "assets/".length());
+		if (inner < 0) return false;
+		if (entry.indexOf('/', inner + 1) < 0 && !entry.endsWith(".json")) return false;
 		return true;
 	}
 

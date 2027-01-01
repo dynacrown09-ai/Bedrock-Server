@@ -1,0 +1,11 @@
+{
+  "id": "realmlogin",
+  "name": "Dyna Realm sign-in",
+  "version": "${version}",
+  "server": "com.dynacrown.realmlogin.paper.PaperSide",
+  "channels": {
+    "in": ["realmlogin:up"],
+    "out": ["realmlogin:down"]
+  },
+  "textures": false
+}

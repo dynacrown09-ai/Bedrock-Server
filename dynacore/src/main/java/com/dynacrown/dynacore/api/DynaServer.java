@@ -20,6 +20,15 @@ public interface DynaServer {
 	/** Whether this player's game has the mod. */
 	boolean has(UUID player);
 
+	/**
+	 * Holds a player back, or lets them go: while a mod holds a player, nothing that player's game
+	 * sends reaches any other mod, nothing is passed on between them and other players, and they
+	 * are not offered the mods' textures yet. For a mod that stands at the server's door, such as
+	 * a sign-in. The hold ends by itself when the player leaves. (Since Dyna's Core 1.1.0; on an
+	 * older one the call fails with a {@link LinkageError}.)
+	 */
+	void hold(UUID player, boolean held);
+
 	/** A line in the server's log, under the mod's name. */
 	void log(String text);
 

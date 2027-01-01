@@ -27,13 +27,27 @@ public final class RealmLoginClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		listen();
+		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(RealmLoginClient::drop));
+		ClientTickEvents.END_CLIENT_TICK.register(RealmLoginClient::tick);
+	}
+
+	/** From here on the game tells every server it joins that it has this mod, and hears what the server says. */
+	private static void listen() {
 		ClientPlayNetworking.registerGlobalReceiver(LoginPackets.ToClient.TYPE, (packet, context) -> {
 			String text = packet.text();
 			Minecraft mc = context.client();
 			mc.execute(() -> received(mc, text));
 		});
-		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(RealmLoginClient::drop));
-		ClientTickEvents.END_CLIENT_TICK.register(RealmLoginClient::tick);
+	}
+
+	/**
+	 * For the test in the game: be, for the servers joined from now on, a game that does not have
+	 * this mod (true), or the game it is (false). To be called between two servers, not on one.
+	 */
+	public static void plain(boolean plain) {
+		if (plain) ClientPlayNetworking.unregisterGlobalReceiver(LoginPackets.ToClient.TYPE.id());
+		else listen();
 	}
 
 	private static void send(String text) {
