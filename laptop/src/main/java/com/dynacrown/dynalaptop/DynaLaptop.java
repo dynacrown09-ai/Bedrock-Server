@@ -15,6 +15,7 @@ import com.dynacrown.dynalaptop.core.Routers;
 import com.dynacrown.dynalaptop.core.Wire;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import net.fabricmc.api.ModInitializer;
@@ -26,7 +27,9 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -123,25 +126,21 @@ public final class DynaLaptop implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(LaptopPackets.ToClient.TYPE, LaptopPackets.ToClient.CODEC);
 
 		// "/laptop unlock <player>" takes the password off a desk: for an operator, or from the server's own console.
-		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(Commands.literal("laptop")
-				.then(Commands.literal("unlock").then(Commands.argument("player", StringArgumentType.word()).executes(c -> {
-					ServerPlayer asking = null;
-					try {
-						asking = c.getSource().getPlayerOrException();
-					} catch (CommandSyntaxException e) {
-						// The console asks: it may.
-					}
-					String name = StringArgumentType.getString(c, "player");
-					Desks d = desks;
-					MinecraftServer s = running;
-					String says;
-					if (d == null || s == null) says = "No world runs.";
-					else if (asking != null && !McGear.admin(s, asking)) says = "Only an operator takes a password off a desk.";
-					else says = d.unlockDesk(name) ? "The desk of " + name + " has no password now." : "No desk of a player named " + name + " is known here.";
-					if (asking != null) asking.sendSystemMessage(Component.literal(says));
-					else LOGGER.info(says);
-					return 1;
-				})))));
+		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> {
+			LiteralArgumentBuilder<CommandSourceStack> unlock = Commands.literal("unlock");
+			try {
+				// A name as plain text: also somebody who is not on the server now.
+				unlock.then(Commands.argument("player", StringArgumentType.word()).executes(c -> unlock(c.getSource(), StringArgumentType.getString(c, "player"))));
+			} catch (RuntimeException | LinkageError plain) {
+				// Newer versions of the game take only its own kinds of argument in a command: there it is a player who is on the server.
+				try {
+					unlock.then(Commands.argument("player", EntityArgument.player()).executes(c -> unlock(c.getSource(), EntityArgument.getPlayer(c, "player").getScoreboardName())));
+				} catch (RuntimeException | LinkageError e) {
+					LOGGER.warn("The command \"/laptop unlock\" could not be made in this version of the game: {}", e.toString());
+				}
+			}
+			dispatcher.register(Commands.literal("laptop").then(unlock));
+		});
 		ServerLifecycleEvents.SERVER_STARTING.register(DynaLaptop::starting);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			Desks last = desks;
@@ -169,6 +168,24 @@ public final class DynaLaptop implements ModInitializer {
 			context.server().execute(() -> fromScreen(player, text));
 		});
 		ServerTickEvents.END_SERVER_TICK.register(DynaLaptop::tick);
+	}
+
+	private static int unlock(CommandSourceStack source, String name) {
+		ServerPlayer asking = null;
+		try {
+			asking = source.getPlayerOrException();
+		} catch (CommandSyntaxException e) {
+			// The console asks: it may.
+		}
+		Desks d = desks;
+		MinecraftServer s = running;
+		String says;
+		if (d == null || s == null) says = "No world runs.";
+		else if (asking != null && !McGear.admin(s, asking)) says = "Only an operator takes a password off a desk.";
+		else says = d.unlockDesk(name) ? "The desk of " + name + " has no password now." : "No desk of a player named " + name + " is known here.";
+		if (asking != null) asking.sendSystemMessage(Component.literal(says));
+		else LOGGER.info(says);
+		return 1;
 	}
 
 	/** Registers a block of this mod (a thing that stands around a router, a dyed laptop), and the item that puts it down. */

@@ -1164,7 +1164,7 @@ public final class Desks {
 		if (Gear.MONITOR.equals(g.kind)) return head + "A laptop within two blocks of it has a larger screen.";
 		String net = on.isEmpty() ? "No router reaches it: put one within " + Routers.RANGE + " blocks. " : "On the network \"" + on.get(0).name + "\". ";
 		return head + net + switch (g.kind) {
-			case Gear.PRINTER -> "Print from Files, Notes or Paint: a note costs a sheet of paper, a picture costs a sheet of paper too.";
+			case Gear.PRINTER -> "Print from Files, Notes or Paint. A print costs a sheet of paper.";
 			case Gear.SWITCH -> "It is " + (g.on ? "on" : "off") + ". Turn it in the Smart Home app, or with \"switch\" in the Terminal.";
 			default -> "It plays what Dynafy plays.";
 		};

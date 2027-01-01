@@ -68,6 +68,11 @@ public final class Sky {
 			out.add("Held clear for " + span(clear) + ".");
 			return out;
 		}
+		if (rain == 0) {
+			// A world whose weather stands still (a game rule does that) has no plan.
+			out.add(weather == CLEAR ? "No rain is planned." : "No end of it is planned.");
+			return out;
+		}
 		if (weather == CLEAR) {
 			out.add("Rain in " + span(rain) + ".");
 			if (thunder >= 0 && thunder <= rain) out.add("It may come with thunder.");

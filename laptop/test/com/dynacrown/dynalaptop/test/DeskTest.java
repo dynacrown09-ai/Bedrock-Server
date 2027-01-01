@@ -1074,6 +1074,7 @@ public final class DeskTest {
 		ImageSurface night = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
 		check("radar: at night, in a storm (" + ann.state() + ")", ann.state().equals("clock=20:00 day=5 moon=New moon weather=Thunderstorm comes=[The rain stops in 2 minutes., The thunder ends in 30 seconds.]")
 				&& night.said.contains("No slimes in swamps tonight.") && night.said.contains("Sleep through the storm now."));
+		check("radar: a world whose weather stands still has no plan (" + Sky.forecast(Sky.CLEAR, 0, 0, 0) + ")", Sky.forecast(Sky.CLEAR, 0, 0, 0).equals(List.of("No rain is planned.")) && Sky.forecast(Sky.RAIN, 0, 0, 0).equals(List.of("No end of it is planned.")));
 		sim.sky = null;
 		Sim.clock += 3100;
 		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
