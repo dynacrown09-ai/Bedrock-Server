@@ -177,6 +177,17 @@ public final class DynaCorePlugin extends JavaPlugin implements Listener, Plugin
 		// The name the player typed into their game to get here: that is where their game finds this server.
 		InetSocketAddress host = p.getVirtualHost();
 		String joinedBy = host == null ? null : host.getHostString();
+		if (joinedBy != null) {
+			// Some versions of the game send more after the name, set off by a sign no name can have.
+			for (int i = 0; i < joinedBy.length(); i++) {
+				char c = joinedBy.charAt(i);
+				if (c < ' ' || c == '/' || c == '%') {
+					String name = joinedBy.substring(0, i);
+					if (Core.host(name) != null) return name;
+					break;
+				}
+			}
+		}
 		if (Core.host(joinedBy) != null) return joinedBy;
 		if (joinedBy != null && !joinedBy.isBlank() && !oddHost) {
 			oddHost = true;
