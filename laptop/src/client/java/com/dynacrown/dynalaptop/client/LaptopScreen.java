@@ -107,6 +107,12 @@ final class LaptopScreen extends Screen {
 			McText.want(Minecraft.getInstance(), this, false);
 		}
 		fromKeys.clear();
+		// A guest in the browser (the phone) is told that its page is gone.
+		try {
+			os.shut();
+		} catch (RuntimeException e) {
+			DynaLaptop.LOGGER.warn("The laptop could not close its windows: {}", e.toString());
+		}
 		DynaLaptopClient.gone(this);
 	}
 

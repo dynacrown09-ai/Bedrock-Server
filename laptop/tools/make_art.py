@@ -1,4 +1,4 @@
-"""Draws the laptop's own pictures, dot by dot: the block's textures and the mod's icon.
+"""Draws the laptop's own pictures, dot by dot: the textures of the laptop and the router, and the mod's icon.
 Run from the folder "laptop":  python tools/make_art.py   (needs Pillow)"""
 import random
 from pathlib import Path
@@ -133,11 +133,50 @@ def icon():
     return im.resize((128, 128), Image.NEAREST)
 
 
+def router_side():
+    """The router's box and its aerials: dark metal with a row of lights along the front."""
+    rnd = random.Random(21)
+    im = sheet(CASE_DARK)
+    for y in range(16):
+        for x in range(16):
+            d = rnd.choice((-3, -1, 0, 0, 2))
+            im.putpixel((x, y), tuple(max(0, min(255, c + d)) for c in CASE_DARK) + (255,))
+    # The box's sides use the lowest three rows: a rim of light metal and the lights.
+    for x in range(16):
+        im.putpixel((x, 13), CASE_LIGHT + (255,))
+    for x, colour in ((4, (67, 184, 102)), (6, (67, 184, 102)), (8, GOLD), (11, (79, 141, 245))):
+        im.putpixel((x, 14), colour + (255,))
+    # The aerials use the rows above: a lighter tip.
+    for x in range(16):
+        im.putpixel((x, 6), CASE_LIGHT + (255,))
+    return im
+
+
+def router_top():
+    """The router from above: a lid with the crown's gold stripe and slits to let the heat out."""
+    im = router_side()
+    for y in range(4, 12):
+        for x in range(3, 13):
+            im.putpixel((x, y), CASE + (255,))
+    for x in range(3, 13):
+        im.putpixel((x, 4), CASE_LIGHT + (255,))
+        im.putpixel((x, 11), CASE_DARK + (255,))
+    for x in (5, 7, 9):
+        for y in (6, 7):
+            im.putpixel((x, y), KEY + (255,))
+    for x in range(4, 12):
+        im.putpixel((x, 9), GOLD + (255,))
+    im.putpixel((11, 6), (67, 184, 102, 255))
+    return im
+
+
 if __name__ == "__main__":
     (OUT / "textures/block").mkdir(parents=True, exist_ok=True)
     case().save(OUT / "textures/block/laptop_case.png")
     lid().save(OUT / "textures/block/laptop_lid.png")
     keys().save(OUT / "textures/block/laptop_keys.png")
     screen().save(OUT / "textures/block/laptop_screen.png")
+    router_side().save(OUT / "textures/block/router_side.png")
+    router_top().save(OUT / "textures/block/router_top.png")
     icon().save(OUT / "icon.png")
     print("drawn:", sorted(p.name for p in OUT.rglob("*.png")))

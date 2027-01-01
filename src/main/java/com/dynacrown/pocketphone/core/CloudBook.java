@@ -327,6 +327,36 @@ public final class CloudBook {
 		welcome(id, a);
 	}
 
+	/**
+	 * Whether that is the account's password, asked by something other than the phone (the laptop
+	 * of the same player): null when it is, else the reason. It signs nobody in on the phone. Wrong
+	 * tries count with the phone's, and the same waiting follows too many of them.
+	 */
+	public String check(String id, String pass) {
+		long now = clock.getAsLong();
+		Account a = accounts.get(id);
+		if (a == null) return "No Dyna Cloud account yet. Make one on your Pocket Phone.";
+		if (now < a.until) return "Too many tries. Wait " + seconds(a.until - now);
+		Long last = lastTry.get(id);
+		if (last != null && now - last < TRY_EVERY_MS) return "Slow down a little";
+		lastTry.put(id, now);
+		boolean right = pass != null && pass.length() <= Protocol.PASS_MAX && MessageDigest.isEqual(a.hash, hash(pass, a.salt, a.rounds));
+		if (right) {
+			if (a.fails != 0 || a.until != 0) dirty = true;
+			a.fails = 0;
+			a.until = 0;
+			return null;
+		}
+		a.fails++;
+		dirty = true;
+		if (a.fails >= Protocol.PASS_TRIES) {
+			a.until = now + (a.fails == Protocol.PASS_TRIES ? 30_000 : 60_000);
+			return "Too many tries. Wait " + seconds(a.until - now);
+		}
+		int left = Protocol.PASS_TRIES - a.fails;
+		return "Wrong password. " + left + (left == 1 ? " try left" : " tries left");
+	}
+
 	private static String seconds(long ms) {
 		return (ms + 999) / 1000 + " s";
 	}

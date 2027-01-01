@@ -62,6 +62,8 @@ public final class Phone {
 	public final Bank bank;
 	/** Dyna Cloud: the account this phone signs in to before anything else. */
 	public final Cloud cloud;
+	/** The files of the owner's laptop, where the server has the Dyna Laptop mod. */
+	public final Drive drive;
 	public final List<Notice> notices = new ArrayList<>();
 	/** Downloads from the DynaAPP Store that are on their way. */
 	public final Installer installer = new Installer();
@@ -118,6 +120,7 @@ public final class Phone {
 		this.tok = new Tok(host);
 		this.bank = new Bank(host);
 		this.cloud = new Cloud(host, store);
+		this.drive = new Drive(host);
 		this.calls = new Calls(this);
 		this.music = new Music(this);
 		this.recorder = new Recorder(this);
@@ -145,6 +148,7 @@ public final class Phone {
 		bank.sync();
 		live.sync();
 		locks.sync();
+		drive.sync();
 		// A torch that was on stays on in the next world.
 		if (torch) sendTorch();
 	}
@@ -687,6 +691,10 @@ public final class Phone {
 		if (Json.str(p.get("t"), "").startsWith(Protocol.BANK) || Json.str(p.get("t"), "").startsWith(Protocol.SHOP)) {
 			Bank.Note n = bank.apply(p);
 			if (n != null) bankNote(n);
+			return;
+		}
+		if (Json.str(p.get("t"), "").startsWith(Protocol.DRIVE)) {
+			drive.apply(p);
 			return;
 		}
 		if (Json.str(p.get("t"), "").startsWith(Protocol.DB)) {

@@ -31,6 +31,18 @@ final class McSurface implements Surface {
 		g = null;
 	}
 
+	/** What the game gave to draw with, for a guest that draws with the game itself. */
+	GuiGraphicsExtractor graphics() {
+		return g;
+	}
+
+	/** A guest drew in layers of its own: what comes next lies above them. */
+	void broke() {
+		g.nextStratum();
+		afterText = false;
+		inLayer = 0;
+	}
+
 	@Override
 	public void fill(int x, int y, int w, int h, int argb) {
 		if (w <= 0 || h <= 0 || argb >>> 24 == 0) return;

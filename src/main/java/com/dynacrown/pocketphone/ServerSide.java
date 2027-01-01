@@ -152,6 +152,7 @@ final class ServerSide {
 		server = s;
 		dir = s.getWorldPath(LevelResource.ROOT).resolve("pocketphone");
 		phones = new PhoneServer(ServerSide::send, System::currentTimeMillis, ServerSide::near, new McPockets(ServerSide::player), McLocks.doors(ServerSide::player));
+		com.dynacrown.pocketphone.core.Doorway.open(phones);
 		try {
 			phones.load(dir);
 		} catch (Exception e) {
@@ -176,6 +177,7 @@ final class ServerSide {
 		Lamps.clear();
 		McLocks.stop();
 		if (phones != null) save();
+		com.dynacrown.pocketphone.core.Doorway.open(null);
 		phones = null;
 		server = null;
 	}

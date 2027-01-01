@@ -1,10 +1,15 @@
 package com.dynacrown.dynalaptop;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.PhoneLink;
+import com.dynacrown.dynalaptop.core.Place;
+import com.dynacrown.dynalaptop.core.Routers;
 import com.dynacrown.dynalaptop.core.Wire;
 
 import net.fabricmc.api.ModInitializer;
@@ -23,6 +28,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -53,6 +59,10 @@ public final class DynaLaptop implements ModInitializer {
 	public static final ResourceKey<Item> ITEM_KEY = ResourceKey.create(Registries.ITEM, id("laptop"));
 	public static Block LAPTOP;
 	public static Item LAPTOP_ITEM;
+	public static final ResourceKey<Block> ROUTER_KEY = ResourceKey.create(Registries.BLOCK, id("router"));
+	public static final ResourceKey<Item> ROUTER_ITEM_KEY = ResourceKey.create(Registries.ITEM, id("router"));
+	public static Block ROUTER;
+	public static Item ROUTER_ITEM;
 
 	/** How far from their laptop somebody may be, in blocks, before they are taken to have got up. */
 	private static final double REACH = 8;
@@ -79,13 +89,21 @@ public final class DynaLaptop implements ModInitializer {
 	public void onInitialize() {
 		LAPTOP = Registry.register(BuiltInRegistries.BLOCK, BLOCK_KEY, new LaptopBlock(BlockBehaviour.Properties.of().setId(BLOCK_KEY).strength(1.0f).noOcclusion()));
 		LAPTOP_ITEM = Registry.register(BuiltInRegistries.ITEM, ITEM_KEY, new BlockItem(LAPTOP, new Item.Properties().setId(ITEM_KEY).useBlockDescriptionPrefix()));
-		CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(output -> output.accept(LAPTOP_ITEM));
+		ROUTER = Registry.register(BuiltInRegistries.BLOCK, ROUTER_KEY, new RouterBlock(BlockBehaviour.Properties.of().setId(ROUTER_KEY).strength(1.0f).noOcclusion()));
+		ROUTER_ITEM = Registry.register(BuiltInRegistries.ITEM, ROUTER_ITEM_KEY, new BlockItem(ROUTER, new Item.Properties().setId(ROUTER_ITEM_KEY).useBlockDescriptionPrefix()));
+		CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(output -> {
+			output.accept(LAPTOP_ITEM);
+			output.accept(ROUTER_ITEM);
+		});
 
 		PayloadTypeRegistry.serverboundPlay().register(LaptopPackets.ToServer.TYPE, LaptopPackets.ToServer.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(LaptopPackets.ToClient.TYPE, LaptopPackets.ToClient.CODEC);
 
 		ServerLifecycleEvents.SERVER_STARTING.register(DynaLaptop::starting);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			Desks last = desks;
+			if (last != null) last.flush();
+			PhoneLink.stop();
 			desks = null;
 			running = null;
 			SEATS.clear();
@@ -141,7 +159,80 @@ public final class DynaLaptop implements ModInitializer {
 			public void warn(String text) {
 				LOGGER.warn(text);
 			}
+
+			@Override
+			public List<String> world(UUID reader) {
+				return worldNow(reader);
+			}
 		}, System::currentTimeMillis);
+		if (PhoneLink.start(desks)) LOGGER.info("Dyna Laptop found the Pocket Phone: Dyna Cloud sign-in and the shared drive are on");
+	}
+
+	/** What the page world.dyna says: the day and the hour where the reader is, the weather, who is on. */
+	private static List<String> worldNow(UUID reader) {
+		List<String> out = new ArrayList<>();
+		MinecraftServer s = running;
+		ServerPlayer p = player(reader);
+		if (s == null || p == null) return out;
+		try {
+			Level level = p.level();
+			// The game's clock has had more than one name: it is asked for by the name it has here, and left out where it has none.
+			long time = -1;
+			for (String name : new String[] {"getDefaultClockTime", "getDayTime"}) {
+				try {
+					time = ((Number) level.getClass().getMethod(name).invoke(level)).longValue();
+					break;
+				} catch (ReflectiveOperationException | RuntimeException e) {
+					// The next name.
+				}
+			}
+			if (time >= 0) {
+				long hour = (time / 1000 + 6) % 24, minute = time % 1000 * 60 / 1000;
+				out.add("Day " + (time / 24000 + 1) + ", " + String.format("%02d:%02d", hour, minute));
+			}
+			out.add(level.isThundering() ? "A thunderstorm" : level.isRaining() ? "Rain" : "Clear sky");
+			out.add("You are at " + p.blockPosition().getX() + ", " + p.blockPosition().getY() + ", " + p.blockPosition().getZ() + " in " + world(level).replace("minecraft:", "").replace('_', ' '));
+			List<String> names = new ArrayList<>();
+			for (ServerPlayer other : s.getPlayerList().getPlayers()) names.add(other.getScoreboardName());
+			out.add("On the server (" + names.size() + "): " + String.join(", ", names));
+			Desks d = desks;
+			if (d != null) out.add("Routers in this world and the others: " + d.routers().count());
+		} catch (RuntimeException e) {
+			LOGGER.warn("The page about the world could not be written: {}", e.toString());
+		}
+		return out;
+	}
+
+	private static String world(Level level) {
+		return level.dimension().identifier().toString();
+	}
+
+	private static Place place(Level level, BlockPos pos) {
+		return new Place(world(level), pos.getX(), pos.getY(), pos.getZ());
+	}
+
+	/** A player put a router down: it is theirs. */
+	static void routerPlaced(Level level, BlockPos pos, Player player) {
+		Desks d = desks;
+		if (d == null) return;
+		d.seen(player.getUUID(), player.getScoreboardName());
+		d.routerPlaced(place(level, pos), player.getUUID(), player.getScoreboardName());
+	}
+
+	/** The router there is no more (broken, blown up, pushed away). */
+	static void routerRemoved(Level level, BlockPos pos) {
+		Desks d = desks;
+		if (d != null) d.routerRemoved(place(level, pos));
+	}
+
+	/** A right click on a router: whose it is. One that no player put down (a command did) belongs to whoever touches it first. */
+	static void routerUsed(Level level, BlockPos pos, Player player) {
+		Desks d = desks;
+		if (d == null || !(player instanceof ServerPlayer p)) return;
+		Place place = place(level, pos);
+		if (d.routers().at(place) == null) routerPlaced(level, pos, player);
+		String says = d.routerSays(place, p.getUUID());
+		if (says != null) p.sendSystemMessage(Component.literal(says));
 	}
 
 	private static ServerPlayer player(UUID id) {
@@ -174,7 +265,7 @@ public final class DynaLaptop implements ModInitializer {
 		}
 		moveLid(level, pos, true);
 		SEATS.put(p.getUUID(), new Seat(level, pos.immutable()));
-		d.open(p.getUUID(), p.getScoreboardName());
+		d.open(p.getUUID(), p.getScoreboardName(), place(level, pos));
 	}
 
 	/** Everybody who sits at the laptop at that place gets up: their screen goes. */
@@ -201,9 +292,11 @@ public final class DynaLaptop implements ModInitializer {
 
 	/** Twice a second: whoever sits at a laptop that is gone, shut, or far away, gets up. */
 	private static void tick(MinecraftServer server) {
-		if (++ticks % 10 != 0 || SEATS.isEmpty()) return;
 		Desks d = desks;
 		if (d == null) return;
+		d.tick();
+		if (++ticks % 100 == 0) sweep(server, d);
+		if (ticks % 10 != 0 || SEATS.isEmpty()) return;
 		Map<UUID, Seat> gone = null;
 		for (Map.Entry<UUID, Seat> e : SEATS.entrySet()) {
 			Seat seat = e.getValue();
@@ -227,6 +320,23 @@ public final class DynaLaptop implements ModInitializer {
 			ServerPlayer p = server.getPlayerList().getPlayer(id);
 			if (p != null && ServerPlayNetworking.canSend(p, LaptopPackets.ToClient.TYPE)) ServerPlayNetworking.send(p, new LaptopPackets.ToClient(Wire.CLOSE));
 		}
+	}
+
+	/** Every five seconds: a router whose block is gone without a word (a command took it) is forgotten. */
+	private static void sweep(MinecraftServer server, Desks d) {
+		List<Place> gone = null;
+		for (Routers.Router r : d.routers().all()) {
+			Identifier id = Identifier.tryParse(r.place.world());
+			ServerLevel level = id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+			if (level == null) continue;
+			BlockPos pos = new BlockPos(r.place.x(), r.place.y(), r.place.z());
+			// A part of the world that is not loaded says nothing about what stands there.
+			if (level.isLoaded(pos) && !(level.getBlockState(pos).getBlock() instanceof RouterBlock)) {
+				if (gone == null) gone = new ArrayList<>();
+				gone.add(r.place);
+			}
+		}
+		if (gone != null) for (Place place : gone) d.routerRemoved(place);
 	}
 
 	/** For the test in the game: how many players sit at a laptop. */

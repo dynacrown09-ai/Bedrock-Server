@@ -67,6 +67,29 @@ public final class Protocol {
 	/** Text messages that start with this prefix carry a shared location: {@code @loc:x,y,z,dim,name}. */
 	public static final String LOCATION_PREFIX = "@loc:";
 
+	// ---------------------------------------------------------------- Dyna Drive
+	// The files of the player's laptop (the Dyna Laptop mod), where that mod is on the server
+	// and the player has signed in to Dyna Cloud on a laptop.
+
+	/** All Dyna Drive packet types start with this. */
+	public static final String DRIVE = "drive.";
+	// client -> server
+	/** Asks for the files. */
+	public static final String DRIVE_LIST = "drive.list";
+	/** Writes a file: {@code kind} ("note" or "picture"), {@code name}, {@code body}. */
+	public static final String DRIVE_SAVE = "drive.save";
+	/** Deletes the file {@code name}. */
+	public static final String DRIVE_DEL = "drive.del";
+	// server -> client
+	/**
+	 * The drive as it is: {@code state} ("none": no laptop mod here, "off": not signed in on a
+	 * laptop, "on"), {@code files} (each {@code kind}, {@code name}, {@code body}), and
+	 * {@code err} when the last thing asked could not be done.
+	 */
+	public static final String DRIVE_FILES = "drive.files";
+	/** Longest note the phone writes to the drive; the laptop holds no longer one. */
+	public static final int DRIVE_BODY = 6000;
+
 	// ---------------------------------------------------------------- DynaBook
 
 	/** All DynaBook packet types start with this. */

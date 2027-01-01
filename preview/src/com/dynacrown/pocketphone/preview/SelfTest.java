@@ -1572,6 +1572,7 @@ public final class SelfTest {
 		LockTest.run(tmp);
 		ViewTest.run(tmp);
 		CloudTest.run(tmp);
+		DriveTest.run(tmp);
 		CallTest.run(tmp);
 		FilmTest.run(tmp);
 		video(tmp);

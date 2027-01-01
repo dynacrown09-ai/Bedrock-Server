@@ -115,6 +115,36 @@ public final class PhoneServer {
 		out.send(id, Json.write(Json.map("t", Protocol.ADMIN, "on", admins.contains(id))));
 	}
 
+	/** Dyna Drive: the phone reads and writes the files of its owner's laptop, through the {@link Doorway}. */
+	private void drive(String id, String type, Map<String, Object> p) {
+		String err = "";
+		if (Doorway.ask(id, "on") == null) {
+			out.send(id, Json.write(Json.map("t", Protocol.DRIVE_FILES, "state", "none", "files", new java.util.ArrayList<>())));
+			return;
+		}
+		if (type.equals(Protocol.DRIVE_SAVE)) {
+			String body = Json.str(p.get("body"), "");
+			if (body.length() > Protocol.DRIVE_BODY) err = "That is too long for the laptop.";
+			else {
+				java.util.List<String[]> said = Doorway.ask(id, "save", Json.str(p.get("kind"), "note"), Json.str(p.get("name"), ""), body);
+				if (said == null) err = "The laptop's drive cannot be reached.";
+				else if (!said.isEmpty() && said.get(0).length > 0) err = said.get(0)[0];
+			}
+		} else if (type.equals(Protocol.DRIVE_DEL)) {
+			Doorway.ask(id, "delete", Json.str(p.get("name"), ""));
+		}
+		java.util.List<String[]> on = Doorway.ask(id, "on");
+		java.util.List<Object> files = new java.util.ArrayList<>();
+		boolean open = on != null && !on.isEmpty();
+		if (open) {
+			java.util.List<String[]> rows = Doorway.ask(id, "list");
+			if (rows != null) for (String[] r : rows) if (r.length >= 3) files.add(Json.map("kind", r[0], "name", r[1], "body", r[2]));
+		}
+		Map<String, Object> m = Json.map("t", Protocol.DRIVE_FILES, "state", open ? "on" : "off", "files", files);
+		if (!err.isEmpty()) m.put("err", err);
+		out.send(id, Json.write(m));
+	}
+
 	/** A player came onto the server. Their phone has still to sign in. */
 	public void join(String id, String name) {
 		locks.seen(id, name);
@@ -154,6 +184,8 @@ public final class PhoneServer {
 			bank.handle(id, p);
 		} else if (type.startsWith(Protocol.DB)) {
 			social.handle(id, p);
+		} else if (type.startsWith(Protocol.DRIVE)) {
+			drive(id, type, p);
 		} else {
 			if (type.equals(Protocol.HELLO)) tellAdmin(id);
 			messages.handle(id, json);

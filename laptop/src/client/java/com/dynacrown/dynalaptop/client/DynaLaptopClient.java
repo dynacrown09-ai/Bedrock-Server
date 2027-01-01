@@ -48,7 +48,11 @@ public final class DynaLaptopClient implements ClientModInitializer {
 	private static void received(Minecraft mc, String text) {
 		String[] p = Wire.split(text);
 		if (Wire.OPEN.equals(p[0])) {
-			LaptopScreen s = new LaptopScreen(new Os(DynaLaptopClient::send));
+			Os os = new Os(DynaLaptopClient::send);
+			// With the Pocket Phone mod on this computer, dynatok.com shows its DynaTok.
+			PhoneGuest tok = PhoneGuest.find();
+			if (tok != null) os.guest("dynatok", tok);
+			LaptopScreen s = new LaptopScreen(os);
 			s.os.receive(text);
 			screen = s;
 			if (!Mc.setScreen(mc, s)) {

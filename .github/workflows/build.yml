@@ -316,8 +316,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ci-out"
           set -o pipefail
+          # The Pocket Phone's classes first: the laptops are also tried beside the real phones.
+          preview/build.sh
           laptop/preview/build.sh
           laptop/preview/run.sh test 2>&1 | tee "$RUNNER_TEMP/ci-out/core-test.txt"
+          laptop/preview/run.sh link 2>&1 | tee "$RUNNER_TEMP/ci-out/link-test.txt"
       - name: Build
         run: |
           set -o pipefail
@@ -376,13 +379,15 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
           **Dyna Laptop, by Dynacrown👑**
 
-          A laptop to put on your table. Right-click it and DynaOS starts: write notes, paint pictures, send mail to the other players of the server, and get more apps (a calculator, Snake) from the market. Your desk is kept on the server and follows you to every laptop.
+          A laptop to put on your table. Right-click it and DynaOS starts: write notes, paint pictures, send mail to the other players of the server, and get more apps from the market. Your desk is kept on the server and follows you to every laptop.
+
+          New in 0.2: windows have their three buttons (hide, fill the screen, close). A **router** block gives the laptops around it a network with a name and, if you like, a password: on it there is **Trails**, a game for two to four, a browser, a chat and a board to draw on together. More apps: a terminal, Sweeper, Slide. With the Pocket Phone mod (0.10 or later) in the same game, the Cloud app signs in to Dyna Cloud and your laptop's files are on your phone, and `dynatok.com` in the browser shows DynaTok.
 
           Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 
           It needs Fabric Loader and Fabric API, and goes into the `mods` folder: on the server and in the game of every player. In a world of your own it is enough in your own game.
 
-          The laptop is in the creative inventory under "Functional Blocks", and can be crafted: a glass pane over a row of iron, redstone, iron, over three iron.
+          The laptop and the router are in the creative inventory under "Functional Blocks", and can be crafted. Laptop: a glass pane over a row of iron, redstone, iron, over three iron. Router: two redstone torches (left and right) over a row of iron, redstone, iron.
 
           These jars were built by GitHub and tried in the real game before they were put here.
           NOTES
@@ -402,6 +407,95 @@ jobs:
         if: ${{ always() }}
         run: |
           cat "$RUNNER_TEMP/ci-out/laptop-test.txt" 2>/dev/null || echo "The game did not get as far as the test."
+          [ "${{ steps.game.outcome }}" = "success" ]
+
+  # The laptop and the phone in one game: Dyna Cloud sign-in on the laptop and DynaTok in its browser need both.
+  # The phone's jar is built here and put into the mods folder of the game the laptop's test starts.
+  together:
+    name: Laptop with the phone, Minecraft ${{ matrix.mc }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "26.1.2"
+            fapi: "0.155.5+26.1.2"
+            backend: ""
+          - mc: "26.3"
+            fapi: "0.170.0+26.3"
+            backend: "vulkan"
+          - mc: "26.4"
+            fapi: "0.169.4+26.4"
+            backend: "vulkan"
+          - mc: "26.4.1"
+            fapi: "0.170.1+26.4.1"
+            backend: "vulkan"
+    env:
+      ORG_GRADLE_PROJECT_minecraft_version: ${{ matrix.mc }}
+      ORG_GRADLE_PROJECT_fabric_api_version: ${{ matrix.fapi }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Build the phone and the laptop
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-out"
+          set -o pipefail
+          ./gradlew build --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-out/build-phone.log"
+          ./gradlew -p laptop build --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-out/build.log"
+      - name: Prepare a game without a monitor, with the phone in its mods folder
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq mesa-vulkan-drivers xvfb || true
+          mkdir -p laptop/build/run/clientGameTest/mods
+          ls -la build/libs
+          for jar in build/libs/*.jar; do
+            case "$jar" in *-sources.jar|*-dev.jar) ;; *) cp "$jar" laptop/build/run/clientGameTest/mods/ ;; esac
+          done
+          ls -la laptop/build/run/clientGameTest/mods
+          if [ -n "${{ matrix.backend }}" ]; then
+            echo 'version:999999' >> laptop/build/run/clientGameTest/options.txt
+            echo 'preferredGraphicsBackend:"${{ matrix.backend }}"' >> laptop/build/run/clientGameTest/options.txt
+          fi
+      - name: Use the laptop and the phone in one game
+        id: game
+        continue-on-error: true
+        timeout-minutes: 14
+        run: |
+          set -o pipefail
+          ./gradlew -p laptop runClientGameTest --stacktrace > "$RUNNER_TEMP/ci-out/game.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/ci-out/game.log"; exit 1; }
+          cat laptop/build/run/clientGameTest/laptop-test.txt
+      - name: Keep what the game showed
+        if: ${{ always() }}
+        run: |
+          cp laptop/build/run/clientGameTest/laptop-test.txt "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
+          cp laptop/build/run/clientGameTest/screenshots/*.png "$RUNNER_TEMP/ci-out/" 2>/dev/null || true
+          cp laptop/build/run/clientGameTest/logs/latest.log "$RUNNER_TEMP/ci-out/latest.log" 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/ci-out" || true
+      - name: Save build log
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/ci-out"
+          echo "${GITHUB_SHA}" > commit.txt
+          git init -q
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "laptop with phone log for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/ci-logs/together-${{ matrix.mc }}" || echo "::warning::could not save the build log"
+      - name: Did the two work together in the game?
+        if: ${{ always() }}
+        run: |
+          cat "$RUNNER_TEMP/ci-out/laptop-test.txt" 2>/dev/null || echo "The game did not get as far as the test."
+          grep -q "the Pocket Phone mod is here as well" "$RUNNER_TEMP/ci-out/laptop-test.txt"
           [ "${{ steps.game.outcome }}" = "success" ]
 
   # Dyna's Core (the folder "dynacore"): the plugin that runs the server half of the mods on a Paper server.

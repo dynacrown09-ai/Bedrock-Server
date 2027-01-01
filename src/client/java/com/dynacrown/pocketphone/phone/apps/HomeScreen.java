@@ -51,6 +51,8 @@ public final class HomeScreen extends App {
 		new Entry("DynaBank", BankApp.NAME, "bank", 0xFF35D48A, 0xFF0E7A4A, BankApp::new),
 		new Entry("Shop", ShopApp.NAME, "shop", 0xFFFFB04A, 0xFFE0661E, ShopApp::new),
 	};
+	/** Only on a server that has the Dyna Laptop mod: the laptop's files. */
+	private static final Entry DRIVE = new Entry("Drive", DriveApp.NAME, "folder", 0xFF6FC3FF, 0xFF2A7FD6, DriveApp::new);
 	/** Closes the last page since the Phone app took its place in the dock. */
 	private static final Entry CONTACTS = new Entry("Contacts", "Contacts", "contacts", 0xFFB48CFF, 0xFF6B3FE0, ContactsApp::new);
 	private static final Entry[] DOCK = {
@@ -78,6 +80,7 @@ public final class HomeScreen extends App {
 	private final List<Entry> more = new ArrayList<>();
 	private List<String> moreFor;
 	private int moreStamp;
+	private boolean moreDrive;
 
 	/** Colour of an app by its full name, for lists that show apps; grey when unknown. */
 	public static int colorOf(String name) {
@@ -97,13 +100,16 @@ public final class HomeScreen extends App {
 			if (e.name.equals(name)) return e.top;
 		}
 		if (CONTACTS.name.equals(name)) return CONTACTS.top;
+		if (DRIVE.name.equals(name)) return DRIVE.top;
 		Catalog.Item item = Catalog.byName(name);
 		return item != null ? item.top() : 0xFF7A8496;
 	}
 
 	private List<Entry> more() {
 		List<String> apps = phone.store.apps();
-		if (moreFor == null || moreStamp != Catalog.soonStamp() || !moreFor.equals(apps)) {
+		boolean drive = phone.drive.there();
+		if (moreFor == null || moreStamp != Catalog.soonStamp() || !moreFor.equals(apps) || moreDrive != drive) {
+			moreDrive = drive;
 			moreFor = new ArrayList<>(apps);
 			moreStamp = Catalog.soonStamp();
 			more.clear();
@@ -115,6 +121,7 @@ public final class HomeScreen extends App {
 			more.addAll(List.of(MEDIA));
 			more.addAll(List.of(MONEY));
 			more.add(CONTACTS);
+			if (drive) more.add(DRIVE);
 		}
 		return more;
 	}
