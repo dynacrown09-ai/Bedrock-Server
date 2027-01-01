@@ -16,8 +16,10 @@ public final class Shots {
 
 	private static void save(Os os, File dir, String name) throws Exception {
 		File out = new File(dir, name + ".png");
-		ImageIO.write(Sim.draw(os, 427, 240, 300, 200, 1_700_000_000_000L + 10 * 3600_000L + 42 * 60_000L).image(2), "png", out);
+		ImageIO.write(Sim.draw(os, 427, 240, 300, 200, Sim.clock).image(2), "png", out);
 		System.out.println(out);
+		// Half a minute to the next picture: what the laptop said for this one is gone by then.
+		Sim.clock += 30_000;
 	}
 
 	private static String heart() {

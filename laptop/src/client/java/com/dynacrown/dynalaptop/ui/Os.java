@@ -49,7 +49,9 @@ public final class Os {
 	private boolean menu, off;
 	private String toast = "";
 	private boolean toastGood;
+	/** The toast is shown for a while from the first drawing after it came, by the clock the drawing is given. */
 	private long toastUntil;
+	private boolean toastNew;
 
 	static final class Win {
 		final App app;
@@ -141,7 +143,7 @@ public final class Os {
 			case Wire.SAY -> {
 				toastGood = "1".equals(Wire.at(p, 1));
 				toast = Wire.at(p, 2);
-				toastUntil = System.currentTimeMillis() + 3500;
+				toastNew = true;
 				for (Win win : new ArrayList<>(wins)) win.app.said(toastGood, toast);
 			}
 			default -> {
@@ -335,6 +337,10 @@ public final class Os {
 		for (Win win : new ArrayList<>(wins)) window(s, win);
 		bar(desk);
 		if (menu) menu(desk);
+		if (toastNew) {
+			toastNew = false;
+			toastUntil = now + 3500;
+		}
 		if (now < toastUntil && !toast.isEmpty()) {
 			String t = desk.fit(toast, w - 24);
 			int tw = s.textWidth(t) + 10;

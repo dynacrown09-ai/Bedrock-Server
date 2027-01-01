@@ -134,7 +134,7 @@ public final class DynaLaptop implements ModInitializer {
 			@Override
 			public void lid(UUID player) {
 				Seat seat = SEATS.get(player);
-				if (seat != null) lid(seat.level(), seat.pos(), false);
+				if (seat != null) moveLid(seat.level(), seat.pos(), false);
 			}
 
 			@Override
@@ -150,7 +150,7 @@ public final class DynaLaptop implements ModInitializer {
 	}
 
 	/** Opens or shuts the lid of the laptop at that place, if one is there, with the sound of it. */
-	private static void lid(Level level, BlockPos pos, boolean open) {
+	private static void moveLid(Level level, BlockPos pos, boolean open) {
 		BlockState state = level.getBlockState(pos);
 		if (!(state.getBlock() instanceof LaptopBlock) || state.getValue(LaptopBlock.OPEN) == open) return;
 		level.setBlock(pos, state.setValue(LaptopBlock.OPEN, open), 3);
@@ -164,7 +164,7 @@ public final class DynaLaptop implements ModInitializer {
 		boolean open = state.getValue(LaptopBlock.OPEN);
 		if (p.isShiftKeyDown()) {
 			// Sneaking: only the lid. Whoever sits at it when it shuts gets up.
-			lid(level, pos, !open);
+			moveLid(level, pos, !open);
 			if (open) rise(level, pos);
 			return;
 		}
@@ -172,7 +172,7 @@ public final class DynaLaptop implements ModInitializer {
 			p.sendSystemMessage(Component.literal("The laptop needs the mod Dyna Laptop in your own game, too."));
 			return;
 		}
-		lid(level, pos, true);
+		moveLid(level, pos, true);
 		SEATS.put(p.getUUID(), new Seat(level, pos.immutable()));
 		d.open(p.getUUID(), p.getScoreboardName());
 	}

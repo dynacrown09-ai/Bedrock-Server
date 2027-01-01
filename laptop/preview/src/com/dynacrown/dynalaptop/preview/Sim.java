@@ -71,14 +71,17 @@ public final class Sim implements Desks.Out {
 		return s;
 	}
 
+	/** The clock the screens are drawn by in {@link #click}; the pictures for the docs set it. */
+	public static long clock = 1_700_000_000_000L;
+
 	/** A click on the thing of that name, as it was last drawn. False when there is no such thing. */
 	public static boolean click(Os os, String what) {
-		draw(os, 427, 240, -1, -1, System.currentTimeMillis());
+		draw(os, 427, 240, -1, -1, clock);
 		int[] at = os.place(what);
 		if (at == null) return false;
 		os.mouseDown(at[0], at[1]);
 		os.mouseUp();
-		draw(os, 427, 240, -1, -1, System.currentTimeMillis());
+		draw(os, 427, 240, -1, -1, clock);
 		return true;
 	}
 }
