@@ -1,0 +1,89 @@
+package com.dynacrown.dynalaptop.core;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The web a router gives its laptops: a handful of sites, written by the server. A page is plain
+ * lines: "# " a heading, "[words](address)" a link on a line of its own, "---" a rule, anything
+ * else text. A page that begins with "@" is not text but a program the screen has (DynaTok).
+ */
+public final class Web {
+	public static final String HOME = "home.dyna", TOK = "dynatok.com", TOK_PAGE = "@dynatok";
+	private static final String[] JOKES = {
+		"Why did the creeper cross the road? To get to the other ssssside.",
+		"A skeleton walks into a tavern. It orders a milk and a mop.",
+		"What is a miner's favourite music? Bedrock.",
+		"Why are there no cars in the Overworld? The roads are all blocked.",
+		"How does Steve stay fit? He runs around the block.",
+		"What did the chicken say to the crafting table? Nothing. It was egg-shausted.",
+		"Why did the enderman leave the party? Everybody kept staring.",
+		"My laptop has one block of memory. It is a sheep.",
+	};
+
+	private Web() {
+	}
+
+	/** An address as it is looked up: small letters, no "http://", no "www.", no stroke at the end. */
+	public static String address(String typed) {
+		String a = typed == null ? "" : typed.trim().toLowerCase(Locale.ROOT);
+		if (a.startsWith("https://")) a = a.substring(8);
+		else if (a.startsWith("http://")) a = a.substring(7);
+		if (a.startsWith("www.")) a = a.substring(4);
+		while (a.endsWith("/")) a = a.substring(0, a.length() - 1);
+		if (a.length() > Wire.URL) a = a.substring(0, Wire.URL);
+		return a.isEmpty() ? HOME : a;
+	}
+
+	/** The title and the lines of the page at that address. {@code world} is what the server knows of its world just now. */
+	public static String[] page(String address, String reader, String router, List<String> world, long now) {
+		String a = address(address);
+		switch (a) {
+			case HOME, "home", "dyna" -> {
+				return new String[] {"Home", "# Welcome, " + reader + "\nYou are on the web through the router \"" + router + "\".\n---\n"
+						+ "[DynaTok: videos by the players of this server](dynatok.com)\n[World: the day, the weather and who is on](world.dyna)\n"
+						+ "[Wiki: how the laptop, the router and the cloud work](wiki.dyna)\n[Jokes: one at a time](jokes.dyna)\n[About this browser](about.dyna)"};
+			}
+			case TOK, "dynatok", "dynatok.dyna", "tok.dyna" -> {
+				return new String[] {"DynaTok", TOK_PAGE};
+			}
+			case "world.dyna", "world" -> {
+				StringBuilder b = new StringBuilder("# The world right now\n");
+				if (world == null || world.isEmpty()) b.append("The server says nothing about its world.\n");
+				else for (String line : world) b.append(line).append('\n');
+				b.append("---\n[Read it again](world.dyna)\n[Home](home.dyna)");
+				return new String[] {"World", b.toString()};
+			}
+			case "jokes.dyna", "jokes" -> {
+				String joke = JOKES[(int) Math.floorMod(now / 1000 + reader.hashCode(), (long) JOKES.length)];
+				return new String[] {"Jokes", "# Joke of the moment\n" + joke + "\n---\n[Another one](jokes.dyna)\n[Home](home.dyna)"};
+			}
+			case "wiki.dyna", "wiki" -> {
+				return new String[] {"Wiki", "# Dyna Wiki\n[The laptop](wiki.dyna/laptop)\n[The router](wiki.dyna/router)\n[Trails, the game](wiki.dyna/trails)\n[Dyna Cloud](wiki.dyna/cloud)\n---\n[Home](home.dyna)"};
+			}
+			case "wiki.dyna/laptop" -> {
+				return new String[] {"Wiki: the laptop", "# The laptop\nCraft it with a glass pane on top, iron, redstone, iron in the middle and three iron ingots below. Right click sits you down; sneak and right click only moves the lid.\n"
+						+ "Your desk is yours: the same files, mail and apps on every laptop of this server.\nThe three buttons of a window hide it, make it fill the screen, and close it.\n---\n[Back to the wiki](wiki.dyna)"};
+			}
+			case "wiki.dyna/router" -> {
+				return new String[] {"Wiki: the router", "# The router\nCraft it with two redstone torches over iron, redstone, iron. Put it down and it is yours. Every laptop within " + Routers.RANGE + " blocks finds it in the Network app.\n"
+						+ "As its owner you name it, give it a password or take the password away, and send players off it, all from the Network app of a laptop near it.\n"
+						+ "On a router you get the web, Trails, the chat and the shared board.\n---\n[Back to the wiki](wiki.dyna)"};
+			}
+			case "wiki.dyna/trails" -> {
+				return new String[] {"Wiki: Trails", "# Trails\nTwo to four players of one router. Your light never stops and leaves a wall behind it. Steer with the arrows or WASD.\n"
+						+ "Whoever hits a wall, a trail or the edge is out. The last light wins the round.\nAlone? Add a bot.\n---\n[Back to the wiki](wiki.dyna)"};
+			}
+			case "wiki.dyna/cloud" -> {
+				return new String[] {"Wiki: Dyna Cloud", "# Dyna Cloud\nThe account of your Pocket Phone. Sign in with its password in the Cloud app of a laptop, and your laptop's files are on your phone as well, in the app Dyna Drive.\n"
+						+ "What you write there is on the laptop the same moment.\n---\n[Back to the wiki](wiki.dyna)"};
+			}
+			case "about.dyna", "about" -> {
+				return new String[] {"About", "# Dyna Browser\nA small browser for a small web. Its sites live on this server; the router carries them.\nType an address above and press Enter.\n---\n[Home](home.dyna)"};
+			}
+			default -> {
+				return new String[] {"Not found", "# This site cannot be reached\nNothing answers at \"" + a + "\".\nLook at the spelling, or begin at home.\n---\n[Home](home.dyna)"};
+			}
+		}
+	}
+}

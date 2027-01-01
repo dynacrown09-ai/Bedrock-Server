@@ -15,8 +15,8 @@ import java.util.Set;
 public final class Desk {
 	public static final String NOTE = "note", PICTURE = "picture";
 	/** The apps every desk has, and the ones taken from the market. */
-	public static final List<String> BUILT_IN = List.of("files", "notes", "paint", "mail", "market", "settings");
-	public static final List<String> OPTIONAL = List.of("calc", "snake");
+	public static final List<String> BUILT_IN = List.of("files", "notes", "paint", "mail", "browser", "net", "trails", "cloud", "market", "settings");
+	public static final List<String> OPTIONAL = List.of("calc", "snake", "chat", "board", "term", "sweeper", "slide");
 	public static final int WALLPAPERS = 6, ACCENTS = 6;
 
 	public record File(String kind, String name, String body) {
@@ -30,6 +30,10 @@ public final class Desk {
 
 	public String owner = "";
 	public int wallpaper, accent, nextMail = 1;
+	/** Signed in to Dyna Cloud: the files are on the player's phone as well. */
+	public boolean cloud;
+	/** The router this desk was on last, to be on it again without asking. */
+	public String net = "";
 	public final Set<String> installed = new LinkedHashSet<>();
 	/** By the name in small letters: two files cannot differ only in capitals. */
 	public final Map<String, File> files = new LinkedHashMap<>();
@@ -86,7 +90,7 @@ public final class Desk {
 
 	public String toText() {
 		StringBuilder b = new StringBuilder();
-		b.append(Wire.join("desk", owner, "" + wallpaper, "" + accent, "" + nextMail)).append('\n');
+		b.append(Wire.join("desk", owner, "" + wallpaper, "" + accent, "" + nextMail, cloud ? "1" : "0", net)).append('\n');
 		for (String app : installed) b.append(Wire.join("app", app)).append('\n');
 		for (File f : files.values()) b.append(Wire.join("file", f.kind(), f.name(), f.body())).append('\n');
 		for (Mail m : mails) b.append(mailLine(m)).append('\n');
@@ -128,6 +132,8 @@ public final class Desk {
 					d.wallpaper = Math.floorMod(Wire.number(Wire.at(p, 2), 0), WALLPAPERS);
 					d.accent = Math.floorMod(Wire.number(Wire.at(p, 3), 0), ACCENTS);
 					d.nextMail = Math.max(1, Wire.number(Wire.at(p, 4), 1));
+					d.cloud = "1".equals(Wire.at(p, 5));
+					d.net = Wire.at(p, 6);
 				}
 				case "app" -> {
 					if (OPTIONAL.contains(Wire.at(p, 1))) d.installed.add(p[1]);

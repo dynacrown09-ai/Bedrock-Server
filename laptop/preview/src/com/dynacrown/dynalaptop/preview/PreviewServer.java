@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 
@@ -36,11 +37,27 @@ public final class PreviewServer {
 		Visit() throws IOException {
 			sim = new Sim(Files.createTempDirectory("dynalaptop-preview"));
 			Sim.clock = System.currentTimeMillis();
-			sim.join("Steve");
-			sim.sit("Steve");
-			os = sim.sit("You");
-			steve("Welcome", "Hello! I am Steve, the other player on this little server.\nWrite to me and I will answer.\n\nYour notes and pictures are in Files. There are more apps in the Market.");
+			sim.world = List.of("Day 12 of this little world", "Clear sky, a light wind from the east", "On the server: Steve, You");
+			// The Pocket Phone's cloud, with an account for the visitor; a router of their own, and Steve's with a password.
+			sim.cloud();
+			sim.accounts.put("You", "dynacloud");
+			sim.router("You", Sim.at(3, 0));
+			sim.router("Steve", Sim.at(0, 12));
+			String home = sim.desks.routers().at(Sim.at(3, 0)).key();
+			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.RPASS, sim.desks.routers().at(Sim.at(0, 12)).key(), "creeper"));
+			sim.sit("Steve", Sim.at(2, 2));
+			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.JOIN, home, ""));
+			os = sim.sit("You", HERE);
+			sim.desks.received(Sim.id("You"), "You", Wire.join(Wire.RNAME, home, "Home Wi-Fi"));
+			steve("Welcome", "Hello! I am Steve, the other player on this little server.\nWrite to me and I will answer.\n\nYour router is two blocks from this laptop: join \"Home Wi-Fi\" in Network, then try the Browser, Trails, and the Chat from the Market. I am on it, too.");
+			lastTick = System.currentTimeMillis();
 		}
+
+		private static final com.dynacrown.dynalaptop.core.Place HERE = Sim.at(0, 0);
+		private static final String[] CHATTER = {"Hello! Nice router you have.", "Add a bot in Trails and I will watch you win.", "Have you seen the board in the Market? We can draw on it together.",
+			"Type dynatok.com in the Browser some time.", "I am mining. Back in a minute.", "Ha!"};
+		private long lastTick;
+		private int answered, chatter;
 
 		private void steve(String subject, String body) {
 			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.SEND, "You", subject, body, ""));
@@ -55,12 +72,27 @@ public final class PreviewServer {
 				steve(m.subject().startsWith("Re: ") ? m.subject() : "Re: " + m.subject(), "Got your letter (" + m.body().length() + " letters long)." + about + "\nSee you at the castle!");
 				sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.UNMAIL, "" + m.id()));
 			}
+			// And he says something to every line the visitor writes in the chat.
+			com.dynacrown.dynalaptop.core.Routers.Router r = sim.desks.routers().at(Sim.at(3, 0));
+			if (r != null && r.online.containsKey(Sim.id("You")) && r.online.containsKey(Sim.id("Steve"))) {
+				int said = os.state().startsWith("lines=") ? Wire.number(os.state().substring(6).split(" ")[0], answered) : answered;
+				if (said < answered) answered = said;
+				if (said > answered && os.state().contains(" last=You: ")) {
+					sim.time += 400;
+					sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.CHAT, CHATTER[chatter++ % CHATTER.length]));
+					answered = said + 1;
+				}
+			}
 		}
 
 		int[] frame() {
 			long now = System.currentTimeMillis();
 			Sim.clock = now;
 			sim.time = now;
+			// The server's ticks, twenty a second, as many as are due (a visitor who was away does not get them all at once).
+			int due = (int) Math.min(12, (now - lastTick) / 50);
+			lastTick = due == 12 ? now : lastTick + due * 50L;
+			for (int i = 0; i < due; i++) sim.desks.tick();
 			if (os.off()) {
 				ImageSurface s = new ImageSurface(W, H, 0xFF101218);
 				String one = "You got up from the laptop.", two = "Click to sit down again.";
@@ -80,7 +112,7 @@ public final class PreviewServer {
 					mx = Wire.number(n[0], -1);
 					my = n.length > 1 ? Wire.number(n[1], -1) : -1;
 					if (p[0].equals("down")) {
-						if (os.off()) os = sim.sit("You");
+						if (os.off()) os = sim.sit("You", HERE);
 						else {
 							// The places are those of the last drawing; draw once so that they are of now.
 							frame();

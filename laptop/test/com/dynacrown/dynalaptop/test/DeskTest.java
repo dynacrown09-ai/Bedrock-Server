@@ -6,7 +6,13 @@ import java.util.List;
 import java.util.UUID;
 
 import com.dynacrown.dynalaptop.core.Desk;
+import com.dynacrown.dynalaptop.core.Arena;
 import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.Place;
+import com.dynacrown.dynalaptop.core.Routers;
+import com.dynacrown.dynalaptop.core.Web;
+import com.dynacrown.dynalaptop.ui.Guest;
+import com.dynacrown.dynalaptop.ui.Surface;
 import com.dynacrown.dynalaptop.core.Wire;
 import com.dynacrown.dynalaptop.preview.ImageSurface;
 import com.dynacrown.dynalaptop.preview.Sim;
@@ -300,6 +306,459 @@ public final class DeskTest {
 		check("guard: nothing was reported as gone wrong", sim.warned.isEmpty());
 	}
 
+	private static void key(Os os, Os.Key k) {
+		os.key(k);
+		Sim.draw(os, 427, 240, -1, -1, Sim.clock);
+	}
+
+	private static void windows(Path dir) {
+		Sim sim = new Sim(dir);
+		Os ann = sim.sit("Ann");
+		click(ann, "app:notes");
+		int[] at = ann.windowAt("notes");
+		check("windows: a window has three buttons: hide, fill the screen, close", ann.place("min") != null && ann.place("max") != null && ann.place("x") != null);
+		click(ann, "max");
+		int[] body = ann.place("f:body");
+		check("windows: the middle button fills the screen, and Notes uses all of it", ann.maximised("notes") && ann.windowAt("notes")[0] < at[0]);
+		int[] full = ann.windowAt("notes");
+		click(ann, "f:body");
+		type(ann, "wide");
+		check("windows: the app works as before in a window that fills the screen (" + ann.state() + ")", ann.state().equals("|wide") && body != null);
+		int[] title = ann.place("title");
+		ann.mouseDown(title[0] - 60, title[1]);
+		Sim.draw(ann, 427, 240, title[0], title[1] + 50, Sim.clock);
+		ann.mouseUp();
+		check("windows: a window that fills the screen is not moved", java.util.Arrays.equals(full, ann.windowAt("notes")));
+		click(ann, "max");
+		check("windows: the same button puts it back where it was, as large as it was", !ann.maximised("notes") && java.util.Arrays.equals(at, ann.windowAt("notes")));
+		click(ann, "min");
+		check("windows: the first button hides it in the bar; what was typed stays", ann.minimised("notes") && ann.windows().equals(List.of("notes")) && ann.place("f:body") == null && ann.place("task:notes") != null);
+		type(ann, "lost");
+		click(ann, "task:notes");
+		check("windows: a click on the bar brings it back, and keys went nowhere meanwhile (" + ann.state() + ")", !ann.minimised("notes") && ann.state().equals("|wide"));
+		click(ann, "task:notes");
+		check("windows: a click on the bar hides the window in front", ann.minimised("notes"));
+		click(ann, "app:notes");
+		check("windows: opening the app again shows its window", !ann.minimised("notes") && ann.place("f:body") != null);
+		click(ann, "app:calc");
+		click(ann, "app:market");
+		click(ann, "get:calc");
+		click(ann, "app:calc");
+		click(ann, "max");
+		int[] seven = ann.place("k:7");
+		click(ann, "k:7");
+		check("windows: an app of a fixed size sits in the middle of a full screen and still works (" + ann.state() + ")", ann.maximised("calc") && ann.state().equals("7") && seven[0] > 150 && seven[0] < 280);
+		click(ann, "x");
+		check("windows: the third button closes", !ann.windows().contains("calc"));
+		click(ann, "menu");
+		check("windows: the menu holds every app and is not higher than the screen", ann.place("app:files") != null && ann.place("app:settings") != null && ann.place("power") != null && ann.place("app:files")[1] > 10);
+	}
+
+	private static void routers(Path dir) {
+		Sim sim = new Sim(dir);
+		Os ann = sim.sit("Ann", Sim.at(0, 0));
+		click(ann, "app:net");
+		check("router: without one, the laptop is on no network and says how to get one (" + ann.state() + ")", ann.network().isEmpty() && ann.state().equals("on= nets=0 picked="));
+		sim.router("Ann", Sim.at(5, 0));
+		sim.router("Bob", Sim.at(0, 20));
+		sim.router("Cid", Sim.at(0, 25));
+		sim.router("Dan", new Place("nether", 1, 64, 1));
+		click(ann, "scan");
+		Routers.Router mine = sim.desks.routers().at(Sim.at(5, 0));
+		check("router: a laptop finds the routers within 24 blocks in its world, the nearest first (" + ann.state() + ")", ann.state().equals("on= nets=2 picked=Ann's Wi-Fi") && ann.place("n:" + mine.key()) != null);
+		click(ann, "join");
+		check("router: its owner joins it without a password", ann.network().equals("Ann's Wi-Fi") && mine.online.size() == 1);
+		click(ann, "f:name");
+		for (int i = 0; i < 12; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "Castle Net");
+		click(ann, "rname");
+		click(ann, "f:newpass");
+		type(ann, "abc");
+		click(ann, "rpass");
+		check("router: a password of three letters is refused (" + ann.toast() + ")", !mine.locked() && ann.toast().contains("4 characters"));
+		type(ann, "moat");
+		click(ann, "rpass");
+		check("router: the owner names it and sets a password (" + ann.toast() + ")", mine.name.equals("Castle Net") && mine.locked() && ann.network().equals("Castle Net") && ann.toast().equals("The password is set."));
+		String kept = sim.desks.routers().toText();
+		check("router: the password is not kept as it was typed", !kept.contains("moat") && kept.contains("Castle Net"));
+
+		Os bob = sim.sit("Bob", Sim.at(2, 2));
+		click(bob, "app:net");
+		click(bob, "n:" + mine.key());
+		click(bob, "join");
+		check("router: nobody joins a locked network without its password (" + bob.toast() + ")", bob.network().isEmpty() && bob.toast().equals("This network needs its password."));
+		click(bob, "f:pass");
+		type(bob, "mote");
+		click(bob, "join");
+		check("router: a wrong password is refused (" + bob.toast() + ")", bob.network().isEmpty() && bob.toast().equals("That is not the password."));
+		type(bob, "moat");
+		key(bob, Os.Key.ENTER);
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("router: the right one lets the player on; both see who is on it (" + ann.state() + ")", bob.network().equals("Castle Net") && mine.online.size() == 2 && ann.place("kick:Bob") != null && bob.place("kick:Ann") == null);
+		bob.key(Os.Key.ESCAPE);
+		bob.key(Os.Key.ESCAPE);
+		check("router: whoever gets up is off it", bob.off() && mine.online.size() == 1);
+		bob = sim.sit("Bob", Sim.at(2, 2));
+		check("router: sitting down again, the laptop is on it without asking", bob.network().equals("Castle Net") && mine.online.size() == 2);
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.RNAME, mine.key(), "Bob rules"));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.RPASS, mine.key(), ""));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.KICK, mine.key(), "Ann"));
+		check("router: only the owner renames it, changes the password, sends players off (" + bob.toast() + ")", mine.name.equals("Castle Net") && mine.locked() && mine.online.size() == 2 && bob.toast().startsWith("Only Ann"));
+		click(ann, "kick:Bob");
+		check("router: the owner sends a player off, who is told and has to give the password again (" + bob.toast() + ")", bob.network().isEmpty() && mine.online.size() == 1 && bob.toast().contains("took you off"));
+		bob = sim.sit("Bob", Sim.at(2, 2));
+		check("router: and is not on it by sitting down again", bob.network().isEmpty());
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, mine.key(), "moat"));
+		check("router: with the password they are on it again", bob.network().equals("Castle Net"));
+		click(ann, "f:newpass");
+		type(ann, "drawbridge");
+		click(ann, "rpass");
+		check("router: a new password puts everybody but the owner off (" + bob.toast() + ")", bob.network().isEmpty() && ann.network().equals("Castle Net") && bob.toast().contains("changed"));
+		for (int i = 0; i < Routers.TRIES; i++) sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, mine.key(), "guess" + i));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, mine.key(), "drawbridge"));
+		check("router: after five wrong passwords even the right one waits (" + bob.toast() + ")", bob.network().isEmpty() && bob.toast().startsWith("Too many wrong passwords"));
+		sim.time += Routers.WAIT_MS + 1;
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, mine.key(), "drawbridge"));
+		check("router: and is taken when the wait is over", bob.network().equals("Castle Net"));
+		Os far = sim.sit("Cid", Sim.at(0, 40));
+		sim.desks.received(Sim.id("Cid"), "Cid", Wire.join(Wire.JOIN, mine.key(), "drawbridge"));
+		check("router: a laptop out of its reach cannot join, whatever it sends (" + far.toast() + ")", far.network().isEmpty() && far.toast().equals("That network is out of reach."));
+
+		Sim again = new Sim(dir);
+		Routers.Router same = again.desks.routers().at(Sim.at(5, 0));
+		Os bobAgain = again.sit("Bob", Sim.at(2, 2));
+		check("router: routers, their names, passwords and who may be on them outlast the server", again.desks.routers().count() == 4 && same.name.equals("Castle Net") && same.locked() && bobAgain.network().equals("Castle Net"));
+		again.desks.routerRemoved(Sim.at(5, 0));
+		check("router: a router that is broken takes its laptops off the network (" + bobAgain.toast() + ")", bobAgain.network().isEmpty() && bobAgain.toast().contains("is gone") && again.desks.routers().count() == 3);
+		check("router: a right click says whose it is and how to use it", again.desks.routerSays(Sim.at(0, 20), Sim.id("Bob")).contains("Name it") && again.desks.routerSays(Sim.at(0, 20), Sim.id("Ann")).contains("Join it") && again.desks.routerSays(Sim.at(9, 9), Sim.id("Ann")) == null);
+	}
+
+	private static void trails(Path dir) {
+		Sim sim = new Sim(dir);
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0)), bob = sim.sit("Bob", Sim.at(3, 0)), off = sim.sit("Cid", Sim.at(2, 0));
+		click(off, "app:trails");
+		check("trails: a laptop on no network is sent to the Network app", off.place("net") != null && off.place("sit") == null);
+		sim.desks.received(Sim.id("Cid"), "Cid", Wire.SEAT);
+		check("trails: and cannot take a seat by sending for one (" + off.toast() + ")", r.arena.seated() == 0 && off.toast().contains("no network"));
+		for (Os os : new Os[] {ann, bob, off}) {
+			String who = os.owner();
+			sim.desks.received(Sim.id(who), who, Wire.join(Wire.JOIN, r.key(), ""));
+		}
+		click(ann, "app:trails");
+		click(bob, "app:trails");
+		click(ann, "sit");
+		click(ann, "go");
+		check("trails: one player cannot start alone (" + ann.toast() + ")", r.arena.state().equals(Arena.LOBBY) && ann.toast().contains("two players"));
+		click(bob, "sit");
+		check("trails: everybody on the router sees who sits (" + off.state() + ")", ann.state().startsWith("state=lobby seated=2 me=0") && bob.state().startsWith("state=lobby seated=2 me=1") && off.state().startsWith("state=lobby seated=2 me=-1"));
+		key(bob, Os.Key.ENTER);
+		check("trails: a round begins with a moment to get ready", r.arena.state().equals(Arena.RUN) && ann.state().startsWith("state=run") && r.arena.seats[0].x == 6);
+		sim.tick(Arena.READY_TICKS - 1);
+		check("trails: nothing moves before the start", r.arena.seats[0].x == 6 && r.arena.seats[1].x == Arena.COLS - 7);
+		key(ann, Os.Key.LEFT);
+		sim.tick(1 + Arena.STEP_TICKS);
+		check("trails: the lights move a square a step; a light never turns straight back", r.arena.seats[0].x == 7 && r.arena.seats[1].x == Arena.COLS - 8 && r.arena.grid().charAt(6 * Arena.COLS + 6) == '0');
+		key(ann, Os.Key.DOWN);
+		type(bob, "w");
+		sim.tick(Arena.STEP_TICKS);
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("trails: the arrows and WASD steer (" + ann.state() + ")", r.arena.seats[0].y == 7 && r.arena.seats[0].x == 7 && r.arena.seats[1].y == Arena.ROWS - 8 && ann.state().contains("sent=2"));
+		sim.desks.received(Sim.id("Cid"), "Cid", Wire.join(Wire.TURN, "1"));
+		sim.desks.received(Sim.id("Cid"), "Cid", Wire.SEAT);
+		check("trails: who has no seat steers nothing and cannot sit down in the middle of a round", r.arena.seats[0].next == 2 && r.arena.seated() == 2);
+		// Bob turns left again and has far to go; Ann runs down into the edge: 24 rows, she is in row 7.
+		key(bob, Os.Key.LEFT);
+		int steps = 0;
+		while (r.arena.state().equals(Arena.RUN) && steps++ < 40) sim.tick(Arena.STEP_TICKS);
+		Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("trails: who hits the edge is out; the last light wins the round (" + bob.state() + ", " + steps + " steps)", r.arena.state().equals(Arena.OVER) && r.arena.winner().equals("Bob") && r.arena.seats[1].score == 1 && steps == Arena.ROWS - 7
+				&& bob.state().contains("winner=Bob") && off.state().contains("winner=Bob"));
+		sim.tick(Arena.OVER_TICKS);
+		check("trails: then the table is free for the next round, and the scores stay", r.arena.state().equals(Arena.LOBBY) && ann.state().startsWith("state=lobby seated=2") && r.arena.seats[1].score == 1);
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS);
+		// Ann goes round a square and meets her own trail.
+		key(ann, Os.Key.DOWN);
+		sim.tick(Arena.STEP_TICKS);
+		key(ann, Os.Key.LEFT);
+		sim.tick(Arena.STEP_TICKS);
+		key(ann, Os.Key.UP);
+		sim.tick(Arena.STEP_TICKS);
+		check("trails: a light goes where it is steered, turn after turn", r.arena.seats[0].alive && r.arena.seats[0].x == 5 && r.arena.seats[0].y == 6 && r.arena.state().equals(Arena.RUN));
+		key(ann, Os.Key.RIGHT);
+		sim.tick(Arena.STEP_TICKS);
+		check("trails: a trail is a wall, one's own as well (" + r.arena.winner() + ")", r.arena.state().equals(Arena.OVER) && !r.arena.seats[0].alive && r.arena.winner().equals("Bob") && r.arena.seats[1].score == 2);
+		sim.tick(Arena.OVER_TICKS);
+		click(bob, "stand");
+		click(ann, "bot+");
+		check("trails: a bot takes a seat", r.arena.seated() == 2 && r.arena.seats[1].bot && r.arena.seats[1].name.equals("Bot 1"));
+		click(ann, "go");
+		int ticks = 0;
+		while (!r.arena.state().equals(Arena.OVER) && ticks++ < 3000) sim.tick(1);
+		check("trails: a round against the bot comes to an end (" + ticks + " ticks, winner " + r.arena.winner() + ")", r.arena.state().equals(Arena.OVER) && ticks > Arena.READY_TICKS + 30);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS + 6);
+		ann.key(Os.Key.ESCAPE);
+		ann.key(Os.Key.ESCAPE);
+		boolean out = r.arena.seatOf(Sim.id("Ann")) < 0 && r.arena.state().equals(Arena.OVER);
+		sim.tick(Arena.OVER_TICKS);
+		check("trails: whoever leaves the laptop in a round is out, and an empty table is cleared", out && ann.off() && r.arena.seatOf(Sim.id("Ann")) < 0 && r.arena.seated() == 0 && r.arena.state().equals(Arena.LOBBY));
+		ImageSurface shot = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("trails: the board draws with few enough rectangles for the game (" + shot.fills + ")", shot.fills < 1500);
+	}
+
+	private static void together(Path dir) {
+		Sim sim = new Sim(dir);
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0)), bob = sim.sit("Bob", Sim.at(3, 0));
+		for (String app : new String[] {"chat", "board"}) {
+			sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.INSTALL, app));
+			sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.INSTALL, app));
+		}
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.JOIN, r.key(), ""));
+		click(bob, "app:chat");
+		check("chat: off the network there is nobody to talk to", bob.place("net") != null && bob.place("f:say") == null);
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.CHAT, "anybody?"));
+		check("chat: and nothing is said by sending it anyway", ann.state().isEmpty() && r.online.size() == 1);
+		click(ann, "app:chat");
+		type(ann, "Who wants to play Trails?");
+		key(ann, Os.Key.ENTER);
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, r.key(), ""));
+		Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("chat: what was said before is there for who joins later (" + bob.state() + ")", bob.state().equals("lines=1 last=Ann: Who wants to play Trails?"));
+		sim.time += 1000;
+		type(bob, "Me!");
+		click(bob, "send");
+		check("chat: everybody on the router reads it (" + ann.state() + ")", ann.state().equals("lines=2 last=Bob: Me!"));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.CHAT, "x".repeat(500)));
+		sim.time += 1000;
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.CHAT, "y".repeat(500)));
+		check("chat: lines that come too fast are dropped, long ones are cut", ann.state().equals("lines=3 last=Bob: " + "y".repeat(Wire.SAY_CHARS)));
+
+		click(ann, "app:board");
+		click(bob, "app:board");
+		click(ann, "c:5");
+		int[] at = ann.place("board");
+		ann.mouseDown(at[0], at[1]);
+		Sim.draw(ann, 427, 240, at[0] + 4, at[1], Sim.clock);
+		Sim.draw(ann, 427, 240, at[0] + 8, at[1], Sim.clock);
+		ann.mouseUp();
+		Sim.draw(ann, 427, 240, at[0] + 12, at[1], Sim.clock);
+		Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("board: what one draws the other sees, dot for dot (" + bob.state() + ")", bob.state().equals("dots=3 colour=3") && ann.state().equals("dots=3 colour=5") && r.board().charAt(16 * 32 + 16) == '5');
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.DOT, "40", "2", "5"));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.DOT, "2", "2", "x"));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.WIPE);
+		check("board: dots off the board and colours that are none are not taken; only the owner wipes it (" + bob.toast() + ")", bob.state().startsWith("dots=3") && bob.toast().startsWith("Only Ann"));
+		click(bob, "keep");
+		Desk.File copy = sim.desks.desk(Sim.id("Bob")).files.get("board of ann's wi-fi");
+		check("board: Keep a copy saves the board as a picture of one's own (" + bob.toast() + ")", copy != null && Desk.pictureSize(copy.body()) == 32 && copy.body().contains("555"));
+		sim.desks.flush();
+		check("board: the board outlasts the server", new Sim(dir).desks.routers().at(Sim.at(0, 0)).board().charAt(16 * 32 + 17) == '5');
+		click(ann, "wipe");
+		Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("board: the owner wipes it for everybody", bob.state().startsWith("dots=0") && ann.state().startsWith("dots=0"));
+	}
+
+	private static void browser(Path dir) {
+		Sim sim = new Sim(dir);
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0));
+		click(ann, "app:browser");
+		check("browser: without a network it says so (" + ann.state() + ")", ann.state().startsWith("at=home.dyna title=No network waiting=false"));
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.JOIN, r.key(), ""));
+		click(ann, "home");
+		check("browser: on a router the home page comes, with its links (" + ann.state() + ")", ann.state().equals("at=home.dyna title=Home waiting=false guest=false links=5 back=0"));
+		click(ann, "l:1");
+		check("browser: a link opens its page; the server writes what it knows of its world (" + ann.state() + ")", ann.state().startsWith("at=world.dyna title=World") && sim.sent.get(sim.sent.size() - 1).contains("Clear sky"));
+		click(ann, "back");
+		check("browser: the arrow goes back", ann.state().startsWith("at=home.dyna title=Home") && ann.state().endsWith("back=0"));
+		click(ann, "f:address");
+		for (int i = 0; i < 20; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "HTTPS://www.Wiki.dyna/Router/");
+		key(ann, Os.Key.ENTER);
+		check("browser: an address is typed any way and found (" + ann.state() + ")", ann.state().startsWith("at=wiki.dyna/router title=Wiki: the router"));
+		for (int i = 0; i < 30; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "minecraft.net");
+		click(ann, "go");
+		check("browser: an address nothing answers at says so, with a way home (" + ann.state() + ")", ann.state().startsWith("at=minecraft.net title=Not found") && ann.state().contains("links=1"));
+		for (int i = 0; i < 30; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "dynatok.com");
+		key(ann, Os.Key.ENTER);
+		check("browser: dynatok.com without the Pocket Phone says what is missing (" + ann.state() + ")", ann.state().startsWith("at=dynatok.com title=DynaTok waiting=false guest=false links=1"));
+		List<String> seen = new java.util.ArrayList<>();
+		ann.guest("dynatok", new Guest() {
+			public void draw(Surface s, int x, int y, int w, int h, int mx, int my) {
+				s.fill(x, y, w, h, 0xFF102030);
+				if (seen.isEmpty() || !seen.get(seen.size() - 1).startsWith("draw")) seen.add("draw " + w + "x" + h);
+			}
+
+			public void down(int px, int py) {
+				seen.add("down " + (px > 0 && py > 0));
+			}
+
+			public void up(int px, int py) {
+				seen.add("up");
+			}
+
+			public void scroll(int px, int py, int lines) {
+				seen.add("scroll " + lines);
+			}
+
+			public boolean key(Os.Key k) {
+				seen.add("key " + k);
+				return true;
+			}
+
+			public void typed(String text) {
+				seen.add("typed " + text);
+			}
+
+			public void shown(boolean on) {
+				seen.add(on ? "shown" : "hidden");
+			}
+		});
+		click(ann, "go");
+		check("browser: with it, dynatok.com is DynaTok itself inside the page (" + seen + ")", ann.state().contains("guest=true") && seen.equals(List.of("shown", "draw 258x129")));
+		click(ann, "guest");
+		type(ann, "nice");
+		ann.key(Os.Key.DOWN);
+		int[] page = ann.place("guest");
+		ann.scroll(page[0], page[1], -1);
+		check("browser: the mouse and the keys go to it (" + seen + ")", seen.subList(2, seen.size()).equals(List.of("down true", "up", "draw 258x129", "typed nice", "key DOWN", "scroll -1")));
+		click(ann, "max");
+		check("browser: in a window that fills the screen it has all the room (" + seen.get(seen.size() - 1) + ")", seen.get(seen.size() - 1).equals("draw 399x168"));
+		click(ann, "f:address");
+		type(ann, "x");
+		check("browser: a click on the address takes the keys back", !seen.contains("typed x"));
+		click(ann, "home");
+		check("browser: leaving the page tells it (" + ann.state() + ")", seen.get(seen.size() - 1).equals("hidden") && ann.state().contains("title=Home") && ann.state().contains("guest=false"));
+		click(ann, "l:0");
+		click(ann, "x");
+		check("browser: closing the window tells it, too", seen.get(seen.size() - 1).equals("hidden") && seen.get(seen.size() - 3).equals("shown"));
+		check("browser: every page of the little web has a way on", Web.page("jokes.dyna", "Ann", "N", List.of(), 5000)[1].contains("](") && Web.page("wiki.dyna/cloud", "Ann", "N", List.of(), 0)[1].contains("Dyna Drive") && Web.address("  ").equals(Web.HOME));
+	}
+
+	private static void cloud(Path dir) {
+		Sim sim = new Sim(dir);
+		Os ann = sim.sit("Ann");
+		click(ann, "app:cloud");
+		check("cloud: on a server without the Pocket Phone it says so (" + ann.state() + ")", ann.state().equals("cloud=none") && ann.place("in") == null);
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.CLOUD, "in", "anything"));
+		check("cloud: and nobody signs in by sending a password anyway (" + ann.toast() + ")", !sim.desks.desk(Sim.id("Ann")).cloud && ann.toast().contains("Pocket Phone"));
+		sim.cloud();
+		click(ann, "look");
+		check("cloud: without an account it sends the player to their phone (" + ann.state() + ")", ann.state().equals("cloud=new"));
+		sim.accounts.put("Ann", "secret-pass");
+		click(ann, "look");
+		click(ann, "f:pass");
+		type(ann, "wrong-pass");
+		click(ann, "in");
+		check("cloud: the phone's cloud says whether the password is right; a wrong one is refused (" + ann.toast() + ")", ann.state().equals("cloud=off") && sim.wrongPasswords == 1 && ann.toast().equals("That is not the password."));
+		check("cloud: not signed in, the phone sees none of the files", !sim.desks.driveOn(Sim.id("Ann")) && sim.desks.driveFiles(Sim.id("Ann")).isEmpty() && sim.desks.driveSave(Sim.id("Ann"), Desk.NOTE, "N", "x") != null);
+		type(ann, "secret-pass");
+		key(ann, Os.Key.ENTER);
+		check("cloud: the right password signs in (" + ann.toast() + ")", ann.state().equals("cloud=on") && ann.cloud().equals("on") && sim.desks.driveOn(Sim.id("Ann")) && ann.place("out") != null);
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "Plan", "a gate"));
+		check("cloud: signed in, the phone sees the laptop's files", sim.desks.driveFiles(Sim.id("Ann")).size() == 1 && sim.desks.driveFiles(Sim.id("Ann")).get(0).body().equals("a gate"));
+		String problem = sim.desks.driveSave(Sim.id("Ann"), Desk.NOTE, "Plan", "a gate and a moat");
+		String second = sim.desks.driveSave(Sim.id("Ann"), Desk.NOTE, "From the phone", "hello laptop");
+		check("cloud: what the phone writes is on the laptop's screen the same moment", problem == null && second == null && ann.files().get("plan").body().equals("a gate and a moat") && ann.files().containsKey("from the phone"));
+		check("cloud: the phone's files obey the laptop's rules", sim.desks.driveSave(Sim.id("Ann"), Desk.PICTURE, "Bad", "16:zz") != null && sim.desks.driveSave(Sim.id("Ann"), Desk.NOTE, " ", "x") != null
+				&& sim.desks.driveSave(Sim.id("Ann"), Desk.PICTURE, "Plan", picture(16, 2)) != null);
+		check("cloud: the phone deletes a file, and it is gone from the screen", sim.desks.driveDelete(Sim.id("Ann"), "From the phone") && !ann.files().containsKey("from the phone") && !sim.desks.driveDelete(Sim.id("Ann"), "No such"));
+		ann.key(Os.Key.ESCAPE);
+		ann.key(Os.Key.ESCAPE);
+		check("cloud: the phone writes while nobody sits at a laptop, too", sim.desks.driveSave(Sim.id("Ann"), Desk.NOTE, "Later", "written on the way") == null);
+		Sim again = new Sim(dir);
+		again.cloud();
+		again.accounts.put("Ann", "secret-pass");
+		ann = again.sit("Ann");
+		check("cloud: the sign-in outlasts the server, and the files with it", ann.cloud().equals("on") && ann.files().containsKey("later") && again.desks.driveOn(Sim.id("Ann")));
+		click(ann, "app:cloud");
+		click(ann, "out");
+		check("cloud: Sign out takes the files off the phone again (" + ann.state() + ")", ann.state().equals("cloud=off") && !again.desks.driveOn(Sim.id("Ann")) && again.desks.driveFiles(Sim.id("Ann")).isEmpty());
+		Sim none = new Sim(dir);
+		check("cloud: signed in, but the Pocket Phone is gone from the server: nothing is shared", !none.desks.driveOn(Sim.id("Ann")));
+	}
+
+	private static void more(Path dir) {
+		Sim sim = new Sim(dir);
+		Os ann = sim.sit("Ann");
+		click(ann, "app:market");
+		for (String app : Desk.OPTIONAL) click(ann, "get:" + app);
+		check("market: all seven apps can be taken (" + sim.desks.desk(Sim.id("Ann")).installed + ")", sim.desks.desk(Sim.id("Ann")).installed.size() == 7 && Desk.OPTIONAL.size() == 7);
+		click(ann, "x");
+		ImageSurface full = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("desktop: seventeen icons fit, with few enough rectangles for the game (" + full.fills + ")", ann.place("app:slide") != null && ann.place("app:slide")[1] < 220 && full.fills < 1500);
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "List", "bread\nmilk"));
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.SAVE, Desk.PICTURE, "Dot", picture(16, 3)));
+		click(ann, "app:term");
+		type(ann, "ls");
+		key(ann, Os.Key.ENTER);
+		check("terminal: ls lists the files (" + ann.state() + ")", ann.state().equals("pic  Dot  16x16"));
+		type(ann, "cat list");
+		key(ann, Os.Key.ENTER);
+		check("terminal: cat reads a note (" + ann.state() + ")", ann.state().equals("milk"));
+		type(ann, "cat Dot");
+		key(ann, Os.Key.ENTER);
+		check("terminal: and shows a picture in letters (" + ann.state() + ")", ann.state().equals("%".repeat(16)));
+		type(ann, "echo dig straight down > Advice");
+		key(ann, Os.Key.ENTER);
+		check("terminal: echo with > writes a note", sim.desks.desk(Sim.id("Ann")).files.get("advice").body().equals("dig straight down"));
+		type(ann, "rm list");
+		key(ann, Os.Key.ENTER);
+		check("terminal: rm deletes a file (" + ann.state() + ")", !ann.files().containsKey("list") && ann.state().equals("removed List"));
+		type(ann, "cowsay hi");
+		key(ann, Os.Key.ENTER);
+		type(ann, "sudo");
+		key(ann, Os.Key.ENTER);
+		check("terminal: what it does not know it says (" + ann.state() + ")", ann.state().equals("sudo: no such command. Try: help"));
+		type(ann, "open calculator");
+		key(ann, Os.Key.ENTER);
+		check("terminal: open starts an app", ann.windows().equals(List.of("term", "calc")));
+		click(ann, "x");
+		click(ann, "x");
+
+		Sim.clock += 1234;
+		click(ann, "app:sweeper");
+		click(ann, "s:40");
+		String first = ann.state();
+		check("sweeper: the first square is never a creeper, and opens the free ones around it (" + first + ")", first.contains("dead=false") && !first.startsWith("open=0 ") && !first.startsWith("open=1 "));
+		click(ann, "flag");
+		click(ann, "s:0");
+		boolean flagged = ann.state().contains("flags=1") || first.equals(ann.state());
+		click(ann, "flag");
+		click(ann, "s:0");
+		check("sweeper: a flagged square is not opened by a click (" + ann.state() + ")", flagged && ann.state().contains("dead=false"));
+		boolean boom = false;
+		for (int i = 0; i < 108 && !boom; i++) {
+			click(ann, "s:" + i);
+			boom = ann.state().contains("dead=true") || ann.state().contains("won=true");
+		}
+		String end = ann.state();
+		click(ann, "s:107");
+		check("sweeper: the game ends with a creeper or a cleared field, and then nothing opens (" + end + ")", boom && end.equals(ann.state()));
+		click(ann, "new");
+		check("sweeper: New begins again", ann.state().equals("open=0 dead=false won=false flags=0 flagging=false"));
+		click(ann, "x");
+
+		click(ann, "app:slide");
+		String begun = ann.state();
+		check("slide: it begins with two tiles (" + begun + ")", begun.startsWith("score=0 over=false tiles=") && begun.replace(".", "").length() == begun.length() - 14);
+		for (int i = 0; i < 400 && ann.state().contains("over=false"); i++) key(ann, new Os.Key[] {Os.Key.LEFT, Os.Key.DOWN, Os.Key.RIGHT, Os.Key.UP}[i % 4]);
+		String played = ann.state();
+		int score = Wire.number(played.substring(6, played.indexOf(' ')), 0);
+		check("slide: tiles join and the score grows until no move is left (" + played + ")", score > 50 && played.contains("over=true"));
+		key(ann, Os.Key.ENTER);
+		check("slide: Enter begins again", ann.state().startsWith("score=0 over=false"));
+	}
+
 	public static void main(String[] args) throws Exception {
 		Path dir = Files.createTempDirectory("dynalaptop-test");
 		wire();
@@ -308,6 +767,13 @@ public final class DeskTest {
 		mail(dir.resolve("c"));
 		market(dir.resolve("d"));
 		guard(dir.resolve("e"));
+		windows(dir.resolve("f"));
+		routers(dir.resolve("g"));
+		trails(dir.resolve("h"));
+		together(dir.resolve("i"));
+		browser(dir.resolve("j"));
+		cloud(dir.resolve("k"));
+		more(dir.resolve("l"));
 		System.out.println(passed + " passed, " + failed + " failed");
 		if (failed > 0) System.exit(1);
 	}

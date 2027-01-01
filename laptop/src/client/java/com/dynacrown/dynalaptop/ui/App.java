@@ -12,6 +12,8 @@ final class Field {
 	private final StringBuilder b = new StringBuilder();
 	final int max;
 	final boolean multi;
+	/** Shown as stars: a password. */
+	boolean secret;
 
 	Field(int max, boolean multi) {
 		this.max = max;
@@ -46,15 +48,19 @@ final class Field {
 abstract class App {
 	final Os os;
 	final String id;
-	final int w, h;
+	/** The size of the inside of its window now, and the size it has when the window does not fill the screen. */
+	int w, h;
+	final int w0, h0;
+	/** Whether the app uses all the room of a window that fills the screen; one that does not sits in its middle. */
+	boolean stretch;
 	final Map<String, Field> fields = new LinkedHashMap<>();
 	Field focus;
 
 	App(Os os, String id, int w, int h) {
 		this.os = os;
 		this.id = id;
-		this.w = w;
-		this.h = h;
+		this.w = w0 = w;
+		this.h = h0 = h;
 	}
 
 	static App make(Os os, String id) {
@@ -66,6 +72,15 @@ abstract class App {
 			case "market" -> new MarketApp(os);
 			case "calc" -> new CalcApp(os);
 			case "snake" -> new SnakeApp(os);
+			case "browser" -> new BrowserApp(os);
+			case "net" -> new NetApp(os);
+			case "trails" -> new TrailsApp(os);
+			case "cloud" -> new CloudApp(os);
+			case "chat" -> new ChatApp(os);
+			case "board" -> new BoardApp(os);
+			case "term" -> new TermApp(os);
+			case "sweeper" -> new SweeperApp(os);
+			case "slide" -> new SlideApp(os);
 			default -> new SettingsApp(os);
 		};
 	}
@@ -103,6 +118,14 @@ abstract class App {
 	}
 
 	void scroll(int lines) {
+	}
+
+	/** The window was closed, or the laptop left. */
+	void closed() {
+	}
+
+	/** The mouse button went up; px, py count from the window's inside corner. */
+	void released(int px, int py) {
 	}
 
 	/** The server said something: a thing done, or why not. */

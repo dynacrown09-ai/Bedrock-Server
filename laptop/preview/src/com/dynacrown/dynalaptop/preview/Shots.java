@@ -71,5 +71,95 @@ public final class Shots {
 		Sim.click(os, "menu");
 		save(os, dir, "menu");
 		if (steve.off()) System.out.println("unexpected: Steve's screen went");
+		online(dir);
+	}
+
+	private static void say(Sim sim, String who, String... parts) {
+		sim.desks.received(Sim.id(who), who, Wire.join(parts));
+	}
+
+	/** The router and what it brings: the network, Trails, the browser, the chat and the board, the cloud. */
+	private static void online(File dir) throws Exception {
+		Sim sim = new Sim(Files.createTempDirectory("dynalaptop-shots"));
+		sim.cloud();
+		sim.accounts.put("Dynacrown", "crown-jewels");
+		sim.router("Dynacrown", Sim.at(3, 0));
+		sim.router("Steve", Sim.at(0, 14));
+		String home = sim.desks.routers().at(Sim.at(3, 0)).key(), other = sim.desks.routers().at(Sim.at(0, 14)).key();
+		Os os = sim.sit("Dynacrown", Sim.at(0, 0));
+		sim.sit("Steve", Sim.at(2, 2));
+		sim.sit("Alex", Sim.at(4, 1));
+		say(sim, "Dynacrown", Wire.RNAME, home, "Castle Net");
+		say(sim, "Dynacrown", Wire.RPASS, home, "moat");
+		say(sim, "Steve", Wire.RPASS, other, "cobblestone");
+		for (String who : new String[] {"Dynacrown", "Steve", "Alex"}) {
+			say(sim, who, Wire.JOIN, home, "moat");
+			for (String app : Desk.OPTIONAL) say(sim, who, Wire.INSTALL, app);
+		}
+		Sim.click(os, "app:net");
+		save(os, dir, "network");
+		Sim.click(os, "x");
+
+		Sim.click(os, "app:trails");
+		say(sim, "Dynacrown", Wire.SEAT);
+		say(sim, "Steve", Wire.SEAT);
+		say(sim, "Alex", Wire.SEAT);
+		say(sim, "Dynacrown", Wire.BOT, "+");
+		save(os, dir, "trails-lobby");
+		say(sim, "Dynacrown", Wire.GO);
+		sim.tick(com.dynacrown.dynalaptop.core.Arena.READY_TICKS + 3 * 5);
+		say(sim, "Dynacrown", Wire.TURN, "2");
+		say(sim, "Steve", Wire.TURN, "0");
+		sim.tick(3 * 7);
+		say(sim, "Dynacrown", Wire.TURN, "1");
+		say(sim, "Alex", Wire.TURN, "3");
+		sim.tick(3 * 9);
+		save(os, dir, "trails");
+		Sim.click(os, "x");
+
+		Sim.click(os, "app:browser");
+		save(os, dir, "browser");
+		Sim.click(os, "l:1");
+		Sim.click(os, "max");
+		save(os, dir, "browser-full");
+		Sim.click(os, "x");
+
+		say(sim, "Steve", Wire.CHAT, "Anybody for a round of Trails?");
+		sim.time += 1000;
+		say(sim, "Alex", Wire.CHAT, "Me. I will win this time.");
+		sim.time += 1000;
+		say(sim, "Dynacrown", Wire.CHAT, "Two minutes, I am drawing the castle on the board.");
+		String[] castle = {"................................", "................................", "....b.......................b...", "....b.......................b...", "...666.....................666..", "...666.....................666..",
+			"..22222...................22222.", "..2.2.2...................2.2.2.", "..22222...2.2.2.2.2.2.2...22222.", "..22222...2222222222222...22222.", "..22322...2222222222222...22322.", "..22322...2222222222222...22322.",
+			"..22222222222222222222222222222.", "..22222222222222222222222222222.", "..22222222222244444222222222222.", "..22222222222444444422222222222.", "..22222222222444444422222222222.", "..22222222222444444422222222222.",
+			"9999999999999444444499999999999.", "9999999999999999999999999999999.", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "................................", "................................"};
+		for (int r = 0; r < castle.length; r++) for (int c = 0; c < 32; c++) if (castle[r].charAt(c) != '.') say(sim, r % 2 == 0 ? "Dynacrown" : "Steve", Wire.DOT, "" + c, "" + (r + 4), "" + castle[r].charAt(c));
+		Sim.click(os, "app:board");
+		save(os, dir, "board");
+		Sim.click(os, "x");
+		Sim.click(os, "app:chat");
+		save(os, dir, "chat");
+		Sim.click(os, "x");
+
+		Sim.click(os, "app:cloud");
+		Sim.click(os, "f:pass");
+		os.typed("crown-jewels");
+		save(os, dir, "cloud");
+		Sim.click(os, "in");
+		Sim.click(os, "x");
+		say(sim, "Dynacrown", Wire.SAVE, Desk.PICTURE, "Heart", heart());
+		Sim.click(os, "app:term");
+		for (String line : new String[] {"neofetch", "cat heart", "cowsay dig straight down"}) {
+			os.typed(line);
+			os.key(Os.Key.ENTER);
+		}
+		Sim.click(os, "max");
+		save(os, dir, "terminal");
+		Sim.click(os, "x");
+		Sim.click(os, "app:sweeper");
+		Sim.click(os, "s:40");
+		Sim.click(os, "app:slide");
+		for (Os.Key k : new Os.Key[] {Os.Key.LEFT, Os.Key.DOWN, Os.Key.LEFT, Os.Key.DOWN, Os.Key.RIGHT, Os.Key.DOWN, Os.Key.LEFT, Os.Key.DOWN}) os.key(k);
+		save(os, dir, "games");
 	}
 }

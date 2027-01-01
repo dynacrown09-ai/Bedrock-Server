@@ -136,6 +136,7 @@ final class NotesApp extends App {
 
 	NotesApp(Os os) {
 		super(os, "notes", 220, 158);
+		stretch = true;
 		focus = body;
 	}
 
@@ -441,10 +442,11 @@ final class MailApp extends App {
 
 /** The market: more apps to put on the desk, and to take off it again. */
 final class MarketApp extends App {
-	private static final String[] ABOUT = {"Sums, for shopkeepers and builders.", "Eat, grow, and do not bite yourself."};
+	private static final String[] ABOUT = {"Sums, for shopkeepers and builders.", "Eat, grow, and do not bite yourself.", "Talk with everybody on your router.", "One board that everybody on the router draws on.",
+			"The desk by typed commands. Try cowsay.", "Creepers under the grass. Open the rest.", "Slide the tiles; equal ones join."};
 
 	MarketApp(Os os) {
-		super(os, "market", 226, 96);
+		super(os, "market", 268, 40 + (Desk.OPTIONAL.size() + 1) / 2 * 30);
 	}
 
 	@Override
@@ -452,16 +454,22 @@ final class MarketApp extends App {
 		u.icon("crown", x + 4, y + 2, 1);
 		u.text("Apps by Dynacrown", x + 20, y + 4, Os.SOFT);
 		u.fill(x + 3, y + 15, w - 6, 1, Os.RULE);
+		String about = "Point at an app to read what it does.";
 		for (int i = 0; i < Desk.OPTIONAL.size(); i++) {
 			String app = Desk.OPTIONAL.get(i);
-			int ry = y + 20 + i * 38;
-			u.icon(app, x + 6, ry, 2);
-			u.text(Os.title(app), x + 38, ry + 2, Os.INK);
-			u.text(u.fit(ABOUT[i], w - 44), x + 38, ry + 13, Os.SOFT);
+			int cx = x + 4 + (i % 2) * 132, ry = y + 19 + (i / 2) * 30;
+			if (u.over(cx, ry, 130, 28)) {
+				u.fill(cx, ry, 130, 28, 0xFFE4E6EE);
+				about = ABOUT[i];
+			}
+			u.icon(app, cx + 2, ry + 2, 2);
 			boolean has = os.installed.contains(app);
-			u.button("get:" + app, has ? "Remove" : "Install", x + w - 54, ry + 22, 50, !has);
-			if (has) u.text("On your desk", x + 38, ry + 25, 0xFF2F8F47);
+			u.text(u.fit(Os.title(app), 56), cx + 30, ry + 2, Os.INK);
+			u.text(has ? "On your desk" : "Free", cx + 30, ry + 12, has ? 0xFF2F8F47 : Os.SOFT);
+			u.button("get:" + app, has ? "Remove" : "Install", cx + 86, ry + 2, 42, !has);
 		}
+		u.fill(x + 3, y + h - 15, w - 6, 1, Os.RULE);
+		u.text(u.fit(about, w - 8), x + 4, y + h - 10, Os.SOFT);
 	}
 
 	@Override

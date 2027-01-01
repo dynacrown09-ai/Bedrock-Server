@@ -23,6 +23,11 @@ public final class Wire {
 	// From the server to the screen.
 	public static final String OPEN = "open", FILE = "file", GONE = "gone", MAIL = "mail", UNMAIL = "unmail", APPS = "apps", LOOK = "look", SAY = "say";
 	// From the screen to the server.
+	/** The router: the networks in reach, the one this laptop is on, its game, its chat and its board. */
+	public static final String NETS = "nets", LINK = "link", ARENA = "arena", GRID = "grid", CHAT = "chat", BOARD = "board", DOT = "dot", CLOUD = "cloud", PAGE = "page";
+	public static final String NET = "net", JOIN = "join", LEAVE = "leave", RNAME = "rname", RPASS = "rpass", KICK = "kick", SEAT = "seat", STAND = "stand", GO = "go", TURN = "turn", BOT = "bot", WIPE = "wipe", WEB = "web";
+	/** The longest password of a router, line of chat and address; the side of a router's board in dots. */
+	public static final int PASS = 32, SAY_CHARS = 120, URL = 80, BOARD_SIDE = 32;
 	public static final String SAVE = "save", DELETE = "delete", RENAME = "rename", INSTALL = "install", REMOVE = "remove", SEND = "send", READ = "read", SET = "set", CLOSE = "close", LID = "lid";
 
 	private Wire() {
