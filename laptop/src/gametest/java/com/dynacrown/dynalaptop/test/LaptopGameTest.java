@@ -568,8 +568,21 @@ public class LaptopGameTest implements FabricClientGameTest {
 		click(context, "app:radar");
 		boolean sky = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("clock="));
 		check("the Radar reads the world's clock and weather (" + os(context, Os::state) + ")", sky);
+		click(context, "x");
+		// The test's world stands still at six in the morning. Whether the Radar follows the clock and the rain
+		// is written down here, not judged: the commands for them are not the same in every version.
+		world.getServer().runCommand("time set 18000");
+		world.getServer().runCommand("weather rain");
+		context.waitTicks(80);
+		click(context, "app:radar");
+		waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("clock="));
+		context.waitTicks(10);
+		note("after \"time set 18000\" and \"weather rain\" the Radar says: " + os(context, Os::state));
 		picture(context, "17-radar");
 		click(context, "x");
+		world.getServer().runCommand("time set 6000");
+		world.getServer().runCommand("weather clear");
+		context.waitTicks(40);
 		check("StockApp comes from the market", get(context, "stock"));
 		click(context, "app:stock");
 		context.waitTicks(25);

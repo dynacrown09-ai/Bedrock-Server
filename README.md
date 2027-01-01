@@ -801,7 +801,11 @@ A third mod in this repository, in the folder [`laptop`](laptop/README.md): a la
 table, with DynaOS on its screen: notes, a paint program, mail between the players, and a market
 with more apps. Every player has a desk of their own, kept by the server. Since 0.2.0 there is a
 **router** block: the laptops around it share a network with a name and a password, and on it a
-game for two to four (Trails), a browser, a chat and a board to draw on together.
+game for two to four (Trails), a browser, a chat and a board to draw on together. Since 0.3.0
+there are a **printer** (a note comes out as a book, a picture as a map), **switches** that a
+laptop turns for your redstone, **speakers**, a **monitor**, laptops in the sixteen colours, a
+**USB drive**, a password for your desk, and nine more apps, among them a bank for diamonds and
+emeralds and a search through the chests around the router.
 
 It works without Pocket Phone. With Pocket Phone 0.10.0 or later beside it, the laptop signs in
 to Dyna Cloud with the phone's password, the laptop's files are on the phone in the app **Dyna
@@ -810,6 +814,8 @@ and in every player's game. Its jars are on a download page of their own,
 [Dyna Laptop](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-laptop).
 
 ![The laptop](laptop/docs/game-block.png)
+
+![The things around a router](laptop/docs/game-things.png)
 
 ## DynaHost
 
