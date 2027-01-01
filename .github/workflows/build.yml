@@ -381,13 +381,15 @@ jobs:
 
           A laptop to put on your table. Right-click it and DynaOS starts: write notes, paint pictures, send mail to the other players of the server, and get more apps from the market. Your desk is kept on the server and follows you to every laptop.
 
-          New in 0.2: windows have their three buttons (hide, fill the screen, close). A **router** block gives the laptops around it a network with a name and, if you like, a password: on it there is **Trails**, a game for two to four, a browser, a chat and a board to draw on together. More apps: a terminal, Sweeper, Slide. With the Pocket Phone mod (0.10 or later) in the same game, the Cloud app signs in to Dyna Cloud and your laptop's files are on your phone, and `dynatok.com` in the browser shows DynaTok.
+          New in 0.3: four things to put around a router. A **printer** prints a note as a written book and a picture as a map, for a sheet of paper. A **switch** gives redstone its signal when a laptop says so. A **speaker** plays the tunes of Dynafy. A **monitor** within two blocks of a laptop gives it a larger screen. The laptop comes in the **sixteen colours** of the dyes, and a **USB drive** carries files from one desk to another. On the desktop: a clock, notes pinned as yellow slips, a small calculator, and a **password** for your desk if you want one. Nine more apps: Task Manager, Smart Home, Dynafy, CraftApp, StockApp (finds things in the chests around the router), Radar (the clock, the moon, the weather to come), Dyna Bank (real diamonds and emeralds), Server News, Skin Studio.
+
+          Since 0.2: a **router** block gives the laptops around it a network with a name and, if you like, a password: on it there is **Trails**, a game for two to four, a browser, a chat and a board to draw on together. With the Pocket Phone mod (0.10 or later) in the same game, the Cloud app signs in to Dyna Cloud and your laptop's files are on your phone, and `dynatok.com` in the browser shows DynaTok.
 
           Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 
           It needs Fabric Loader and Fabric API, and goes into the `mods` folder: on the server and in the game of every player. In a world of your own it is enough in your own game.
 
-          The laptop and the router are in the creative inventory under "Functional Blocks", and can be crafted. Laptop: a glass pane over a row of iron, redstone, iron, over three iron. Router: two redstone torches (left and right) over a row of iron, redstone, iron.
+          Everything is in the creative inventory under "Functional Blocks", and can be crafted; the recipes are in the README of the folder `laptop`. An operator takes a forgotten desk password off with `/laptop unlock <player>`.
 
           These jars were built by GitHub and tried in the real game before they were put here.
           NOTES

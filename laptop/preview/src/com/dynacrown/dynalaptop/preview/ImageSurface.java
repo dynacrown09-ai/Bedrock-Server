@@ -10,6 +10,8 @@ public final class ImageSurface implements Surface {
 	public final int[] px;
 	/** How many rectangles and texts were drawn: the game draws each one, so fewer is better. */
 	public int fills, texts;
+	/** Every text that was drawn, for the tests that look for words on the screen. */
+	public final java.util.List<String> said = new java.util.ArrayList<>();
 
 	public ImageSurface(int w, int h, int background) {
 		this.w = w;
@@ -46,6 +48,7 @@ public final class ImageSurface implements Surface {
 	public void text(String s, int x, int y, int argb) {
 		if (s == null || s.isEmpty()) return;
 		texts++;
+		said.add(s);
 		PixelFont.draw(s, x, y, 1, (rx, ry, rw, rh) -> plot(rx, ry, rw, rh, argb));
 	}
 

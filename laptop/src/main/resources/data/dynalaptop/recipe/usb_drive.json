@@ -1,0 +1,14 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "redstone",
+	"key": {
+		"N": "minecraft:iron_nugget",
+		"R": "minecraft:redstone"
+	},
+	"pattern": [
+		"NRN"
+	],
+	"result": {
+		"id": "dynalaptop:usb_drive"
+	}
+}

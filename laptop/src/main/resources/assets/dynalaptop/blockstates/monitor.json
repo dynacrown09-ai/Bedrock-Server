@@ -1,0 +1,19 @@
+{
+	"variants": {
+		"facing=north": {
+			"model": "dynalaptop:block/monitor"
+		},
+		"facing=east": {
+			"model": "dynalaptop:block/monitor",
+			"y": 90
+		},
+		"facing=south": {
+			"model": "dynalaptop:block/monitor",
+			"y": 180
+		},
+		"facing=west": {
+			"model": "dynalaptop:block/monitor",
+			"y": 270
+		}
+	}
+}

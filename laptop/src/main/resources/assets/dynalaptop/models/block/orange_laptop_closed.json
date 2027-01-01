@@ -1,0 +1,10 @@
+{
+	"parent": "dynalaptop:block/laptop_closed",
+	"textures": {
+		"particle": "dynalaptop:block/laptop_case_orange",
+		"case": "dynalaptop:block/laptop_case_orange",
+		"lid": "dynalaptop:block/laptop_lid_orange",
+		"keys": "dynalaptop:block/laptop_keys_orange",
+		"screen": "dynalaptop:block/laptop_screen_orange"
+	}
+}

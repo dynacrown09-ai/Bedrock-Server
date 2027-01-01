@@ -1,0 +1,29 @@
+{
+	"type": "minecraft:crafting_shapeless",
+	"category": "redstone",
+	"group": "dynalaptop_dyed",
+	"ingredients": [
+		"minecraft:gray_dye",
+		[
+			"dynalaptop:laptop",
+			"dynalaptop:white_laptop",
+			"dynalaptop:orange_laptop",
+			"dynalaptop:magenta_laptop",
+			"dynalaptop:light_blue_laptop",
+			"dynalaptop:yellow_laptop",
+			"dynalaptop:lime_laptop",
+			"dynalaptop:pink_laptop",
+			"dynalaptop:light_gray_laptop",
+			"dynalaptop:cyan_laptop",
+			"dynalaptop:purple_laptop",
+			"dynalaptop:blue_laptop",
+			"dynalaptop:brown_laptop",
+			"dynalaptop:green_laptop",
+			"dynalaptop:red_laptop",
+			"dynalaptop:black_laptop"
+		]
+	],
+	"result": {
+		"id": "dynalaptop:gray_laptop"
+	}
+}

@@ -12,7 +12,9 @@ import com.dynacrown.dynalaptop.LaptopBlock;
 import com.dynacrown.dynalaptop.client.DynaLaptopClient;
 import com.dynacrown.dynalaptop.core.Desk;
 import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.Gear;
 import com.dynacrown.dynalaptop.core.Routers;
+import com.dynacrown.dynalaptop.core.Wire;
 import com.dynacrown.dynalaptop.ui.Os;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -23,8 +25,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -352,6 +359,264 @@ public class LaptopGameTest implements FabricClientGameTest {
 		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~2 dynalaptop:router");
 		context.waitTicks(10);
 		picture(context, "13-router");
+		things(context, world);
+	}
+
+	/** A line from the player's laptop, handed to the server as the screen would send it. */
+	private static void say(ClientGameTestContext context, TestSingleplayerContext world, String... parts) {
+		world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) if (d != null) d.received(p.getUUID(), p.getScoreboardName(), Wire.join(parts));
+			return true;
+		});
+		context.waitTicks(6);
+	}
+
+	/** Whether the game finds what that selector names: a block of gold behind the player says so. */
+	private static boolean there(ClientGameTestContext context, TestSingleplayerContext world, String selector) {
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~-2 minecraft:air");
+		world.getServer().runCommand("execute as @a at @s if entity " + selector + " run setblock ~ ~ ~-2 minecraft:gold_block");
+		context.waitTicks(3);
+		boolean found = world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) return BuiltInRegistries.BLOCK.getKey(p.level().getBlockState(BlockPos.containing(p.getX(), p.getY(), p.getZ() - 2)).getBlock()).getPath().equals("gold_block");
+			return false;
+		});
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~-2 minecraft:air");
+		return found;
+	}
+
+	private static boolean dropped(ClientGameTestContext context, TestSingleplayerContext world, String item) {
+		return there(context, world, "@e[type=minecraft:item,distance=..14,nbt={Item:{id:\"" + item + "\"}}]");
+	}
+
+	/** Takes an app from the market, on whichever of its pages it is. */
+	private static boolean get(ClientGameTestContext context, String app) {
+		click(context, "app:market");
+		context.waitTicks(3);
+		if (os(context, o -> o.place("get:" + app) == null ? "no" : "yes").equals("no")) click(context, "next");
+		boolean got = click(context, "get:" + app);
+		context.waitTicks(10);
+		click(context, "x");
+		return got && waitFor(context, 40, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().place("app:" + app) != null);
+	}
+
+	private static void put(ServerPlayer p, BlockPos pos, Block block) {
+		BlockState state = block.defaultBlockState();
+		p.level().setBlockAndUpdate(pos, state);
+		block.setPlacedBy(p.level(), pos, state, p, ItemStack.EMPTY);
+	}
+
+	/** What 0.3 brought: the printer, the switch, the speaker and the monitor, the dyed laptops, the USB drive, and the apps that use them. */
+	private void things(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("kill @e[type=minecraft:item]");
+		String names = context.computeOnClient(mc -> {
+			StringBuilder b = new StringBuilder();
+			for (Block block : new Block[] {DynaLaptop.PRINTER, DynaLaptop.SWITCH, DynaLaptop.SPEAKER, DynaLaptop.MONITOR, DynaLaptop.DYED[14]}) b.append(new ItemStack(block).getHoverName().getString()).append(", ");
+			return b.append(new ItemStack(DynaLaptop.USB_DRIVE).getHoverName().getString()).toString();
+		});
+		check("the new things have their names (" + names + ")", names.equals("Printer, Switch, Speaker, Monitor, Red Laptop, USB Drive"));
+
+		// Each can be made at a crafting table, and drops itself when it is broken.
+		String[] made = {"printer", "switch", "speaker", "monitor", "usb_drive", "red_laptop", "black_laptop"};
+		List<String> missing = new ArrayList<>();
+		for (int i = 0; i < made.length; i++) {
+			world.getServer().runCommand("scoreboard players set #thing laptoptest 0");
+			world.getServer().runCommand("execute store success score #thing laptoptest run recipe give @a dynalaptop:" + made[i]);
+			world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~-2 minecraft:air");
+			world.getServer().runCommand("execute as @a at @s if score #thing laptoptest matches 1 run setblock ~ ~ ~-2 minecraft:gold_block");
+			context.waitTicks(3);
+			boolean known = world.getServer().computeOnServer(server -> {
+				for (ServerPlayer p : server.getPlayerList().getPlayers()) return BuiltInRegistries.BLOCK.getKey(p.level().getBlockState(BlockPos.containing(p.getX(), p.getY(), p.getZ() - 2)).getBlock()).getPath().equals("gold_block");
+				return false;
+			});
+			if (!known) missing.add(made[i]);
+		}
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~-2 minecraft:air");
+		check("their recipes are in the game (missing: " + missing + ")", missing.isEmpty());
+		String[] blocks = {"printer", "switch", "speaker", "monitor", "red_laptop"};
+		for (int i = 0; i < blocks.length; i++) world.getServer().runCommand("execute as @a at @s run setblock ~" + (i - 2) + " ~ ~7 dynalaptop:" + blocks[i]);
+		context.waitTicks(5);
+		for (int i = 0; i < blocks.length; i++) world.getServer().runCommand("execute as @a at @s run setblock ~" + (i - 2) + " ~ ~7 minecraft:air destroy");
+		context.waitTicks(4);
+		missing.clear();
+		for (String block : blocks) if (!dropped(context, world, "dynalaptop:" + block)) missing.add(block);
+		check("broken, each drops itself (missing: " + missing + ")", missing.isEmpty());
+		world.getServer().runCommand("kill @e[type=minecraft:item]");
+
+		// A red laptop with a monitor behind it, a router, a switch beside a lamp, a printer, a speaker; a chest with iron.
+		String name = world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				BlockPos at = ahead(p), row = at.south(2);
+				p.level().setBlockAndUpdate(at, DynaLaptop.DYED[14].defaultBlockState());
+				put(p, at.east(2), DynaLaptop.ROUTER);
+				put(p, row, DynaLaptop.MONITOR);
+				put(p, row.west(1), DynaLaptop.SWITCH);
+				p.level().setBlockAndUpdate(row.west(2), Blocks.REDSTONE_LAMP.defaultBlockState());
+				put(p, row.east(1), DynaLaptop.PRINTER);
+				put(p, row.east(2), DynaLaptop.SPEAKER);
+				p.level().setBlockAndUpdate(at.south(1).west(2), DynaLaptop.DYED[11].defaultBlockState().setValue(LaptopBlock.OPEN, true));
+				p.level().setBlockAndUpdate(at.south(1).east(2), DynaLaptop.DYED[5].defaultBlockState().setValue(LaptopBlock.OPEN, true));
+				return p.getScoreboardName();
+			}
+			return "";
+		});
+		world.getServer().runCommand("execute as @a at @s run setblock ~-2 ~ ~2 minecraft:chest{Items:[{Slot:0b,id:\"minecraft:iron_ingot\",count:7}]}");
+		context.waitTicks(10);
+		String gear = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			if (d == null) return "(no desks)";
+			StringBuilder b = new StringBuilder();
+			for (Gear.Device g : d.gear().all()) b.append(b.length() > 0 ? ", " : "").append(g.name).append(" of ").append(g.ownerName);
+			return b.toString();
+		});
+		check("the things put down are their owner's (" + gear + ")", gear.equals("Monitor 1 of " + name + ", Switch 1 of " + name + ", Printer 1 of " + name + ", Speaker 1 of " + name));
+		picture(context, "14-things");
+
+		// The monitor within two blocks: the screen is larger.
+		boolean up = useBlock(context);
+		context.waitTicks(10);
+		check("a dyed laptop is a laptop (" + ahead(world) + "), and beside a monitor its screen is larger (" + os(context, o -> o.size()[0] + " by " + o.size()[1]) + ")", up && ahead(world).equals("red_laptop open north") && os(context, o -> "" + o.big()).equals("true"));
+		picture(context, "15-larger-screen");
+		if (!up) return;
+		String router = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			if (d != null) for (Routers.Router r : d.routers().all()) return r.key();
+			return "";
+		});
+		say(context, world, Wire.JOIN, router, "");
+		boolean on = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && !DynaLaptopClient.os().network().isEmpty());
+		check("the laptop is on the router's network (" + os(context, Os::network) + ")", on);
+
+		// The switch, from the Smart Home app: the lamp beside it lights.
+		check("Smart Home comes from the market", get(context, "home"));
+		click(context, "app:home");
+		boolean listed = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("things=4"));
+		check("Smart Home lists the things around the router (" + os(context, Os::state) + ")", listed);
+		String switched = os(context, o -> {
+			String[] parts = o.state().split(" (?=[a-z]+:)");
+			for (int i = 1; i < parts.length; i++) if (parts[i].startsWith("switch:")) return "sw:" + (i - 1);
+			return "";
+		});
+		click(context, switched);
+		context.waitTicks(10);
+		String lamp = world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				BlockPos row = ahead(p).south(2);
+				BlockState sw = p.level().getBlockState(row.west(1)), light = p.level().getBlockState(row.west(2));
+				return "switch " + (sw.getBlock() == DynaLaptop.SWITCH && sw.getValue(BlockStateProperties.POWERED) ? "on" : "off") + ", lamp " + (light.getBlock() == Blocks.REDSTONE_LAMP && light.getValue(BlockStateProperties.LIT) ? "lit" : "dark");
+			}
+			return "";
+		});
+		check("a click in Smart Home turns the switch on, and the lamp beside it lights (" + lamp + "; " + os(context, Os::state) + ")", lamp.equals("switch on, lamp lit"));
+		picture(context, "16-smart-home");
+		click(context, "x");
+
+		// The printer: a note comes out as a written book, a picture as a map.
+		world.getServer().runCommand("give @a dynalaptop:usb_drive");
+		world.getServer().runCommand("give @a minecraft:paper 4");
+		world.getServer().runCommand("give @a minecraft:diamond 5");
+		context.waitTicks(10);
+		say(context, world, Wire.SAVE, Desk.NOTE, "Rules", "No griefing.\nBe kind.");
+		say(context, world, Wire.SAVE, Desk.PICTURE, "Flag", "16:" + "5".repeat(96) + "3".repeat(64) + "9".repeat(96));
+		say(context, world, Wire.PRINT, "Rules");
+		boolean book = dropped(context, world, "minecraft:written_book");
+		check("the printer gives a note out as a written book (the screen says: " + os(context, Os::toast) + ")", book);
+		say(context, world, Wire.PRINT, "Flag");
+		boolean map = dropped(context, world, "minecraft:filled_map");
+		check("and a picture as a map (the screen says: " + os(context, Os::toast) + ")", map);
+
+		// The USB drive in the hand takes a copy of a file.
+		say(context, world, Wire.USB, "out", "Rules");
+		String drive = world.getServer().computeOnServer(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				ItemStack hand = p.getMainHandItem();
+				return BuiltInRegistries.ITEM.getKey(hand.getItem()).getPath() + (hand.get(DataComponents.CUSTOM_DATA) != null ? " with files" : " empty") + (hand.get(DataComponents.LORE) != null ? ", named on it" : "");
+			}
+			return "";
+		});
+		check("a file is copied to the USB drive in the hand (" + drive + "; the screen says: " + os(context, Os::toast) + ")", drive.equals("usb_drive with files, named on it"));
+
+		// The bank takes real diamonds. (With the Pocket Phone it is an account of Dyna Cloud: only signed in.)
+		boolean let = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) return d != null && d.bankOpen(p.getUUID());
+			return false;
+		});
+		if (let) {
+			say(context, world, Wire.BANK, "put", "diamond", "3");
+			String account = world.getServer().computeOnServer(server -> {
+				Desks d = DynaLaptop.desks();
+				for (ServerPlayer p : server.getPlayerList().getPlayers()) return d == null ? "" : d.bank().of(p.getUUID()).diamonds + " in the account";
+				return "";
+			});
+			boolean two = there(context, world, "@a[nbt={Inventory:[{id:\"minecraft:diamond\",count:2}]}]");
+			check("the bank takes three of five diamonds out of the inventory (" + account + ", two carried: " + two + "; the screen says: " + os(context, Os::toast) + ")", account.equals("3 in the account") && two);
+			say(context, world, Wire.BANK, "take", "diamond", "1");
+			boolean three = there(context, world, "@a[nbt={Inventory:[{id:\"minecraft:diamond\",count:3}]}]");
+			check("and gives one back (three carried: " + three + ")", three);
+		} else {
+			note("the bank is not tried here: with the Pocket Phone it opens only after the Dyna Cloud sign-in");
+		}
+
+		// Dynafy, the Radar, the chests.
+		say(context, world, Wire.TUNE, "play", "0");
+		context.waitTicks(20);
+		check("Dynafy plays a tune on the router (tune " + os(context, o -> "" + o.tuneNow()) + ")", os(context, o -> "" + o.tuneNow()).equals("0"));
+		say(context, world, Wire.TUNE, "stop");
+		check("the Radar comes from the market", get(context, "radar"));
+		click(context, "app:radar");
+		boolean sky = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("clock="));
+		check("the Radar reads the world's clock and weather (" + os(context, Os::state) + ")", sky);
+		picture(context, "17-radar");
+		click(context, "x");
+		check("StockApp comes from the market", get(context, "stock"));
+		click(context, "app:stock");
+		context.waitTicks(25);
+		type(context, "iron");
+		context.getInput().pressKey(KEY_ENTER);
+		boolean found = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().contains("found=1"));
+		check("StockApp finds the iron in the chest (" + os(context, Os::state) + ")", found);
+		picture(context, "18-stock");
+		click(context, "x");
+
+		// The news: the owner of a world of their own publishes.
+		say(context, world, Wire.NEWS, "post", "Welcome", "Build where you like.");
+		String posts = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			return d == null ? "" : d.news().posts().size() + " post";
+		});
+		check("the world's owner publishes news (" + posts + "; the screen says: " + os(context, Os::toast) + ")", posts.equals("1 post"));
+
+		// The password of a desk, and the command that takes it off.
+		say(context, world, Wire.LOCK, "set", "moat-and-bridge");
+		boolean locked = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) return d != null && d.desk(p.getUUID()).locked();
+			return false;
+		});
+		world.getServer().runCommand("laptop unlock " + name);
+		context.waitTicks(5);
+		boolean open = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) return d != null && !d.desk(p.getUUID()).locked();
+			return false;
+		});
+		check("a desk takes a password, and \"/laptop unlock\" takes it off (" + locked + ", " + open + ")", locked && open);
+
+		// Up from the laptop: the lamp is lit, the book and the map lie by the printer.
+		for (int i = 0; i < 6 && showing(context); i++) {
+			context.getInput().pressKey(KEY_ESCAPE);
+			context.waitTicks(8);
+		}
+		picture(context, "19-things-on");
+		world.getServer().runCommand("clear @a");
+		context.waitTicks(5);
+		world.getServer().runCommand("execute as @a at @s run tp @e[type=minecraft:item,nbt={Item:{id:\"minecraft:filled_map\"}}] @s");
+		boolean held = waitFor(context, 80, mc -> mc.player != null && BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()).getPath().equals("filled_map"));
+		context.waitTicks(20);
+		check("the printed map is picked up and held", held);
+		picture(context, "20-printed-map");
 	}
 
 	/** The three buttons of a window: hide, fill the screen, close. */

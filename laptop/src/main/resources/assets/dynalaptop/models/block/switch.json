@@ -1,0 +1,94 @@
+{
+	"parent": "minecraft:block/block",
+	"textures": {
+		"particle": "dynalaptop:block/switch_side",
+		"side": "dynalaptop:block/switch_side",
+		"top": "dynalaptop:block/switch_top",
+		"lamp": "dynalaptop:block/switch_lamp"
+	},
+	"display": {
+		"gui": {
+			"rotation": [
+				30,
+				225,
+				0
+			],
+			"translation": [
+				0,
+				2,
+				0
+			],
+			"scale": [
+				0.85,
+				0.85,
+				0.85
+			]
+		}
+	},
+	"elements": [
+		{
+			"from": [
+				5,
+				0,
+				5
+			],
+			"to": [
+				11,
+				3,
+				11
+			],
+			"faces": {
+				"north": {
+					"texture": "#side"
+				},
+				"south": {
+					"texture": "#side"
+				},
+				"east": {
+					"texture": "#side"
+				},
+				"west": {
+					"texture": "#side"
+				},
+				"up": {
+					"texture": "#top"
+				},
+				"down": {
+					"texture": "#side"
+				}
+			}
+		},
+		{
+			"from": [
+				7,
+				3,
+				7
+			],
+			"to": [
+				9,
+				4,
+				9
+			],
+			"faces": {
+				"north": {
+					"texture": "#lamp"
+				},
+				"south": {
+					"texture": "#lamp"
+				},
+				"east": {
+					"texture": "#lamp"
+				},
+				"west": {
+					"texture": "#lamp"
+				},
+				"up": {
+					"texture": "#lamp"
+				},
+				"down": {
+					"texture": "#lamp"
+				}
+			}
+		}
+	]
+}

@@ -6,13 +6,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.dynacrown.dynalaptop.core.Desk;
 import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.Gear;
 import com.dynacrown.dynalaptop.core.PhoneLink;
 import com.dynacrown.dynalaptop.core.Place;
 import com.dynacrown.dynalaptop.core.Routers;
 import com.dynacrown.dynalaptop.core.Wire;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -20,6 +26,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -63,6 +70,13 @@ public final class DynaLaptop implements ModInitializer {
 	public static final ResourceKey<Item> ROUTER_ITEM_KEY = ResourceKey.create(Registries.ITEM, id("router"));
 	public static Block ROUTER;
 	public static Item ROUTER_ITEM;
+	/** The things that stand around a router, and the drive that carries files. */
+	public static Block PRINTER, SWITCH, SPEAKER, MONITOR;
+	/** The sixteen dyes in the game's own order; a laptop dyed with one is the block "<dye>_laptop". */
+	public static final String[] DYES = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+	public static final Block[] DYED = new Block[DYES.length];
+	public static Item USB_DRIVE;
+	public static final ResourceKey<Item> USB_KEY = ResourceKey.create(Registries.ITEM, id("usb_drive"));
 
 	/** How far from their laptop somebody may be, in blocks, before they are taken to have got up. */
 	private static final double REACH = 8;
@@ -91,14 +105,43 @@ public final class DynaLaptop implements ModInitializer {
 		LAPTOP_ITEM = Registry.register(BuiltInRegistries.ITEM, ITEM_KEY, new BlockItem(LAPTOP, new Item.Properties().setId(ITEM_KEY).useBlockDescriptionPrefix()));
 		ROUTER = Registry.register(BuiltInRegistries.BLOCK, ROUTER_KEY, new RouterBlock(BlockBehaviour.Properties.of().setId(ROUTER_KEY).strength(1.0f).noOcclusion()));
 		ROUTER_ITEM = Registry.register(BuiltInRegistries.ITEM, ROUTER_ITEM_KEY, new BlockItem(ROUTER, new Item.Properties().setId(ROUTER_ITEM_KEY).useBlockDescriptionPrefix()));
+		PRINTER = gear("printer", properties -> new GearBlock(Gear.PRINTER, new double[][] {{2, 0, 3, 14, 7, 13}, {4, 7, 9, 12, 11, 11}}, properties));
+		SWITCH = gear("switch", SwitchBlock::new);
+		SPEAKER = gear("speaker", properties -> new GearBlock(Gear.SPEAKER, new double[][] {{4, 0, 4, 12, 12, 12}}, properties));
+		MONITOR = gear("monitor", properties -> new GearBlock(Gear.MONITOR, new double[][] {{5, 0, 6, 11, 1, 10}, {7, 1, 7, 9, 4, 9}, {1, 4, 7, 15, 14, 9}}, properties));
+		for (int i = 0; i < DYES.length; i++) DYED[i] = gear(DYES[i] + "_laptop", LaptopBlock::new);
+		USB_DRIVE = Registry.register(BuiltInRegistries.ITEM, USB_KEY, new Item(new Item.Properties().setId(USB_KEY).stacksTo(1)));
 		CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(output -> {
 			output.accept(LAPTOP_ITEM);
 			output.accept(ROUTER_ITEM);
+			for (Block block : new Block[] {PRINTER, SWITCH, SPEAKER, MONITOR}) output.accept(block.asItem());
+			output.accept(USB_DRIVE);
+			for (Block block : DYED) output.accept(block.asItem());
 		});
 
 		PayloadTypeRegistry.serverboundPlay().register(LaptopPackets.ToServer.TYPE, LaptopPackets.ToServer.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(LaptopPackets.ToClient.TYPE, LaptopPackets.ToClient.CODEC);
 
+		// "/laptop unlock <player>" takes the password off a desk: for an operator, or from the server's own console.
+		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(Commands.literal("laptop")
+				.then(Commands.literal("unlock").then(Commands.argument("player", StringArgumentType.word()).executes(c -> {
+					ServerPlayer asking = null;
+					try {
+						asking = c.getSource().getPlayerOrException();
+					} catch (CommandSyntaxException e) {
+						// The console asks: it may.
+					}
+					String name = StringArgumentType.getString(c, "player");
+					Desks d = desks;
+					MinecraftServer s = running;
+					String says;
+					if (d == null || s == null) says = "No world runs.";
+					else if (asking != null && !McGear.admin(s, asking)) says = "Only an operator takes a password off a desk.";
+					else says = d.unlockDesk(name) ? "The desk of " + name + " has no password now." : "No desk of a player named " + name + " is known here.";
+					if (asking != null) asking.sendSystemMessage(Component.literal(says));
+					else LOGGER.info(says);
+					return 1;
+				})))));
 		ServerLifecycleEvents.SERVER_STARTING.register(DynaLaptop::starting);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			Desks last = desks;
@@ -126,6 +169,26 @@ public final class DynaLaptop implements ModInitializer {
 			context.server().execute(() -> fromScreen(player, text));
 		});
 		ServerTickEvents.END_SERVER_TICK.register(DynaLaptop::tick);
+	}
+
+	/** Registers a block of this mod (a thing that stands around a router, a dyed laptop), and the item that puts it down. */
+	private static Block gear(String name, java.util.function.Function<BlockBehaviour.Properties, Block> make) {
+		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id(name));
+		Block block = Registry.register(BuiltInRegistries.BLOCK, key, make.apply(BlockBehaviour.Properties.of().setId(key).strength(1.0f).noOcclusion()));
+		ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id(name));
+		Registry.register(BuiltInRegistries.ITEM, itemKey, new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
+		return block;
+	}
+
+	/** The world a place is in, or null when it is not there (any more). */
+	private static ServerLevel level(Place place) {
+		MinecraftServer s = running;
+		Identifier id = s == null || place == null ? null : Identifier.tryParse(place.world());
+		return id == null ? null : s.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+	}
+
+	private static BlockPos pos(Place place) {
+		return new BlockPos(place.x(), place.y(), place.z());
 	}
 
 	private static void starting(MinecraftServer server) {
@@ -163,6 +226,90 @@ public final class DynaLaptop implements ModInitializer {
 			@Override
 			public List<String> world(UUID reader) {
 				return worldNow(reader);
+			}
+
+			@Override
+			public String printBook(UUID who, Place printer, String title, List<String> pages) {
+				ServerPlayer p = player(who);
+				ServerLevel level = level(printer);
+				return p == null || level == null ? "The printer cannot be reached." : McGear.printBook(p, level, pos(printer), title, pages);
+			}
+
+			@Override
+			public String printMap(UUID who, Place printer, String title, byte[] colours) {
+				ServerPlayer p = player(who);
+				ServerLevel level = level(printer);
+				return p == null || level == null ? "The printer cannot be reached." : McGear.printMap(p, level, pos(printer), title, colours);
+			}
+
+			@Override
+			public void power(Place node, boolean on) {
+				ServerLevel level = level(node);
+				if (level != null) McGear.power(level, pos(node), on);
+			}
+
+			@Override
+			public void note(Place at, int note) {
+				ServerLevel level = level(at);
+				if (level != null) McGear.note(level, pos(at), note);
+			}
+
+			@Override
+			public List<Desks.Box> boxes(Place centre, int range) {
+				ServerLevel level = level(centre);
+				return level == null ? List.of() : McGear.boxes(level, centre.world(), centre, range);
+			}
+
+			@Override
+			public void glow(Place box) {
+				ServerLevel level = level(box);
+				if (level != null) McGear.glow(level, pos(box));
+			}
+
+			@Override
+			public long[] sky(UUID reader) {
+				ServerPlayer p = player(reader);
+				return p == null ? null : McGear.sky(p);
+			}
+
+			@Override
+			public int carried(UUID who, String item) {
+				ServerPlayer p = player(who);
+				return p == null ? 0 : McGear.carried(p, item);
+			}
+
+			@Override
+			public boolean take(UUID who, String item, int n) {
+				ServerPlayer p = player(who);
+				return p != null && McGear.take(p, item, n);
+			}
+
+			@Override
+			public void give(UUID who, String item, int n) {
+				ServerPlayer p = player(who);
+				if (p != null) McGear.give(p, item, n);
+			}
+
+			@Override
+			public boolean admin(UUID who) {
+				ServerPlayer p = player(who);
+				MinecraftServer s = running;
+				return p != null && s != null && McGear.admin(s, p);
+			}
+
+			@Override
+			public List<String> usb(UUID who) {
+				ServerPlayer p = player(who);
+				return p == null ? null : McGear.usb(p);
+			}
+
+			@Override
+			public boolean usb(UUID who, List<String> lines) {
+				ServerPlayer p = player(who);
+				if (p == null) return false;
+				List<String> names = new ArrayList<>();
+				for (Desk.File f : Desk.files(lines)) names.add(f.name());
+				return McGear.usb(p, lines, names);
 			}
 		}, System::currentTimeMillis);
 		if (PhoneLink.start(desks)) LOGGER.info("Dyna Laptop found the Pocket Phone: Dyna Cloud sign-in and the shared drive are on");
@@ -223,6 +370,29 @@ public final class DynaLaptop implements ModInitializer {
 	static void routerRemoved(Level level, BlockPos pos) {
 		Desks d = desks;
 		if (d != null) d.routerRemoved(place(level, pos));
+	}
+
+	/** A player put a printer, a switch, a speaker or a monitor down: it is theirs. */
+	static void gearPlaced(Level level, BlockPos pos, String kind, Player player) {
+		Desks d = desks;
+		if (d == null) return;
+		d.seen(player.getUUID(), player.getScoreboardName());
+		d.gearPlaced(place(level, pos), kind, player.getUUID(), player.getScoreboardName());
+	}
+
+	static void gearRemoved(Level level, BlockPos pos) {
+		Desks d = desks;
+		if (d != null) d.gearRemoved(place(level, pos));
+	}
+
+	/** A right click on such a thing: what it is and whose. One that no player put down belongs to whoever touches it first. */
+	static void gearUsed(Level level, BlockPos pos, String kind, Player player) {
+		Desks d = desks;
+		if (d == null || !(player instanceof ServerPlayer p)) return;
+		Place place = place(level, pos);
+		if (d.gear().at(place) == null) gearPlaced(level, pos, kind, player);
+		String says = d.gearSays(place);
+		if (says != null) p.sendSystemMessage(Component.literal(says));
 	}
 
 	/** A right click on a router: whose it is. One that no player put down (a command did) belongs to whoever touches it first. */
@@ -337,6 +507,18 @@ public final class DynaLaptop implements ModInitializer {
 			}
 		}
 		if (gone != null) for (Place place : gone) d.routerRemoved(place);
+		gone = null;
+		for (Gear.Device g : d.gear().all()) {
+			Identifier id = Identifier.tryParse(g.place.world());
+			ServerLevel level = id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+			if (level == null) continue;
+			BlockPos pos = new BlockPos(g.place.x(), g.place.y(), g.place.z());
+			if (level.isLoaded(pos) && !(level.getBlockState(pos).getBlock() instanceof GearBlock)) {
+				if (gone == null) gone = new ArrayList<>();
+				gone.add(g.place);
+			}
+		}
+		if (gone != null) for (Place place : gone) d.gearRemoved(place);
 	}
 
 	/** For the test in the game: how many players sit at a laptop. */

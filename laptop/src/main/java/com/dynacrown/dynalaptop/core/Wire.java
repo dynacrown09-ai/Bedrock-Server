@@ -28,6 +28,14 @@ public final class Wire {
 	public static final String NET = "net", JOIN = "join", LEAVE = "leave", RNAME = "rname", RPASS = "rpass", KICK = "kick", SEAT = "seat", STAND = "stand", GO = "go", TURN = "turn", BOT = "bot", WIPE = "wipe", WEB = "web";
 	/** The longest password of a router, line of chat and address; the side of a router's board in dots. */
 	public static final int PASS = 32, SAY_CHARS = 120, URL = 80, BOARD_SIDE = 32;
+	/**
+	 * The things around a router and the newer apps. Both ways: the screen asks with the word, the
+	 * server answers with the same word and what it knows.
+	 */
+	public static final String GEAR = "gear", SW = "sw", GNAME = "gname", PRINT = "print", USB = "usb", TUNE = "tune", STOCK = "stock", GLOW = "glow", SKY = "sky", BANK = "bank", NEWS = "news",
+			LOCK = "lock", UNLOCK = "unlock", WID = "wid", PIN = "pin", PING = "ping";
+	/** The files a USB drive holds, the notes pinned to a desktop, the rows a search of the chests shows. */
+	public static final int USB_FILES = 8, PINS = 3, STOCK_ROWS = 14;
 	public static final String SAVE = "save", DELETE = "delete", RENAME = "rename", INSTALL = "install", REMOVE = "remove", SEND = "send", READ = "read", SET = "set", CLOSE = "close", LID = "lid";
 
 	private Wire() {

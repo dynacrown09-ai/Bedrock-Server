@@ -1,0 +1,62 @@
+{
+	"parent": "minecraft:block/block",
+	"textures": {
+		"particle": "dynalaptop:block/speaker_side",
+		"side": "dynalaptop:block/speaker_side",
+		"front": "dynalaptop:block/speaker_front",
+		"top": "dynalaptop:block/speaker_top"
+	},
+	"display": {
+		"gui": {
+			"rotation": [
+				30,
+				225,
+				0
+			],
+			"translation": [
+				0,
+				2,
+				0
+			],
+			"scale": [
+				0.85,
+				0.85,
+				0.85
+			]
+		}
+	},
+	"elements": [
+		{
+			"from": [
+				4,
+				0,
+				4
+			],
+			"to": [
+				12,
+				12,
+				12
+			],
+			"faces": {
+				"north": {
+					"texture": "#front"
+				},
+				"south": {
+					"texture": "#side"
+				},
+				"east": {
+					"texture": "#side"
+				},
+				"west": {
+					"texture": "#side"
+				},
+				"up": {
+					"texture": "#top"
+				},
+				"down": {
+					"texture": "#side"
+				}
+			}
+		}
+	]
+}

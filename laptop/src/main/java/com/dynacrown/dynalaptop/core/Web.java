@@ -37,11 +37,38 @@ public final class Web {
 
 	/** The title and the lines of the page at that address. {@code world} is what the server knows of its world just now. */
 	public static String[] page(String address, String reader, String router, List<String> world, long now) {
+		return page(address, reader, router, world, now, List.of());
+	}
+
+	/** As above, with what the operators have announced, for servertrends.com. */
+	public static String[] page(String address, String reader, String router, List<String> world, long now, List<News.Post> news) {
 		String a = address(address);
+		if (a.equals("craftapp.com") || a.equals("craftapp") || a.equals("craft.dyna")) {
+			return new String[] {"CraftApp", "# CraftApp\nWhat a player looks up again and again.\n---\n[Brewing: every potion and what makes it](craftapp.com/brewing)\n"
+					+ "[Trades: what the villagers take and give](craftapp.com/trades)\n[Anvil: what it costs, and why](craftapp.com/anvil)\n---\nThe CraftApp in the DynaOS Store has these pages and a calculator for the anvil.\n[Home](home.dyna)"};
+		}
+		if (a.startsWith("craftapp.com/")) {
+			String text = Guide.page(a.substring("craftapp.com/".length()));
+			if (text != null) return new String[] {"CraftApp: " + a.substring("craftapp.com/".length()), text + "\n---\n[All of CraftApp](craftapp.com)\n[Home](home.dyna)"};
+		}
+		if (a.equals("servertrends.com") || a.equals("servertrends") || a.equals("news.dyna")) {
+			StringBuilder b = new StringBuilder("# Server Trends\nNews from the operators of this server.\n---\n");
+			if (news == null || news.isEmpty()) b.append("Nothing has been announced yet.\n");
+			else {
+				java.time.format.DateTimeFormatter when = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
+				for (int i = news.size() - 1; i >= 0; i--) {
+					News.Post post = news.get(i);
+					b.append("# ").append(post.title()).append('\n').append(post.body().isEmpty() ? "" : post.body() + "\n")
+							.append("By ").append(post.author()).append(", ").append(when.format(java.time.Instant.ofEpochMilli(post.time()).atZone(java.time.ZoneId.systemDefault()))).append("\n---\n");
+				}
+			}
+			b.append("[Read it again](servertrends.com)\n[Home](home.dyna)");
+			return new String[] {"Server Trends", b.toString()};
+		}
 		switch (a) {
 			case HOME, "home", "dyna" -> {
 				return new String[] {"Home", "# Welcome, " + reader + "\nYou are on the web through the router \"" + router + "\".\n---\n"
-						+ "[DynaTok: videos by the players of this server](dynatok.com)\n[World: the day, the weather and who is on](world.dyna)\n"
+						+ "[DynaTok: videos by the players of this server](dynatok.com)\n[World: the day, the weather and who is on](world.dyna)\n[Server Trends: news of this server](servertrends.com)\n[CraftApp: brewing, trades, the anvil](craftapp.com)\n"
 						+ "[Wiki: how the laptop, the router and the cloud work](wiki.dyna)\n[Jokes: one at a time](jokes.dyna)\n[About this browser](about.dyna)"};
 			}
 			case TOK, "dynatok", "dynatok.dyna", "tok.dyna" -> {
@@ -59,7 +86,7 @@ public final class Web {
 				return new String[] {"Jokes", "# Joke of the moment\n" + joke + "\n---\n[Another one](jokes.dyna)\n[Home](home.dyna)"};
 			}
 			case "wiki.dyna", "wiki" -> {
-				return new String[] {"Wiki", "# Dyna Wiki\n[The laptop](wiki.dyna/laptop)\n[The router](wiki.dyna/router)\n[Trails, the game](wiki.dyna/trails)\n[Dyna Cloud](wiki.dyna/cloud)\n---\n[Home](home.dyna)"};
+				return new String[] {"Wiki", "# Dyna Wiki\n[The laptop](wiki.dyna/laptop)\n[The router](wiki.dyna/router)\n[Trails, the game](wiki.dyna/trails)\n[Dyna Cloud](wiki.dyna/cloud)\n[Printer, switch, speaker, monitor, USB drive](wiki.dyna/gear)\n---\n[Home](home.dyna)"};
 			}
 			case "wiki.dyna/laptop" -> {
 				return new String[] {"Wiki: the laptop", "# The laptop\nCraft it with a glass pane on top, iron, redstone, iron in the middle and three iron ingots below. Right click sits you down; sneak and right click only moves the lid.\n"
@@ -77,6 +104,14 @@ public final class Web {
 			case "wiki.dyna/cloud" -> {
 				return new String[] {"Wiki: Dyna Cloud", "# Dyna Cloud\nThe account of your Pocket Phone. Sign in with its password in the Cloud app of a laptop, and your laptop's files are on your phone as well, in the app Dyna Drive.\n"
 						+ "What you write there is on the laptop the same moment.\n---\n[Back to the wiki](wiki.dyna)"};
+			}
+			case "wiki.dyna/gear" -> {
+				return new String[] {"Wiki: the things around a router", "# Around a router\nEach of these works within " + Routers.RANGE + " blocks of a router, for every laptop on it.\n"
+						+ "Printer: prints a saved note as a written book and a saved picture as a map. Either costs a sheet of paper; the print drops out of the printer.\n"
+						+ "Switch: gives redstone beside it a signal. Turn it in the Smart Home app or with \"switch\" in the Terminal.\n"
+						+ "Speaker: plays what Dynafy plays. With no speaker the laptops play it themselves.\n"
+						+ "Monitor: a laptop within two blocks of one has a larger screen.\n"
+						+ "USB drive: hold it when you sit down and Files shows it. It carries eight files to any laptop, on any server, and can be given away.\n---\n[Back to the wiki](wiki.dyna)"};
 			}
 			case "about.dyna", "about" -> {
 				return new String[] {"About", "# Dyna Browser\nA small browser for a small web. Its sites live on this server; the router carries them.\nType an address above and press Enter.\n---\n[Home](home.dyna)"};

@@ -15,6 +15,8 @@ import java.util.concurrent.Executors;
 import javax.imageio.ImageIO;
 
 import com.dynacrown.dynalaptop.core.Desk;
+import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.Gear;
 import com.dynacrown.dynalaptop.core.Wire;
 import com.dynacrown.dynalaptop.ui.Os;
 import com.sun.net.httpserver.HttpExchange;
@@ -47,6 +49,22 @@ public final class PreviewServer {
 			sim.sit("Steve", Sim.at(2, 2));
 			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.RPASS, sim.desks.routers().at(Sim.at(0, 12)).key(), "creeper"));
 			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.JOIN, home, ""));
+			// The things around the router, and a world to use them on: chests, a sky, a pocket, a drive in the hand.
+			sim.admins.add("You");
+			sim.gear("You", Gear.SWITCH, Sim.at(6, -2));
+			sim.gear("You", Gear.SWITCH, Sim.at(-4, 3));
+			sim.gear("You", Gear.PRINTER, Sim.at(1, 2));
+			sim.gear("You", Gear.SPEAKER, Sim.at(5, 5));
+			sim.gear("Steve", Gear.SPEAKER, Sim.at(-5, 5));
+			sim.paper.put("You", 16);
+			sim.chests.add(new Desks.Box(Sim.at(6, 1), "Chest", new java.util.LinkedHashMap<>(java.util.Map.of("Iron Ingot", 87, "Oak Planks", 64, "Bread", 12))));
+			sim.chests.add(new Desks.Box(Sim.at(-3, 7), "Barrel", new java.util.LinkedHashMap<>(java.util.Map.of("Iron Pickaxe", 2, "Torch", 40, "Cobblestone", 192))));
+			sim.chests.add(new Desks.Box(Sim.at(10, -8), "Chest", new java.util.LinkedHashMap<>(java.util.Map.of("Raw Iron", 31, "Coal", 50))));
+			sim.chests.add(new Desks.Box(Sim.at(2, -9), "Shulker Box", new java.util.LinkedHashMap<>(java.util.Map.of("Diamond", 9, "Emerald", 22))));
+			sim.sky = new long[] {24000L * 11 + 7300, 0, 0, 9600, 40000};
+			sim.pockets.put("You/diamond", 14);
+			sim.pockets.put("You/emerald", 40);
+			sim.drives.put("You", new java.util.ArrayList<>());
 			os = sim.sit("You", HERE);
 			sim.desks.received(Sim.id("You"), "You", Wire.join(Wire.RNAME, home, "Home Wi-Fi"));
 			steve("Welcome", "Hello! I am Steve, the other player on this little server.\nWrite to me and I will answer.\n\nYour router is two blocks from this laptop: join \"Home Wi-Fi\" in Network, then try the Browser, Trails, and the Chat from the Market. I am on it, too.");

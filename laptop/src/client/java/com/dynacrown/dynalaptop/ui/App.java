@@ -81,6 +81,15 @@ abstract class App {
 			case "term" -> new TermApp(os);
 			case "sweeper" -> new SweeperApp(os);
 			case "slide" -> new SlideApp(os);
+			case "tasks" -> new TaskApp(os);
+			case "home" -> new HomeApp(os);
+			case "dynafy" -> new DynafyApp(os);
+			case "craft" -> new CraftApp(os);
+			case "stock" -> new StockApp(os);
+			case "radar" -> new RadarApp(os);
+			case "bank" -> new BankApp(os);
+			case "news" -> new NewsApp(os);
+			case "skin" -> new SkinApp(os);
 			default -> new SettingsApp(os);
 		};
 	}

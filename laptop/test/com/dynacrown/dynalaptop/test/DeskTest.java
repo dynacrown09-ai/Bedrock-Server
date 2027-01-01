@@ -8,6 +8,12 @@ import java.util.UUID;
 import com.dynacrown.dynalaptop.core.Desk;
 import com.dynacrown.dynalaptop.core.Arena;
 import com.dynacrown.dynalaptop.core.Desks;
+import com.dynacrown.dynalaptop.core.Gear;
+import com.dynacrown.dynalaptop.core.Guide;
+import com.dynacrown.dynalaptop.core.News;
+import com.dynacrown.dynalaptop.core.Print;
+import com.dynacrown.dynalaptop.core.Sky;
+import com.dynacrown.dynalaptop.core.Tunes;
 import com.dynacrown.dynalaptop.core.Place;
 import com.dynacrown.dynalaptop.core.Routers;
 import com.dynacrown.dynalaptop.core.Web;
@@ -573,7 +579,7 @@ public final class DeskTest {
 		check("browser: without a network it says so (" + ann.state() + ")", ann.state().startsWith("at=home.dyna title=No network waiting=false"));
 		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.JOIN, r.key(), ""));
 		click(ann, "home");
-		check("browser: on a router the home page comes, with its links (" + ann.state() + ")", ann.state().equals("at=home.dyna title=Home waiting=false guest=false links=5 back=0"));
+		check("browser: on a router the home page comes, with its links (" + ann.state() + ")", ann.state().equals("at=home.dyna title=Home waiting=false guest=false links=7 back=0"));
 		click(ann, "l:1");
 		check("browser: a link opens its page; the server writes what it knows of its world (" + ann.state() + ")", ann.state().startsWith("at=world.dyna title=World") && sim.sent.get(sim.sent.size() - 1).contains("Clear sky"));
 		click(ann, "back");
@@ -691,11 +697,17 @@ public final class DeskTest {
 		Sim sim = new Sim(dir);
 		Os ann = sim.sit("Ann");
 		click(ann, "app:market");
-		for (String app : Desk.OPTIONAL) click(ann, "get:" + app);
-		check("market: all seven apps can be taken (" + sim.desks.desk(Sim.id("Ann")).installed + ")", sim.desks.desk(Sim.id("Ann")).installed.size() == 7 && Desk.OPTIONAL.size() == 7);
+		check("market: fifteen apps, eight to a page (" + ann.state() + ")", ann.state().equals("page=1 of 2") && ann.place("get:calc") != null && ann.place("get:home") != null && ann.place("get:dynafy") == null);
+		for (String app : Desk.OPTIONAL) {
+			if (ann.place("get:" + app) == null) click(ann, "next");
+			click(ann, "get:" + app);
+		}
+		check("market: all fifteen apps can be taken (" + sim.desks.desk(Sim.id("Ann")).installed + ")", sim.desks.desk(Sim.id("Ann")).installed.size() == 15 && Desk.OPTIONAL.size() == 15 && ann.state().equals("page=2 of 2"));
+		click(ann, "next");
+		check("market: after the last page the first comes again (" + ann.state() + ")", ann.state().equals("page=1 of 2"));
 		click(ann, "x");
 		ImageSurface full = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
-		check("desktop: seventeen icons fit, with few enough rectangles for the game (" + full.fills + ")", ann.place("app:slide") != null && ann.place("app:slide")[1] < 220 && full.fills < 1500);
+		check("desktop: twenty-six icons fit, with few enough rectangles for the game (" + full.fills + ")", ann.place("app:skin") != null && ann.place("app:skin")[1] < 220 && ann.place("app:skin")[0] < 330 && full.fills < 1500);
 		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "List", "bread\nmilk"));
 		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.SAVE, Desk.PICTURE, "Dot", picture(16, 3)));
 		click(ann, "app:term");
@@ -759,6 +771,489 @@ public final class DeskTest {
 		check("slide: Enter begins again", ann.state().startsWith("score=0 over=false"));
 	}
 
+	private static void lock(Path dir) {
+		Sim sim = new Sim(dir);
+		UUID annId = Sim.id("Ann");
+		Os ann = sim.sit("Ann");
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "Secret", "the diamonds are under the bed"));
+		click(ann, "app:settings");
+		click(ann, "f:pass");
+		type(ann, "abc");
+		click(ann, "lock");
+		check("lock: a password of three letters is refused (" + ann.toast() + ")", !ann.hasLock() && ann.toast().contains("4 characters"));
+		type(ann, "hunter2");
+		key(ann, Os.Key.ENTER);
+		check("lock: the desk gets a password (" + ann.toast() + " / " + ann.state() + ")", ann.hasLock() && sim.desks.desk(annId).locked() && ann.state().equals("widgets=3 lock=true"));
+		String kept = sim.desks.desk(annId).toText();
+		check("lock: the password is not kept as it was typed", !kept.contains("hunter2") && kept.contains("lock\t"));
+		ann.key(Os.Key.ESCAPE);
+		ann.key(Os.Key.ESCAPE);
+
+		Sim again = new Sim(dir);
+		ann = again.sit("Ann");
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("lock: the next time the desk shows only its lock: no files, no apps, no mail", ann.locked() && ann.files().isEmpty() && ann.place("app:files") == null && ann.place("unlock") != null && ann.owner().equals("Ann"));
+		boolean leaked = false;
+		for (String line : again.sent) if (line.contains("diamonds")) leaked = true;
+		check("lock: nothing of the desk was sent to the screen", !leaked);
+		again.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "Sneak", "x"));
+		again.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "snake"));
+		again.desks.received(annId, "Ann", Wire.join(Wire.LOCK, "set", ""));
+		check("lock: a screen that asks for more than the lock gets nothing done", !again.desks.desk(annId).files.containsKey("sneak") && again.desks.desk(annId).installed.isEmpty() && again.desks.desk(annId).locked());
+		type(ann, "hunter3");
+		key(ann, Os.Key.ENTER);
+		check("lock: a wrong password does not open it (" + ann.toast() + ")", ann.locked() && ann.toast().equals("That is not the password. 4 tries left."));
+		type(ann, "hunter2");
+		click(ann, "unlock");
+		check("lock: the right one does, and the desk is all there", !ann.locked() && ann.files().containsKey("secret") && ann.place("app:files") != null);
+		ann.key(Os.Key.ESCAPE);
+
+		ann = again.sit("Ann");
+		for (int i = 0; i < 5; i++) {
+			type(ann, "wrong" + i);
+			key(ann, Os.Key.ENTER);
+		}
+		check("lock: five wrong passwords and it waits (" + ann.toast() + ")", ann.toast().equals("Too many wrong passwords. Wait 30 seconds."));
+		type(ann, "hunter2");
+		key(ann, Os.Key.ENTER);
+		check("lock: while it waits even the right one is not looked at (" + ann.toast() + ")", ann.locked() && ann.toast().startsWith("Too many wrong passwords. Wait "));
+		again.time += 31_000;
+		type(ann, "hunter2");
+		key(ann, Os.Key.ENTER);
+		check("lock: after the wait the right one opens it", !ann.locked());
+		ann.key(Os.Key.ESCAPE);
+
+		// Bob has his own desk at the same laptop: no lock, his own files.
+		Os bob = again.sit("Bob");
+		check("lock: another player at the same laptop has a desk of their own, unlocked", !bob.locked() && bob.files().isEmpty() && bob.owner().equals("Bob"));
+		again.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.LOCK, "reset", "Ann"));
+		check("lock: only an operator takes somebody's password away (" + bob.toast() + ")", again.desks.desk(annId).locked() && bob.toast().contains("operator"));
+		again.admins.add("Bob");
+		again.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.LOCK, "reset", "Ann"));
+		check("lock: an operator does (" + bob.toast() + ")", !again.desks.desk(annId).locked() && bob.toast().equals("Ann's desk has no password now."));
+		again.desks.received(annId, "Ann", Wire.join(Wire.CLOSE));
+		ann = again.sit("Ann");
+		check("lock: and the desk opens at once again", !ann.locked() && !ann.hasLock());
+		click(ann, "app:settings");
+		click(ann, "f:pass");
+		type(ann, "moat");
+		click(ann, "lock");
+		check("lock: the command of the server takes it off as well", ann.hasLock() && again.desks.unlockDesk("ann") && !again.desks.desk(annId).locked() && !again.desks.unlockDesk("nobody"));
+	}
+
+	private static void widgets(Path dir) {
+		Sim sim = new Sim(dir);
+		UUID annId = Sim.id("Ann");
+		Os ann = sim.sit("Ann");
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("widgets: a new desk shows the clock, and no calculator", ann.widgets() == 3 && ann.place("wid:clock") != null && ann.place("sum:7") == null);
+		click(ann, "app:notes");
+		click(ann, "f:name");
+		type(ann, "Shopping");
+		click(ann, "f:body");
+		type(ann, "bread, milk and a saddle");
+		click(ann, "pin");
+		check("widgets: Pin in Notes saves the note and pins it (" + ann.toast() + ")", ann.pins().equals(List.of("shopping")) && ann.files().containsKey("shopping") && ann.toast().contains("pinned"));
+		ann.key(Os.Key.ESCAPE);
+		ImageSurface desk = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("widgets: the note is on the wallpaper, with its words", ann.place("note:shopping") != null && desk.said.contains("Shopping") && desk.said.toString().contains("bread, milk"));
+		click(ann, "note:shopping");
+		check("widgets: a click on it opens it in Notes (" + ann.state() + ")", ann.windows().equals(List.of("notes")) && ann.state().equals("Shopping|bread, milk and a saddle"));
+		ann.key(Os.Key.ESCAPE);
+		for (String n : new String[] {"B", "C", "D"}) {
+			sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.NOTE, n, "x"));
+			sim.desks.received(annId, "Ann", Wire.join(Wire.PIN, n, "1"));
+		}
+		check("widgets: three notes can be pinned, not four (" + ann.toast() + ")", ann.pins().size() == 3 && ann.toast().startsWith("Three notes"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.PICTURE, "Dot", picture(16, 3)));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PIN, "C", "0"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PIN, "Dot", "1"));
+		check("widgets: a picture is not pinned (" + ann.toast() + ")", ann.pins().equals(List.of("shopping", "b")));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.DELETE, "B"));
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("widgets: a pinned note that is deleted is gone from the wallpaper", ann.place("note:b") == null && ann.place("note:shopping") != null);
+		click(ann, "app:settings");
+		click(ann, "wid:" + Desk.SUMS);
+		click(ann, "wid:" + Desk.CLOCK);
+		ann.key(Os.Key.ESCAPE);
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("widgets: Settings turns them on and off (" + ann.widgets() + ")", ann.widgets() == (Desk.STICKIES | Desk.SUMS) && ann.place("wid:clock") == null && ann.place("sum:7") != null);
+		for (String k : new String[] {"1", "2", "*", "1", "2", "-", "4", "="}) click(ann, "sum:" + k);
+		check("widgets: the small calculator counts (" + ann.sums() + ")", ann.sums().equals("140"));
+		for (String k : new String[] {"/", "0", "="}) click(ann, "sum:" + k);
+		check("widgets: and divides nothing by nought (" + ann.sums() + ")", ann.sums().equals("Cannot"));
+		click(ann, "unpin:shopping");
+		check("widgets: the x on a note takes it off the wallpaper; the file stays", ann.pins().isEmpty() && ann.files().containsKey("shopping"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PIN, "Shopping", "1"));
+		sim.desks.flush();
+		Os later = new Sim(dir).sit("Ann");
+		check("widgets: the desk remembers them", later.widgets() == (Desk.STICKIES | Desk.SUMS) && later.pins().equals(List.of("shopping")));
+	}
+
+	private static void gear(Path dir) {
+		Sim sim = new Sim(dir);
+		UUID annId = Sim.id("Ann");
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "Rules", "No griefing.\nBe kind."));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.PICTURE, "Flag", picture(16, 5)));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PRINT, "Rules"));
+		check("printer: without a network it says so (" + ann.toast() + ")", sim.printed.isEmpty() && ann.toast().contains("on no network"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.JOIN, r.key(), ""));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PRINT, "Rules"));
+		check("printer: without a printer in the router's reach it says so (" + ann.toast() + ")", sim.printed.isEmpty() && ann.toast().startsWith("No printer within 24 blocks"));
+		sim.gear("Ann", Gear.PRINTER, Sim.at(0, 30));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.PRINT, "Rules"));
+		check("printer: one that stands too far from the router is not reached", sim.printed.isEmpty());
+		sim.gear("Ann", Gear.PRINTER, Sim.at(3, 3));
+		click(ann, "app:files");
+		click(ann, "row:0");
+		click(ann, "print");
+		check("printer: Print in Files prints a note as a book (" + sim.printed + " / " + ann.toast() + ")", sim.printed.equals(List.of("book|Ann|Rules|1|No griefing.\nBe kind.")) && ann.toast().equals("Printed \"Rules\" on Printer 2.")
+				&& sim.paper.get("Ann") == 2);
+		click(ann, "row:1");
+		click(ann, "print");
+		check("printer: and a picture as a map, 128 dots a side (" + sim.printed + ")", sim.printed.size() == 2 && sim.printed.get(1).equals("map|Ann|Flag|16384|1"));
+		sim.paper.put("Ann", 0);
+		click(ann, "print");
+		check("printer: a print costs a sheet of paper (" + ann.toast() + ")", sim.printed.size() == 2 && ann.toast().equals("A print costs a sheet of paper, and you carry none."));
+		sim.paper.put("Ann", 5);
+		ann.key(Os.Key.ESCAPE);
+		click(ann, "app:notes");
+		click(ann, "f:name");
+		type(ann, "Sign");
+		click(ann, "f:body");
+		type(ann, "x".repeat(700));
+		click(ann, "print");
+		check("printer: Print in Notes saves and prints; a long note takes more pages (" + sim.printed.get(sim.printed.size() - 1).substring(0, 20) + ")", sim.printed.size() == 3 && sim.printed.get(2).startsWith("book|Ann|Sign|4|")
+				&& ann.files().containsKey("sign"));
+		ann.key(Os.Key.ESCAPE);
+		byte[] map = Print.map(picture(32, 3));
+		check("printer: a picture's colours become the colours a map has", map != null && map.length == 128 * 128 && map[0] == map[16383] && map[0] != 0 && Print.map("16:zz") == null && Print.pages("").isEmpty()
+				&& Print.pages("a\n".repeat(30)).size() == 3);
+
+		// The switch, and the Smart Home app.
+		sim.gear("Ann", Gear.SWITCH, Sim.at(4, 0));
+		sim.gear("Bob", Gear.SWITCH, Sim.at(-4, 0));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "home"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "term"));
+		click(ann, "app:home");
+		check("home: the things around the router are listed, not the printer out of reach (" + ann.state() + ")", ann.state().equals("things=3 switch:Switch 1=off switch:Switch 2=off printer:Printer 2"));
+		click(ann, "sw:0");
+		check("home: a click turns a switch on: redstone beside it gets its signal (" + ann.state() + ")", Boolean.TRUE.equals(sim.powered.get(Sim.at(4, 0))) && ann.state().contains("switch:Switch 1=on") && ann.state().contains("Switch 2=off"));
+		click(ann, "row:0");
+		for (int i = 0; i < 10; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "Gate");
+		click(ann, "name");
+		check("home: its owner names it (" + ann.state() + ")", ann.state().contains("switch:Gate=on"));
+		click(ann, "row:1");
+		type(ann, "!");
+		click(ann, "name");
+		check("home: the owner of the router names what others put there, too (" + ann.state() + ")", ann.state().contains("switch:Switch 2!=off"));
+		Os bob = sim.sit("Bob", Sim.at(2, 2));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, r.key(), ""));
+		Gear.Device gate = sim.desks.gear().at(Sim.at(4, 0));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.GNAME, gate.key(), "Mine"));
+		check("home: somebody else does not (" + bob.toast() + ")", gate.name.equals("Gate") && bob.toast().equals("Only Ann, who put it there, names it."));
+		sim.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.SW, gate.key(), "0"));
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("home: everybody on the router turns its switches, and every screen sees it (" + ann.state() + ")", Boolean.FALSE.equals(sim.powered.get(Sim.at(4, 0))) && ann.state().contains("switch:Gate=off"));
+		ann.key(Os.Key.ESCAPE);
+		click(ann, "app:term");
+		type(ann, "switch gate on");
+		key(ann, Os.Key.ENTER);
+		check("terminal: switch <name> on turns it (" + ann.state() + ")", ann.state().equals("Gate -> on") && Boolean.TRUE.equals(sim.powered.get(Sim.at(4, 0))));
+		type(ann, "switch");
+		key(ann, Os.Key.ENTER);
+		check("terminal: switch alone lists them (" + ann.state() + ")", ann.state().equals("off  Switch 2!  at -4 64 0"));
+		type(ann, "print rules");
+		key(ann, Os.Key.ENTER);
+		check("terminal: print sends a file to the printer", sim.printed.size() == 4 && ann.state().equals("sent Rules to the printer"));
+		ann.key(Os.Key.ESCAPE);
+		sim.desks.gearRemoved(Sim.at(4, 0));
+		click(ann, "app:home");
+		check("home: a switch that is broken is gone from the screens (" + ann.state() + ")", ann.state().equals("things=2 switch:Switch 2!=off printer:Printer 2") && sim.desks.gear().at(Sim.at(4, 0)) == null);
+		ann.key(Os.Key.ESCAPE);
+		check("gear: a right click says what it is (" + sim.desks.gearSays(Sim.at(-4, 0)) + ")", sim.desks.gearSays(Sim.at(-4, 0)).startsWith("Switch 2! of Bob. On the network \"Ann's Wi-Fi\". It is off."));
+
+		// The monitor.
+		check("monitor: without one the screen is as it was", !ann.big());
+		sim.gear("Ann", Gear.MONITOR, Sim.at(2, 1));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.CLOSE));
+		ann = sim.sit("Ann", Sim.at(1, 0));
+		Sim.draw(ann, 640, 360, -1, -1, Sim.clock);
+		int[] large = ann.size();
+		Os far = sim.sit("Cid", Sim.at(9, 9));
+		Sim.draw(far, 640, 360, -1, -1, Sim.clock);
+		check("monitor: a laptop beside a monitor has a larger screen (" + large[0] + "x" + large[1] + "), one farther away has not (" + far.size()[0] + "x" + far.size()[1] + ")",
+				ann.big() && large[0] == 560 && large[1] == 320 && !far.big() && far.size()[0] == 420 && far.size()[1] == 236);
+
+		// Dynafy.
+		sim.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "dynafy"));
+		sim.notes.clear();
+		click(ann, "app:dynafy");
+		check("dynafy: nothing plays at first (" + ann.state() + ")", ann.state().equals("tune=-1 by= speakers=0"));
+		click(ann, "play:1");
+		sim.tick(40);
+		check("dynafy: with no speaker the tune sounds at the laptops on the router (" + sim.notes.size() + " notes, " + ann.state() + ")", ann.state().equals("tune=1 by=Ann speakers=0") && sim.notes.size() >= 3
+				&& sim.notes.stream().anyMatch(n -> n.startsWith("1 64 0:")) && sim.notes.stream().anyMatch(n -> n.startsWith("2 64 2:")) && sim.notes.stream().noneMatch(n -> n.startsWith("9 64 9:")));
+		sim.gear("Ann", Gear.SPEAKER, Sim.at(6, 6));
+		sim.notes.clear();
+		sim.tick(40);
+		check("dynafy: with a speaker it sounds there, and only there (" + ann.state() + ")", ann.state().equals("tune=1 by=Ann speakers=1") && !sim.notes.isEmpty() && sim.notes.stream().allMatch(n -> n.startsWith("6 64 6:")));
+		check("dynafy: everybody on the router sees what plays", bob.tuneNow() == 1);
+		click(ann, "stop");
+		sim.notes.clear();
+		sim.tick(40);
+		check("dynafy: Stop stops it (" + ann.state() + ")", ann.state().startsWith("tune=-1") && sim.notes.isEmpty());
+		click(ann, "play:5");
+		sim.tick(Tunes.ALL.get(5).ticks() + 40);
+		check("dynafy: a tune ends by itself (" + ann.state() + ")", ann.state().startsWith("tune=-1") && sim.notes.size() > 20);
+		boolean inRange = true;
+		for (Tunes.Tune t : Tunes.ALL) for (int n : t.notes()) if (n < -1 || n > 24) inRange = false;
+		check("dynafy: seven tunes, every note one a note block has", Tunes.ALL.size() == 7 && inRange);
+		ann.key(Os.Key.ESCAPE);
+
+		// The chests.
+		sim.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "stock"));
+		sim.chests.add(new Desks.Box(Sim.at(3, -2), "Chest", new java.util.LinkedHashMap<>(java.util.Map.of("Iron Ingot", 40, "Oak Planks", 12))));
+		sim.chests.add(new Desks.Box(Sim.at(-5, 4), "Barrel", new java.util.LinkedHashMap<>(java.util.Map.of("Iron Pickaxe", 1))));
+		sim.chests.add(new Desks.Box(Sim.at(8, 8), "Chest", new java.util.LinkedHashMap<>()));
+		sim.chests.add(new Desks.Box(Sim.at(0, 60), "Chest", new java.util.LinkedHashMap<>(java.util.Map.of("Iron Block", 64))));
+		click(ann, "app:stock");
+		click(ann, "f:find");
+		type(ann, "IRON");
+		sim.time += 1000;
+		key(ann, Os.Key.ENTER);
+		check("stock: a search finds the chests in the router's reach that hold it, the fullest first (" + ann.state() + ")",
+				ann.state().equals("find=iron boxes=3 found=2 [Chest 40 x Iron Ingot at 3 64 -2] [Barrel 1 x Iron Pickaxe at -5 64 4]"));
+		click(ann, "show:1");
+		check("stock: Show makes the chest glitter (" + ann.toast() + ")", sim.glows.equals(List.of(Sim.at(-5, 4))) && ann.toast().equals("It glitters at -5, 64, 4 for ten seconds."));
+		sim.tick(45);
+		check("stock: and it goes on glittering for a while", sim.glows.size() >= 2 && sim.glows.size() <= 12);
+		for (int i = 0; i < 4; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "dirt");
+		sim.time += 1000;
+		click(ann, "find");
+		check("stock: what is nowhere is found nowhere (" + ann.state() + ")", ann.state().equals("find=dirt boxes=3 found=0"));
+		for (int i = 0; i < 4; i++) ann.key(Os.Key.BACKSPACE);
+		sim.time += 1000;
+		click(ann, "find");
+		check("stock: with nothing typed every chest in reach is listed (" + ann.state() + ")", ann.state().startsWith("find= boxes=3 found=3 [Chest 52 x Iron Ingot at 3 64 -2]") && ann.state().endsWith("[Chest 0 x  at 8 64 8]"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.GLOW, "overworld 0 64 60"));
+		check("stock: a place out of the router's reach is not made to glitter", !sim.glows.contains(Sim.at(0, 60)));
+	}
+
+	private static void newer(Path dir) {
+		Sim sim = new Sim(dir);
+		UUID annId = Sim.id("Ann"), bobId = Sim.id("Bob");
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.JOIN, r.key(), ""));
+		for (String app : new String[] {"radar", "bank", "news", "craft", "skin"}) sim.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, app));
+
+		click(ann, "app:tasks");
+		Sim.clock += 40;
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("tasks: the Task Manager is on every desk, and the router answers its ping (" + ann.state() + ")", ann.state().startsWith("apps=1 ping=") && !ann.state().endsWith("=-1") && Desk.BUILT_IN.contains("tasks"));
+		click(ann, "app:radar");
+		click(ann, "app:tasks");
+		check("tasks: it lists what runs (" + ann.state() + ")", ann.state().startsWith("apps=2") && ann.place("end:radar") != null && ann.place("end:tasks") != null);
+		click(ann, "end:radar");
+		check("tasks: End closes an app", ann.windows().equals(List.of("tasks")));
+		ann.key(Os.Key.ESCAPE);
+
+		click(ann, "app:radar");
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("radar: the clock, the day, the moon and what comes (" + ann.state() + ")", ann.state().equals("clock=14:15 day=1 moon=Full moon weather=Clear sky comes=[Rain in 8 minutes.]"));
+		sim.sky = new long[] {24000L * 4 + 14000, 2, 0, 2400, 600};
+		Sim.clock += 3100;
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		ImageSurface night = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("radar: at night, in a storm (" + ann.state() + ")", ann.state().equals("clock=20:00 day=5 moon=New moon weather=Thunderstorm comes=[The rain stops in 2 minutes., The thunder ends in 30 seconds.]")
+				&& night.said.contains("No slimes in swamps tonight.") && night.said.contains("Sleep through the storm now."));
+		sim.sky = null;
+		Sim.clock += 3100;
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("radar: a server that does not say is not guessed at (" + ann.state() + ")", ann.state().equals("sky=unknown"));
+		check("sky: the moon goes round in eight days, and is lit as it should be", Sky.moon(0) == 0 && Sky.moon(24000L * 8) == 0 && Sky.moonLit(0) == 8 && Sky.moonLit(4) == 0 && Sky.moonLit(2) == 4 && Sky.moonLit(6) == 4
+				&& Sky.clock(0).equals("06:00") && Sky.clock(18000).equals("00:00") && Sky.night(13000) && !Sky.night(6000));
+		ann.key(Os.Key.ESCAPE);
+
+		// The bank.
+		sim.pockets.put("Ann/diamond", 12);
+		sim.pockets.put("Ann/emerald", 3);
+		sim.join("Bob");
+		click(ann, "app:bank");
+		check("bank: the account is empty at first; what is carried is counted (" + ann.state() + ")", ann.state().equals("bank=ok diamonds=0 emeralds=0 carried=12,3 item=diamond receipts=0"));
+		click(ann, "f:amount");
+		type(ann, "1x0");
+		click(ann, "put");
+		check("bank: Pay in takes the diamonds out of the inventory (" + ann.state() + ")", ann.state().equals("bank=ok diamonds=10 emeralds=0 carried=2,3 item=diamond receipts=1 last=Paid in 10 diamonds") && sim.pockets.get("Ann/diamond") == 2);
+		click(ann, "put");
+		check("bank: nobody pays in what they do not carry (" + ann.toast() + ")", ann.toast().equals("You carry only 2 diamonds.") && ann.state().contains("diamonds=10"));
+		click(ann, "f:to");
+		type(ann, "bob");
+		ann.key(Os.Key.TAB);
+		for (int i = 0; i < 3; i++) ann.key(Os.Key.BACKSPACE);
+		type(ann, "4");
+		click(ann, "pay");
+		check("bank: Send moves them to another player's account, who is told (" + ann.toast() + " / " + sim.told + ")", ann.toast().equals("Sent 4 diamonds to Bob.") && sim.desks.bank().of(bobId).diamonds == 4
+				&& sim.desks.bank().of(annId).diamonds == 6 && sim.told.contains("Bob: Ann sent you 4 diamonds. They are in the Bank app of a laptop."));
+		ann.key(Os.Key.BACKSPACE);
+		type(ann, "7");
+		click(ann, "pay");
+		check("bank: nobody sends more than the account holds (" + ann.toast() + ")", ann.toast().equals("The account holds only 6 diamonds.") && sim.desks.bank().of(bobId).diamonds == 4);
+		click(ann, "item:emerald");
+		ann.key(Os.Key.BACKSPACE);
+		type(ann, "3");
+		click(ann, "put");
+		click(ann, "item:diamond");
+		ann.key(Os.Key.BACKSPACE);
+		type(ann, "5");
+		click(ann, "take");
+		check("bank: Take out gives them back (" + ann.state() + ")", ann.state().equals("bank=ok diamonds=1 emeralds=3 carried=7,0 item=diamond receipts=4 last=Took out 5 diamonds") && sim.pockets.get("Ann/diamond") == 7);
+		sim.desks.received(annId, "Ann", Wire.join(Wire.BANK, "take", "diamond", "-5"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.BANK, "pay", "Ann", "diamond", "1"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.BANK, "put", "netherite", "1"));
+		check("bank: a screen that asks for nonsense gets nothing", sim.desks.bank().of(annId).diamonds == 1 && sim.pockets.get("Ann/diamond") == 7);
+		sim.desks.flush();
+		Sim later = new Sim(dir);
+		check("bank: the accounts are kept", later.desks.bank().of(bobId).diamonds == 4 && later.desks.bank().of(annId).emeralds == 3 && later.desks.bank().of(bobId).receipts.size() == 1);
+		later.cloud();
+		later.accounts.put("Ann", "rainbow");
+		Os there = later.sit("Ann");
+		later.desks.received(annId, "Ann", Wire.join(Wire.INSTALL, "cloud"));
+		click(there, "app:bank");
+		check("bank: with the Pocket Phone on the server it asks for the Dyna Cloud sign-in (" + there.state() + ")", there.state().startsWith("bank=cloud") && there.place("cloud") != null);
+		later.desks.received(annId, "Ann", Wire.join(Wire.BANK, "take", "emerald", "3"));
+		check("bank: and does nothing before it (" + there.toast() + ")", later.desks.bank().of(annId).emeralds == 3 && there.toast().equals("Sign in to Dyna Cloud first, in the Cloud app."));
+		click(there, "cloud");
+		type(there, "rainbow");
+		key(there, Os.Key.ENTER);
+		there.key(Os.Key.ESCAPE);
+		Sim.draw(there, 427, 240, -1, -1, Sim.clock);
+		check("bank: signed in, the account opens (" + there.state() + ")", there.cloud().equals("on") && there.state().startsWith("bank=ok diamonds=1 emeralds=3"));
+		ann.key(Os.Key.ESCAPE);
+
+		// The news.
+		Os bob = sim.sit("Bob", Sim.at(2, 2));
+		sim.desks.received(bobId, "Bob", Wire.join(Wire.JOIN, r.key(), ""));
+		sim.desks.received(bobId, "Bob", Wire.join(Wire.INSTALL, "news"));
+		click(bob, "app:news");
+		check("news: nothing at first; who is no operator has no Write button (" + bob.state() + ")", bob.state().equals("posts=0 admin=false writing=false") && bob.place("write") == null);
+		sim.desks.received(bobId, "Bob", Wire.join(Wire.NEWS, "post", "Free diamonds", "at my house"));
+		check("news: and a screen that posts all the same is refused (" + bob.toast() + ")", sim.desks.news().posts().isEmpty() && bob.toast().equals("Only the operators of this server publish here."));
+		sim.admins.add("Ann");
+		click(ann, "app:news");
+		click(ann, "write");
+		type(ann, "Spawn is rebuilt");
+		ann.key(Os.Key.TAB);
+		type(ann, "Come and see the new market hall on Saturday.");
+		click(ann, "post");
+		check("news: an operator publishes (" + ann.state() + ")", ann.state().equals("posts=1 admin=true writing=false shown=Spawn is rebuilt by Ann") && sim.desks.news().posts().size() == 1);
+		ImageSurface read = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("news: and everybody at a laptop reads it at once (" + bob.state() + " / " + bob.toast() + ")", bob.state().equals("posts=1 admin=false writing=false shown=Spawn is rebuilt by Ann") && bob.toast().equals("News: Spawn is rebuilt")
+				&& read.said.toString().contains("Saturday"));
+		bob.key(Os.Key.ESCAPE);
+		click(bob, "app:browser");
+		click(bob, "f:address");
+		for (int i = 0; i < 20; i++) bob.key(Os.Key.BACKSPACE);
+		type(bob, "servertrends.com");
+		key(bob, Os.Key.ENTER);
+		ImageSurface page = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("news: servertrends.com in the browser shows the same (" + bob.state() + ")", bob.state().startsWith("at=servertrends.com title=Server Trends") && page.said.toString().contains("Spawn is rebuilt"));
+		for (int i = 0; i < 20; i++) bob.key(Os.Key.BACKSPACE);
+		type(bob, "craftapp.com/brewing");
+		key(bob, Os.Key.ENTER);
+		page = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("craft: craftapp.com/brewing in the browser is the brewing page (" + bob.state() + ")", bob.state().startsWith("at=craftapp.com/brewing title=") && page.said.toString().contains("blaze powder"));
+		for (int i = 0; i < 14; i++) sim.desks.received(annId, "Ann", Wire.join(Wire.NEWS, "post", "Post " + i, "x"));
+		check("news: twelve posts are kept, the oldest go", sim.desks.news().posts().size() == News.POSTS && sim.desks.news().posts().get(0).title().equals("Post 2"));
+		click(ann, "del");
+		check("news: Delete takes the one shown away (" + ann.state() + ")", sim.desks.news().posts().size() == 11 && ann.state().startsWith("posts=11 admin=true writing=false shown=Post 12"));
+		ann.key(Os.Key.ESCAPE);
+
+		// CraftApp.
+		click(ann, "app:craft");
+		ImageSurface brew = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("craft: the brewing page is there (" + ann.state() + ")", ann.state().startsWith("tab=0 lines=") && brew.said.contains("Brewing") && brew.said.toString().contains("nether wart"));
+		click(ann, "tab:1");
+		ImageSurface trades = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("craft: and the trades", trades.said.contains("Villager trades"));
+		click(ann, "tab:3");
+		for (int i = 0; i < 2; i++) click(ann, "first+");
+		click(ann, "second+");
+		for (int i = 0; i < 5; i++) click(ann, "weight+");
+		click(ann, "renamed");
+		check("craft: the anvil's cost is counted as the anvil counts it (" + ann.state() + ")", ann.state().equals("tab=3 lines=" + ann.state().replaceAll(".*lines=(\\d+).*", "$1") + " cost=10") && Guide.anvil(2, 1, 5, true) == 3 + 1 + 5 + 1
+				&& Guide.penalty(5) == 31 && Guide.anvil(5, 3, 2, false) == 40);
+		for (int i = 0; i < 4; i++) click(ann, "first+");
+		ImageSurface dear = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("craft: at forty levels it says Too Expensive", dear.said.contains("Too Expensive!"));
+		ann.key(Os.Key.ESCAPE);
+
+		// The Skin Studio.
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.PICTURE, "Stripes", picture(16, 5)));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.SAVE, Desk.NOTE, "Words", "no picture"));
+		click(ann, "app:skin");
+		ImageSurface shirt = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("skin: the pictures of the desk are offered, a note is not (" + ann.state() + ")", ann.state().equals("mode=shirt back=false picture=Stripes") && ann.place("pic:0") != null && ann.place("pic:1") == null);
+		click(ann, "mode:1");
+		check("skin: a cape is shown from behind (" + ann.state() + ")", ann.state().equals("mode=cape back=true picture=Stripes"));
+		click(ann, "turn");
+		click(ann, "mode:2");
+		ImageSurface banner = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("skin: as a banner; every view stays cheap to draw (" + shirt.fills + ", " + banner.fills + ")", ann.state().equals("mode=banner back=false picture=Stripes") && ann.place("turn") == null && shirt.fills < 900 && banner.fills < 900);
+		sim.gear("Ann", Gear.PRINTER, Sim.at(2, 0));
+		click(ann, "print");
+		check("skin: Print prints the picture as a map (" + sim.printed + ")", sim.printed.size() == 1 && sim.printed.get(0).startsWith("map|Ann|Stripes|"));
+		click(ann, "paint");
+		check("skin: Edit opens it in Paint (" + ann.state() + ")", ann.windows().contains("paint") && ann.state().contains("name=Stripes"));
+		ann.key(Os.Key.ESCAPE);
+		ann.key(Os.Key.ESCAPE);
+
+		// The USB drive.
+		click(ann, "app:files");
+		click(ann, "drive");
+		check("usb: with no drive in the hand Files says so (" + ann.state() + ")", ann.state().endsWith("drive=none"));
+		click(ann, "back");
+		click(ann, "row:0");
+		click(ann, "tousb");
+		check("usb: and nothing is copied (" + ann.toast() + ")", ann.toast().equals("Hold a USB drive in your hand."));
+		List<String> stick = new java.util.ArrayList<>();
+		sim.drives.put("Ann", stick);
+		click(ann, "tousb");
+		click(ann, "row:1");
+		click(ann, "tousb");
+		check("usb: To USB copies files onto the drive in the hand (" + ann.toast() + ", " + stick.size() + ")", stick.size() == 2 && ann.toast().startsWith("Copied \"") && Desk.files(stick).get(0).name().equals("Stripes"));
+		click(ann, "drive");
+		check("usb: the drive's files are listed (" + ann.state() + ")", ann.state().endsWith("drive=2"));
+		// The drive goes to Bob, on another laptop, on no network.
+		sim.drives.remove("Ann");
+		sim.drives.put("Bob", stick);
+		Os bob2 = sim.sit("Bob", new Place("nether", 5, 64, 5));
+		click(bob2, "app:files");
+		click(bob2, "drive");
+		click(bob2, "usb:0");
+		click(bob2, "usbin");
+		check("usb: whoever holds it copies them to their desk, on any laptop (" + bob2.toast() + ")", bob2.files().containsKey("stripes") && bob2.files().get("stripes").body().equals(picture(16, 5)) && bob2.toast().equals("Copied \"Stripes\" from the drive."));
+		click(bob2, "usb:1");
+		click(bob2, "usbdel");
+		check("usb: Delete takes a file off the drive, not off the desk it came from (" + bob2.state() + ")", stick.size() == 1 && bob2.state().endsWith("drive=1") && ann.files().containsKey("words"));
+		for (int i = 0; i < 9; i++) {
+			sim.desks.received(bobId, "Bob", Wire.join(Wire.SAVE, Desk.NOTE, "N" + i, "x"));
+			sim.desks.received(bobId, "Bob", Wire.join(Wire.USB, "out", "N" + i));
+		}
+		check("usb: a drive holds eight files (" + bob2.toast() + ")", stick.size() == Wire.USB_FILES && bob2.toast().equals("The drive is full (8 files)."));
+		stick.add("nonsense");
+		stick.add(Wire.join("file", Desk.PICTURE, "Bad", "16:zz"));
+		sim.desks.received(bobId, "Bob", Wire.join(Wire.USB));
+		check("usb: what is not a file on a drive is not read as one (" + bob2.state() + ")", bob2.state().endsWith("drive=8"));
+	}
+
 	public static void main(String[] args) throws Exception {
 		Path dir = Files.createTempDirectory("dynalaptop-test");
 		wire();
@@ -774,6 +1269,10 @@ public final class DeskTest {
 		browser(dir.resolve("j"));
 		cloud(dir.resolve("k"));
 		more(dir.resolve("l"));
+		lock(dir.resolve("m"));
+		widgets(dir.resolve("n"));
+		gear(dir.resolve("o"));
+		newer(dir.resolve("p"));
 		System.out.println(passed + " passed, " + failed + " failed");
 		if (failed > 0) System.exit(1);
 	}

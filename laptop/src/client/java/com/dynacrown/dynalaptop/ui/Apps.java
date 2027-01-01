@@ -14,16 +14,16 @@ import java.util.Random;
 import com.dynacrown.dynalaptop.core.Desk;
 import com.dynacrown.dynalaptop.core.Wire;
 
-/** The files on the desk: open, rename, delete. */
+/** The files on the desk: open, rename, delete, print, pin to the desktop; and the USB drive in the player's hand. */
 final class FilesApp extends App {
 	private static final int ROWS = 9;
 	private int top;
 	private String chosen;
-	private boolean renaming;
+	private boolean renaming, drive;
 	private final Field name = field("f:name", Wire.NAME, false);
 
 	FilesApp(Os os) {
-		super(os, "files", 200, 146);
+		super(os, "files", 216, 162);
 	}
 
 	private List<Desk.File> all() {
@@ -34,8 +34,47 @@ final class FilesApp extends App {
 		return chosen == null ? null : os.files.get(chosen);
 	}
 
+	/** The file of the drive that is chosen: kind, name, length; null when none is. */
+	private String[] onDrive() {
+		for (String[] f : os.usb) if (Desk.key(f[1]).equals(chosen)) return f;
+		return null;
+	}
+
+	private void drive(Os.Ui u, int x, int y) {
+		u.icon("usb", x + 4, y + 2, 1);
+		u.text(os.usbHeld ? "USB drive: " + os.usb.size() + " of " + Wire.USB_FILES + " files" : "USB drive", x + 20, y + 4, Os.SOFT);
+		u.fill(x + 3, y + 14, w - 6, 1, Os.RULE);
+		if (!os.usbHeld) {
+			List<String> lines = u.wrap("Hold a USB drive in your hand and press Look again. A drive carries eight files to any laptop, on any network or on none, and can be given away.", w - 12);
+			for (int i = 0; i < lines.size(); i++) u.text(lines.get(i), x + 6, y + 22 + i * Surface.LINE, Os.SOFT);
+		} else if (os.usb.isEmpty()) {
+			u.text("The drive is empty.", x + 4, y + 22, Os.SOFT);
+		}
+		for (int i = 0; os.usbHeld && i < os.usb.size() && i < ROWS; i++) {
+			String[] f = os.usb.get(i);
+			int ry = y + 17 + i * 12;
+			boolean on = Desk.key(f[1]).equals(chosen);
+			if (on) u.fill(x + 3, ry - 1, w - 6, 12, (os.accent() & 0xFFFFFF) | 0x70000000);
+			else if (u.over(x + 3, ry - 1, w - 6, 12)) u.fill(x + 3, ry - 1, w - 6, 12, 0xFFE3E5EE);
+			u.icon(f[0], x + 4, ry - 1, 1);
+			u.text(u.fit(f[1], w - 90), x + 20, ry + 1, Os.INK);
+			String what = Desk.PICTURE.equals(f[0]) ? "picture" : f[2] + " letters";
+			u.text(what, x + w - 6 - u.s.textWidth(what), ry + 1, Os.SOFT);
+			u.hot("usb:" + i, x + 3, ry - 1, w - 6, 12);
+		}
+		int by = y + h - 16;
+		u.button("usbin", "Copy here", x + 3, by, 62, onDrive() != null);
+		u.button("usbdel", "Delete", x + 68, by, 46);
+		u.button("usblook", "Look again", x + 117, by, 62);
+		u.button("back", "Back", x + 182, by, 31);
+	}
+
 	@Override
 	void draw(Os.Ui u, int x, int y) {
+		if (drive) {
+			drive(u, x, y);
+			return;
+		}
 		List<Desk.File> all = all();
 		if (chosen() == null) {
 			chosen = null;
@@ -43,6 +82,7 @@ final class FilesApp extends App {
 		}
 		top = Math.max(0, Math.min(top, all.size() - ROWS));
 		u.text(all.size() + " of " + Wire.FILES + " files", x + 4, y + 4, Os.SOFT);
+		u.button("drive", "USB drive", x + w - 62, y + 1, 58);
 		u.fill(x + 3, y + 14, w - 6, 1, Os.RULE);
 		if (all.isEmpty()) u.text("Nothing yet. Notes and Paint save here.", x + 4, y + 22, Os.SOFT);
 		for (int i = top; i < all.size() && i < top + ROWS; i++) {
@@ -57,7 +97,7 @@ final class FilesApp extends App {
 			u.text(what, x + w - 6 - u.s.textWidth(what), ry + 1, Os.SOFT);
 			u.hot("row:" + i, x + 3, ry - 1, w - 6, 12);
 		}
-		int by = y + h - 16;
+		int by = y + h - 32;
 		if (renaming) {
 			u.field("f:name", name, x + 3, by, 112, 13);
 			u.button("ok", "OK", x + 118, by, 30, true);
@@ -67,11 +107,20 @@ final class FilesApp extends App {
 			u.button("ren", "Rename", x + 50, by, 50);
 			u.button("del", "Delete", x + 103, by, 46);
 		}
+		Desk.File f = chosen();
+		u.button("print", "Print", x + 3, by + 16, 44);
+		if (f == null || Desk.NOTE.equals(f.kind())) u.button("pin", f != null && os.pins.contains(chosen) ? "Unpin" : "Pin", x + 50, by + 16, 50);
+		u.button("tousb", "To USB", x + 103, by + 16, 46);
 	}
 
 	@Override
 	void act(String what, int px, int py) {
 		Desk.File f = chosen();
+		if (what.startsWith("usb:")) {
+			int i = Wire.number(what.substring(4), -1);
+			if (i >= 0 && i < os.usb.size()) chosen = Desk.key(os.usb.get(i)[1]);
+			return;
+		}
 		if (what.startsWith("row:")) {
 			List<Desk.File> all = all();
 			int i = Wire.number(what.substring(4), -1);
@@ -103,6 +152,33 @@ final class FilesApp extends App {
 				chosen = null;
 			}
 			case "no" -> renaming = false;
+			case "print" -> {
+				if (f != null) os.send(Wire.PRINT, f.name());
+			}
+			case "pin" -> {
+				if (f != null) os.send(Wire.PIN, f.name(), os.pins.contains(chosen) ? "0" : "1");
+			}
+			case "tousb" -> {
+				if (f != null) os.send(Wire.USB, "out", f.name());
+			}
+			case "drive" -> {
+				drive = true;
+				renaming = false;
+				chosen = null;
+				os.send(Wire.USB);
+			}
+			case "back" -> {
+				drive = false;
+				chosen = null;
+			}
+			case "usblook" -> os.send(Wire.USB);
+			case "usbin" -> {
+				if (onDrive() != null) os.send(Wire.USB, "in", onDrive()[1]);
+			}
+			case "usbdel" -> {
+				if (onDrive() != null) os.send(Wire.USB, "del", onDrive()[1]);
+				chosen = null;
+			}
 			default -> {
 			}
 		}
@@ -126,7 +202,7 @@ final class FilesApp extends App {
 
 	@Override
 	String state() {
-		return "chosen=" + chosen + " renaming=" + renaming;
+		return "chosen=" + chosen + " renaming=" + renaming + (drive ? " drive=" + (os.usbHeld ? os.usb.size() : "none") : "");
 	}
 }
 
@@ -146,8 +222,11 @@ final class NotesApp extends App {
 		u.field("f:name", name, x + 32, y + 3, 118, 13);
 		u.button("new", "New", x + 153, y + 3, 28);
 		u.button("save", "Save", x + 184, y + 3, 33, true);
-		u.field("f:body", body, x + 3, y + 19, w - 6, h - 32);
-		u.text(body.text().length() + " of " + Wire.BODY + " letters", x + 4, y + h - 10, Os.SOFT);
+		u.field("f:body", body, x + 3, y + 19, w - 6, h - 37);
+		u.text(body.text().length() + " of " + Wire.BODY + " letters", x + 4, y + h - 12, Os.SOFT);
+		boolean pinned = os.pins.contains(Desk.key(name.text().trim()));
+		u.button("pin", pinned ? "Unpin" : "Pin", x + w - 83, y + h - 15, 38);
+		u.button("print", "Print", x + w - 42, y + h - 15, 38);
 	}
 
 	@Override
@@ -158,6 +237,14 @@ final class NotesApp extends App {
 			focus = name;
 		} else if (what.equals("save")) {
 			os.send(Wire.SAVE, Desk.NOTE, name.text(), body.text());
+		} else if (what.equals("print")) {
+			// What stands here is saved first: the printer prints the file.
+			os.send(Wire.SAVE, Desk.NOTE, name.text(), body.text());
+			os.send(Wire.PRINT, name.text());
+		} else if (what.equals("pin")) {
+			boolean pinned = os.pins.contains(Desk.key(name.text().trim()));
+			if (!pinned) os.send(Wire.SAVE, Desk.NOTE, name.text(), body.text());
+			os.send(Wire.PIN, name.text(), pinned ? "0" : "1");
 		}
 	}
 
@@ -236,6 +323,7 @@ final class PaintApp extends App {
 		u.button("size", size + "x" + size, x + 172, y + 60, 46);
 		u.text("Colour", x + 172, y + 84, Os.SOFT);
 		u.box(x + 172, y + 94, 46, 14, Os.INK, COLOURS[colour]);
+		u.button("print", "Print", x + 172, y + 116, 46);
 		u.text("Name", x + 4, y + 142, Os.SOFT);
 		u.field("f:name", name, x + 32, y + 139, 118, 13);
 		u.button("save", "Save", x + 154, y + 139, 40, true);
@@ -260,6 +348,11 @@ final class PaintApp extends App {
 				java.util.Arrays.fill(dots, 0);
 			}
 			case "save" -> os.send(Wire.SAVE, Desk.PICTURE, name.text(), body());
+			case "print" -> {
+				// What is painted is saved first: the printer prints the file, as a map to hang on a wall.
+				os.send(Wire.SAVE, Desk.PICTURE, name.text(), body());
+				os.send(Wire.PRINT, name.text());
+			}
 			default -> {
 			}
 		}
@@ -443,10 +536,19 @@ final class MailApp extends App {
 /** The market: more apps to put on the desk, and to take off it again. */
 final class MarketApp extends App {
 	private static final String[] ABOUT = {"Sums, for shopkeepers and builders.", "Eat, grow, and do not bite yourself.", "Talk with everybody on your router.", "One board that everybody on the router draws on.",
-			"The desk by typed commands. Try cowsay.", "Creepers under the grass. Open the rest.", "Slide the tiles; equal ones join."};
+			"The desk by typed commands. Try cowsay.", "Creepers under the grass. Open the rest.", "Slide the tiles; equal ones join.", "Turn the switches around your router: redstone from afar.",
+			"Old tunes, played at the router's speakers.", "Brewing, villager trades, and what the anvil asks.", "Search the chests around your router.", "The world's clock, its moon, the weather to come.",
+			"Diamonds and emeralds in an account; send them.", "What the server's operators publish.", "Try a picture on: as a shirt, a cape, a banner."};
+	/** As many apps as a page shows. */
+	static final int PAGE = 8;
+	private int page;
 
 	MarketApp(Os os) {
-		super(os, "market", 268, 40 + (Desk.OPTIONAL.size() + 1) / 2 * 30);
+		super(os, "market", 268, 52 + PAGE / 2 * 30);
+	}
+
+	private static int pages() {
+		return (Desk.OPTIONAL.size() + PAGE - 1) / PAGE;
 	}
 
 	@Override
@@ -455,9 +557,14 @@ final class MarketApp extends App {
 		u.text("Apps by Dynacrown", x + 20, y + 4, Os.SOFT);
 		u.fill(x + 3, y + 15, w - 6, 1, Os.RULE);
 		String about = "Point at an app to read what it does.";
-		for (int i = 0; i < Desk.OPTIONAL.size(); i++) {
+		page = Math.floorMod(page, pages());
+		String of = (page + 1) + " of " + pages();
+		u.button("next", ">", x + w - 20, y + 1, 16);
+		u.text(of, x + w - 24 - u.s.textWidth(of), y + 4, Os.SOFT);
+		u.button("prev", "<", x + w - 46 - u.s.textWidth(of), y + 1, 16);
+		for (int i = page * PAGE; i < Desk.OPTIONAL.size() && i < (page + 1) * PAGE; i++) {
 			String app = Desk.OPTIONAL.get(i);
-			int cx = x + 4 + (i % 2) * 132, ry = y + 19 + (i / 2) * 30;
+			int at = i - page * PAGE, cx = x + 4 + (at % 2) * 132, ry = y + 19 + (at / 2) * 30;
 			if (u.over(cx, ry, 130, 28)) {
 				u.fill(cx, ry, 130, 28, 0xFFE4E6EE);
 				about = ABOUT[i];
@@ -474,16 +581,31 @@ final class MarketApp extends App {
 
 	@Override
 	void act(String what, int px, int py) {
+		if (what.equals("next")) page = Math.floorMod(page + 1, pages());
+		else if (what.equals("prev")) page = Math.floorMod(page - 1, pages());
 		if (!what.startsWith("get:")) return;
 		String app = what.substring(4);
 		os.send(os.installed.contains(app) ? Wire.REMOVE : Wire.INSTALL, app);
 	}
+
+	@Override
+	void scroll(int lines) {
+		page = Math.floorMod(page - lines, pages());
+	}
+
+	@Override
+	String state() {
+		return "page=" + (page + 1) + " of " + pages();
+	}
 }
 
-/** How the desktop looks. */
+/** How the desktop looks, what is pinned to it, and the password of the desk. */
 final class SettingsApp extends App {
+	private final Field pass = field("f:pass", Wire.PASS, false);
+
 	SettingsApp(Os os) {
-		super(os, "settings", 222, 134);
+		super(os, "settings", 222, 172);
+		pass.secret = true;
 	}
 
 	@Override
@@ -501,20 +623,55 @@ final class SettingsApp extends App {
 			u.box(tx, y + 54, 18, 18, i == os.accent ? Os.INK : Os.RULE, Os.ACCENT[i]);
 			u.hot("a:" + i, tx, y + 54, 18, 18);
 		}
-		u.fill(x + 3, y + 79, w - 6, 1, Os.RULE);
-		u.icon("crown", x + 6, y + 85, 2);
-		u.text("DynaOS 0.1", x + 38, y + 86, Os.INK);
-		u.text("Dyna Laptop, by Dynacrown", x + 38, y + 97, Os.SOFT);
-		u.text(u.fit("This desk belongs to " + os.owner + ".", w - 8), x + 4, y + 113, Os.SOFT);
-		u.text("It follows you to every laptop.", x + 4, y + 123, Os.SOFT);
+		u.fill(x + 3, y + 77, w - 6, 1, Os.RULE);
+		u.text("Desktop", x + 4, y + 84, Os.SOFT);
+		u.button("wid:" + Desk.CLOCK, "Clock", x + 50, y + 81, 40, (os.widgets & Desk.CLOCK) != 0);
+		u.button("wid:" + Desk.STICKIES, "Notes", x + 93, y + 81, 40, (os.widgets & Desk.STICKIES) != 0);
+		u.button("wid:" + Desk.SUMS, "Sums", x + 136, y + 81, 40, (os.widgets & Desk.SUMS) != 0);
+		u.text("Lock", x + 4, y + 102, Os.SOFT);
+		u.field("f:pass", pass, x + 50, y + 99, 83, 13);
+		u.button("lock", "Set", x + 136, y + 99, 40, true);
+		if (os.hasLock) u.button("unlock", "Off", x + 179, y + 99, 36);
+		u.text(u.fit(os.hasLock ? "This desk asks for its password." : pass.text().isEmpty() ? "No password: the desk opens at once." : "Press Set: the desk will ask for it.", w - 8), x + 4, y + 116, os.hasLock ? 0xFF2F8F47 : Os.SOFT);
+		u.fill(x + 3, y + 128, w - 6, 1, Os.RULE);
+		u.icon("crown", x + 6, y + 133, 2);
+		u.text("DynaOS 0.3", x + 38, y + 134, Os.INK);
+		u.text("Dyna Laptop, by Dynacrown", x + 38, y + 145, Os.SOFT);
+		u.text(u.fit(os.owner + "'s desk, on every laptop.", w - 8), x + 4, y + 161, Os.SOFT);
 	}
 
 	@Override
 	void act(String what, int px, int py) {
+		if (what.startsWith("wid:")) {
+			os.send(Wire.WID, "" + (os.widgets ^ Wire.number(what.substring(4), 0)));
+			return;
+		}
+		if (what.equals("lock")) {
+			if (pass.text().isEmpty()) return;
+			os.send(Wire.LOCK, "set", pass.text());
+			pass.set("");
+			return;
+		}
+		if (what.equals("unlock")) {
+			os.send(Wire.LOCK, "set", "");
+			pass.set("");
+			return;
+		}
 		if (what.startsWith("w:")) os.wallpaper = Wire.number(what.substring(2), os.wallpaper);
 		else if (what.startsWith("a:")) os.accent = Wire.number(what.substring(2), os.accent);
 		else return;
 		os.send(Wire.SET, "" + os.wallpaper, "" + os.accent);
+	}
+
+	@Override
+	void key(Os.Key k) {
+		if (k == Os.Key.ENTER) act("lock", 0, 0);
+		else super.key(k);
+	}
+
+	@Override
+	String state() {
+		return "widgets=" + os.widgets + " lock=" + os.hasLock;
 	}
 }
 

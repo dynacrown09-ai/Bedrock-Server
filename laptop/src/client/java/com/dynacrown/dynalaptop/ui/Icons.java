@@ -43,6 +43,20 @@ final class Icons {
 		ALL.put("slide", new String[] {"............", ".yyyyy.ooooo", ".yyyyy.ooooo", ".yywyy.oowoo", ".yyyyy.ooooo", ".yyyyy.ooooo", "............", ".rrrrr.sssss", ".rrrrr.sssss", ".rrwrr.sssss", ".rrrrr.sssss", ".rrrrr.sssss"});
 		ALL.put("lock", new String[] {"............", "....dddd....", "...d....d...", "...d....d...", "..yyyyyyyy..", "..yyyyyyyy..", "..yyykkyyy..", "..yyykkyyy..", "..yyyyyyyy..", "..yyyyyyyy..", "............", "............"});
 		ALL.put("power", new String[] {".....rr.....", ".....rr.....", "..rr.rr.rr..", ".rr..rr..rr.", ".rr..rr..rr.", "rr...rr...rr", "rr........rr", "rr........rr", ".rr......rr.", ".rrr....rrr.", "..rrrrrrrr..", "....rrrr...."});
+		ALL.put("tasks", new String[] {"............", "dddddddddddd", "dkkkkkkkkkkd", "dkkkkkgkkkkd", "dkkkkgkgkkkd", "dkgkkgkgkkkd", "dgkgkgkkgkgd", "dkkkgkkkkgkd", "dkkkkkkkkkkd", "dddddddddddd", "....dddd....", "...dddddd..."});
+		ALL.put("home", new String[] {".....rr.....", "....rrrr....", "...rrrrrr...", "..rrrrrrrr..", ".rrrrrrrrrr.", "..wwwwwwww..", "..wwyywwww..", "..wwyywnnw..", "..wwwwwnnw..", "..wwwwwnnw..", "..wwwwwnnw..", "............"});
+		ALL.put("dynafy", new String[] {"....gggg....", "..gggggggg..", ".gggggggggg.", ".ggkkkkkkgg.", "gggggggggggg", "gggkkkkkkggg", "gggggggggggg", "ggggkkkkgggg", ".gggggggggg.", ".gggggggggg.", "..gggggggg..", "....gggg...."});
+		ALL.put("craft", new String[] {"....ss......", "....ss......", "...cccc.....", "...cccc.....", "..pppppp....", ".pppppppp...", ".pppwpppp...", ".pppppppp...", "..pppppp..y.", "........yyy.", ".nnnnnn..y..", "............"});
+		ALL.put("stock", new String[] {"............", ".nnnnnnnnnn.", ".nooooooooon", ".nooooooooon", ".nnnnsssnnnn", ".nooosysooon", ".nooossooon.", ".nooooooooon", ".nooooooooon", ".nnnnnnnnnn.", "............", "............"});
+		ALL.put("radar", new String[] {"............", "..yy........", ".yyyy.ssss..", ".yyyysssssss", "..yysssssss.", "...ssssssss.", "............", "..c..c..c...", ".c..c..c....", "............", "..c..c..c...", "............"});
+		ALL.put("bank", new String[] {".....yy.....", "...yyyyyy...", ".yyyyyyyyyy.", "oooooooooooo", "..s.s..s.s..", "..s.s..s.s..", "..s.s..s.s..", "..s.s..s.s..", "..s.s..s.s..", "oooooooooooo", "oooooooooooo", "............"});
+		ALL.put("news", new String[] {"............", "ssssssssss..", "swwwwwwwwsss", "swkkkkkkwsws", "swwwwwwwwsws", "swrrwkkkwsws", "swrrwwwwwsws", "swwwwkkkwsws", "swkkkkkkwsws", "swwwwwwwwsss", "ssssssssssss", "............"});
+		ALL.put("skin", new String[] {"...nnnnnn...", "...nnnnnn...", "...owwoow...", "...oooooo...", "...oorroo...", "cccccccccccc", "ccccccccccco", "oocccccccoo.", "oocccccccoo.", "...bbbbbb...", "...bb..bb...", "...bb..bb..."});
+		ALL.put("printer", new String[] {"............", "...wwwwww...", "...wkkkkw...", "...wwwwww...", ".ssssssssss.", ".ssssssssgs.", ".sddddddddss", ".ssssssssss.", "...wwwwww...", "...wkkkww...", "...wwwwww...", "............"});
+		ALL.put("switch", new String[] {"............", "............", "............", "....dddd....", "...drrrrd...", "...drrrrd...", "....dddd....", "..dddddddd..", ".dddddddddd.", ".dddddddddd.", "............", "............"});
+		ALL.put("speaker", new String[] {"..nnnnnnnn..", "..nddddddn..", "..ndkssdkn..", "..nddddddn..", "..nddddddd..", "..ndkkkkdn..", "..nkssskkn..", "..nkssskkn..", "..ndkkkkdn..", "..nddddddn..", "..nnnnnnnn..", "............"});
+		ALL.put("monitor", new String[] {"dddddddddddd", "dppppppppppd", "dppppppppppd", "drrrrrrrrrrd", "dooooooyyood", "dooooooyyood", "dkkkkkkkkkkd", "dddddddddddd", ".....dd.....", ".....dd.....", "...dddddd...", "............"});
+		ALL.put("usb", new String[] {"............", "........ss..", ".......ssss.", "......sswss.", ".....dssss..", "....dddss...", "...ddydd....", "..ddyddd....", "..ddddd.....", "...ddd......", "............", "............"});
 	}
 
 	private Icons() {

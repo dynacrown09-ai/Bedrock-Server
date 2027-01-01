@@ -1,4 +1,25 @@
 {
+	"block.dynalaptop.black_laptop": "Black Laptop",
+	"block.dynalaptop.blue_laptop": "Blue Laptop",
+	"block.dynalaptop.brown_laptop": "Brown Laptop",
+	"block.dynalaptop.cyan_laptop": "Cyan Laptop",
+	"block.dynalaptop.gray_laptop": "Gray Laptop",
+	"block.dynalaptop.green_laptop": "Green Laptop",
 	"block.dynalaptop.laptop": "Laptop",
-	"block.dynalaptop.router": "Router"
+	"block.dynalaptop.light_blue_laptop": "Light Blue Laptop",
+	"block.dynalaptop.light_gray_laptop": "Light Gray Laptop",
+	"block.dynalaptop.lime_laptop": "Lime Laptop",
+	"block.dynalaptop.magenta_laptop": "Magenta Laptop",
+	"block.dynalaptop.monitor": "Monitor",
+	"block.dynalaptop.orange_laptop": "Orange Laptop",
+	"block.dynalaptop.pink_laptop": "Pink Laptop",
+	"block.dynalaptop.printer": "Printer",
+	"block.dynalaptop.purple_laptop": "Purple Laptop",
+	"block.dynalaptop.red_laptop": "Red Laptop",
+	"block.dynalaptop.router": "Router",
+	"block.dynalaptop.speaker": "Speaker",
+	"block.dynalaptop.switch": "Switch",
+	"block.dynalaptop.white_laptop": "White Laptop",
+	"block.dynalaptop.yellow_laptop": "Yellow Laptop",
+	"item.dynalaptop.usb_drive": "USB Drive"
 }

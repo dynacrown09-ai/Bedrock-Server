@@ -26,6 +26,24 @@ public final class Sim implements Desks.Out {
 	public final Map<String, String> accounts = new HashMap<>();
 	public int wrongPasswords;
 
+	// The world around the laptops, as far as they touch it.
+	/** What the printers gave out: "book|who|title|pages|first page" and "map|who|title|colours on it". */
+	public final List<String> printed = new ArrayList<>();
+	/** The sheets of paper each player carries; who is not named here carries three. */
+	public final Map<String, Integer> paper = new HashMap<>();
+	public final Map<Place, Boolean> powered = new HashMap<>();
+	/** The notes that sounded: "x y z:note". */
+	public final List<String> notes = new ArrayList<>();
+	public final List<Desks.Box> chests = new ArrayList<>();
+	public final List<Place> glows = new ArrayList<>();
+	/** The sky: time, weather, held clear, until the rain changes, until the thunder changes. Null: the server does not say. */
+	public long[] sky = {8250, 0, 0, 9000, 30000};
+	/** What each player carries: "Ann/diamond" to a number. */
+	public final Map<String, Integer> pockets = new HashMap<>();
+	public final java.util.Set<String> admins = new java.util.HashSet<>();
+	/** The USB drive each player holds, by the player's name: none named, none held. Two players may hold the same list: the drive was handed over. */
+	public final Map<String, List<String>> drives = new HashMap<>();
+
 	public Sim(Path dir) {
 		desks = new Desks(dir, this, () -> time);
 	}
@@ -79,6 +97,100 @@ public final class Sim implements Desks.Out {
 	@Override
 	public List<String> world(UUID reader) {
 		return world;
+	}
+
+	/** That player puts a printer, a switch, a speaker or a monitor down there. */
+	public void gear(String owner, String kind, Place place) {
+		names.put(id(owner), owner);
+		desks.seen(id(owner), owner);
+		desks.gearPlaced(place, kind, id(owner), owner);
+	}
+
+	private String pay(UUID who) {
+		int sheets = paper.getOrDefault(names.get(who), 3);
+		if (sheets <= 0) return "A print costs a sheet of paper, and you carry none.";
+		paper.put(names.get(who), sheets - 1);
+		return null;
+	}
+
+	@Override
+	public String printBook(UUID who, Place printer, String title, List<String> pages) {
+		String problem = pay(who);
+		if (problem == null) printed.add("book|" + names.get(who) + "|" + title + "|" + pages.size() + "|" + pages.get(0));
+		return problem;
+	}
+
+	@Override
+	public String printMap(UUID who, Place printer, String title, byte[] colours) {
+		String problem = pay(who);
+		java.util.Set<Byte> distinct = new java.util.TreeSet<>();
+		for (byte b : colours) distinct.add(b);
+		if (problem == null) printed.add("map|" + names.get(who) + "|" + title + "|" + colours.length + "|" + distinct.size());
+		return problem;
+	}
+
+	@Override
+	public void power(Place node, boolean on) {
+		powered.put(node, on);
+	}
+
+	@Override
+	public void note(Place at, int note) {
+		notes.add(at.x() + " " + at.y() + " " + at.z() + ":" + note);
+	}
+
+	@Override
+	public List<Desks.Box> boxes(Place centre, int range) {
+		List<Desks.Box> out = new ArrayList<>();
+		for (Desks.Box box : chests) if (box.place().distance(centre) <= range) out.add(box);
+		return out;
+	}
+
+	@Override
+	public void glow(Place box) {
+		glows.add(box);
+	}
+
+	@Override
+	public long[] sky(UUID reader) {
+		return sky;
+	}
+
+	@Override
+	public int carried(UUID who, String item) {
+		return pockets.getOrDefault(names.get(who) + "/" + item, 0);
+	}
+
+	@Override
+	public boolean take(UUID who, String item, int n) {
+		if (carried(who, item) < n) return false;
+		pockets.merge(names.get(who) + "/" + item, -n, Integer::sum);
+		return true;
+	}
+
+	@Override
+	public void give(UUID who, String item, int n) {
+		pockets.merge(names.get(who) + "/" + item, n, Integer::sum);
+	}
+
+	@Override
+	public boolean admin(UUID who) {
+		return admins.contains(names.get(who));
+	}
+
+	@Override
+	public List<String> usb(UUID who) {
+		List<String> drive = drives.get(names.get(who));
+		return drive == null ? null : new ArrayList<>(drive);
+	}
+
+	@Override
+	public boolean usb(UUID who, List<String> lines) {
+		List<String> drive = drives.get(names.get(who));
+		if (drive == null) return false;
+		drive.clear();
+		drive.addAll(lines);
+		return true;
 	}
 
 	public static UUID id(String name) {

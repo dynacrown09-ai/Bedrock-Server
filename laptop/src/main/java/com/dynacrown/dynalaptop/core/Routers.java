@@ -41,6 +41,9 @@ public final class Routers {
 		/** Who is on it now, with their name. */
 		public final Map<UUID, String> online = new LinkedHashMap<>();
 		public final Arena arena = new Arena();
+		/** Dynafy: the tune that plays on this router (-1: none), the note it is at, the ticks until the next, and who began it. */
+		public int tune = -1, tuneAt, tuneWait;
+		public String tuneBy = "";
 		final Deque<String[]> chat = new ArrayDeque<>();
 		final char[] board = new char[Wire.BOARD_SIDE * Wire.BOARD_SIDE];
 		final Map<UUID, long[]> wrong = new HashMap<>();
@@ -118,7 +121,7 @@ public final class Routers {
 
 	// ------------------------------------------------------------------ the password
 
-	private static String hash(String salt, String pass) {
+	static String hash(String salt, String pass) {
 		try {
 			PBEKeySpec spec = new PBEKeySpec(pass.toCharArray(), salt.getBytes(StandardCharsets.UTF_8), 20_000, 256);
 			byte[] b = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
@@ -128,6 +131,19 @@ public final class Routers {
 		} catch (java.security.GeneralSecurityException e) {
 			throw new IllegalStateException(e);
 		}
+	}
+
+	/** A new salt and what to check the password against; for the lock of a desk. */
+	String[] lock(String pass) {
+		byte[] s = new byte[12];
+		random.nextBytes(s);
+		StringBuilder hex = new StringBuilder();
+		for (byte x : s) hex.append(String.format("%02x", x & 0xFF));
+		return new String[] {hex.toString(), hash(hex.toString(), pass)};
+	}
+
+	static boolean right(String salt, String hash, String pass) {
+		return pass != null && pass.length() <= Wire.PASS && MessageDigest.isEqual(hash(salt, pass).getBytes(StandardCharsets.UTF_8), hash.getBytes(StandardCharsets.UTF_8));
 	}
 
 	/** Sets the password, or takes it away with an empty one. Everybody but the owner has to give it anew. */

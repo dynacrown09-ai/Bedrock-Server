@@ -664,7 +664,45 @@ final class TermApp extends App {
 		int space = line.indexOf(' ');
 		String cmd = (space < 0 ? line : line.substring(0, space)).toLowerCase(Locale.ROOT), rest = space < 0 ? "" : line.substring(space + 1).trim();
 		switch (cmd) {
-			case "help" -> print("ls  cat <file>  rm <file>  echo <words> [> file]\nopen <app>  apps  net  mail  whoami  date\ncowsay <words>  neofetch  clear");
+			case "help" -> print("ls  cat <file>  rm <file>  echo <words> [> file]\nopen <app>  apps  net  mail  whoami  date\nswitch [<name> on|off]  print <file>  ping\ncowsay <words>  neofetch  clear");
+			case "switch" -> {
+				// "switch" lists them; "switch <name> on" turns one. The server answers when it is done.
+				List<Os.Dev> all = new ArrayList<>();
+				for (Os.Dev d : os.gear) if (d.kind().equals("switch")) all.add(d);
+				if (!os.online()) print("switch: offline. Join a router first.");
+				else if (rest.isEmpty()) {
+					os.send(Wire.GEAR);
+					if (all.isEmpty()) print("no switch known around \"" + os.linkName + "\" (asked the router: type switch again)");
+					for (Os.Dev d : all) print((d.on() ? "on   " : "off  ") + d.name() + "  at " + d.where());
+				} else {
+					String lower = rest.toLowerCase(Locale.ROOT);
+					boolean on = lower.endsWith(" on"), offWord = lower.endsWith(" off");
+					String name = on ? rest.substring(0, rest.length() - 3).trim() : offWord ? rest.substring(0, rest.length() - 4).trim() : rest;
+					Os.Dev found = null;
+					for (Os.Dev d : all) if (d.name().equalsIgnoreCase(name)) found = d;
+					if (found == null) print("switch: no switch \"" + name + "\". Try: switch");
+					else {
+						boolean to = on || (!offWord && !found.on());
+						os.send(Wire.SW, found.key(), to ? "1" : "0");
+						print(found.name() + " -> " + (to ? "on" : "off"));
+					}
+				}
+			}
+			case "print" -> {
+				Desk.File f = file(rest);
+				if (f == null) print("print: no file \"" + rest + "\"");
+				else {
+					os.send(Wire.PRINT, f.name());
+					print("sent " + f.name() + " to the printer");
+				}
+			}
+			case "ping" -> {
+				if (!os.online()) print("ping: offline");
+				else {
+					print(os.ping < 0 ? "asked \"" + os.linkName + "\": type ping again" : "\"" + os.linkName + "\" answered in " + os.ping + " ms");
+					os.ping();
+				}
+			}
 			case "ls" -> {
 				if (os.files.isEmpty()) print("(the drive is empty)");
 				for (Desk.File f : os.files.values()) {

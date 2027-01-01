@@ -32,9 +32,18 @@ public final class Os {
 	private static final Map<String, String> TITLES = Map.ofEntries(Map.entry("files", "Files"), Map.entry("notes", "Notes"), Map.entry("paint", "Paint"), Map.entry("mail", "DynaMail"),
 			Map.entry("market", "Market"), Map.entry("settings", "Settings"), Map.entry("calc", "Calculator"), Map.entry("snake", "Snake"), Map.entry("browser", "Browser"),
 			Map.entry("net", "Network"), Map.entry("trails", "Trails"), Map.entry("cloud", "Cloud"), Map.entry("chat", "Chat"), Map.entry("board", "Board"),
-			Map.entry("term", "Terminal"), Map.entry("sweeper", "Sweeper"), Map.entry("slide", "Slide"));
+			Map.entry("term", "Terminal"), Map.entry("sweeper", "Sweeper"), Map.entry("slide", "Slide"), Map.entry("tasks", "Tasks"), Map.entry("home", "Home"), Map.entry("dynafy", "Dynafy"),
+			Map.entry("craft", "Craft"), Map.entry("stock", "Stock"), Map.entry("radar", "Radar"), Map.entry("bank", "Bank"), Map.entry("news", "News"), Map.entry("skin", "Skins"));
 	/** The colours of the four lights of Trails. */
 	static final int[] SEAT = {0xFF4F8DF5, 0xFFE8584F, 0xFF43B866, 0xFFFFC83D};
+
+	/** A thing around the router: a printer, a switch, a speaker, a monitor. */
+	record Dev(String key, String kind, String name, boolean on, String owner, String where) {
+	}
+
+	/** A chest the search found: how many it holds of what was asked for, and the thing it holds most of. */
+	record Row(String key, String kind, int count, String best, String where) {
+	}
 
 	/** A network in reach of this laptop. */
 	record Net(String key, String name, String owner, boolean locked, int count, boolean mine, int bars) {
@@ -69,6 +78,37 @@ public final class Os {
 	/** The page the browser asked for last, and how many pages have come. */
 	String pageAddress = "", pageTitle = "", pageBody = "";
 	int pagesCame;
+	/** The desk asks for its password and shows nothing yet; a monitor stands beside the laptop; the desk has a password; the player is an operator. */
+	boolean locked, big, hasLock, admin;
+	private final Field lockField = new Field(Wire.PASS, false);
+	/** The widgets of the desktop (bits of {@link Desk}) and the notes pinned to it, by their keys. */
+	int widgets = Desk.CLOCK | Desk.STICKIES;
+	final List<String> pins = new ArrayList<>();
+	final Sums sums = new Sums();
+	final List<Dev> gear = new ArrayList<>();
+	/** Dynafy: the tune the router plays (-1: none), who chose it, and how many speakers it has. */
+	int tune = -1, speakers;
+	String tuneBy = "";
+	/** What the last search of the chests found. */
+	String stockFind = "";
+	int stockBoxes, stockFound, stockCame;
+	final List<Row> stock = new ArrayList<>();
+	/** The sky as the server last said it (time, weather, held clear, until the rain changes, until the thunder changes), null when it does not say; and when it came. */
+	long[] sky;
+	long skyAt;
+	int skyCame;
+	/** The bank: "" not asked yet, "ok", "cloud" (sign in to Dyna Cloud first). */
+	String bank = "";
+	int bankDiamonds, bankEmeralds, carriedDiamonds, carriedEmeralds;
+	final List<String[]> receipts = new ArrayList<>();
+	final List<com.dynacrown.dynalaptop.core.News.Post> news = new ArrayList<>();
+	/** Whether the player holds a USB drive, and the files on it: kind, name, length. */
+	boolean usbHeld;
+	final List<String[]> usb = new ArrayList<>();
+	/** The last answer of the router to a ping, in milliseconds; -1 when none came yet. */
+	long ping = -1;
+	private long pingSent;
+	private String pingAsked = "";
 	/** Programs of another mod that a page can show: DynaTok of the Pocket Phone, under "dynatok". */
 	private final Map<String, Guest> guests = new LinkedHashMap<>();
 
@@ -176,6 +216,12 @@ public final class Os {
 				linkLocked = "1".equals(Wire.at(p, 5));
 				linkMembers.clear();
 				for (String m : Wire.at(p, 6).split(",")) if (!m.isEmpty()) linkMembers.add(m);
+				if (!online()) {
+					gear.clear();
+					tune = -1;
+					speakers = 0;
+					ping = -1;
+				}
 				if (!online() || !was) {
 					chat.clear();
 					java.util.Arrays.fill(grid, '.');
@@ -233,8 +279,84 @@ public final class Os {
 				wallpaper = Wire.number(Wire.at(p, 2), 0);
 				accent = Wire.number(Wire.at(p, 3), 0);
 				apps(Wire.at(p, 4));
+				locked = "1".equals(Wire.at(p, 5));
+				big = "1".equals(Wire.at(p, 6));
+				widgets = Wire.number(Wire.at(p, 7), Desk.CLOCK | Desk.STICKIES);
+				pins(Wire.at(p, 8));
+				hasLock = "1".equals(Wire.at(p, 9));
+				admin = "1".equals(Wire.at(p, 10));
 				files.clear();
 				mails.clear();
+				lockField.set("");
+				if (locked) for (Win win : new ArrayList<>(wins)) close(win);
+			}
+			case Wire.WID -> {
+				widgets = Wire.number(Wire.at(p, 1), widgets);
+				pins(Wire.at(p, 2));
+			}
+			case Wire.LOCK -> hasLock = "1".equals(Wire.at(p, 1));
+			case Wire.GEAR -> {
+				gear.clear();
+				for (int i = 1; i + 5 < p.length; i += 6) gear.add(new Dev(p[i], p[i + 1], p[i + 2], "1".equals(p[i + 3]), p[i + 4], p[i + 5]));
+			}
+			case Wire.TUNE -> {
+				tune = Wire.number(Wire.at(p, 1), -1);
+				tuneBy = Wire.at(p, 2);
+				speakers = Wire.number(Wire.at(p, 3), 0);
+			}
+			case Wire.STOCK -> {
+				stockFind = Wire.at(p, 1);
+				stockBoxes = Wire.number(Wire.at(p, 2), 0);
+				stockFound = Wire.number(Wire.at(p, 3), 0);
+				stock.clear();
+				for (int i = 4; i + 4 < p.length; i += 5) stock.add(new Row(p[i], p[i + 1], Wire.number(p[i + 2], 0), p[i + 3], p[i + 4]));
+				stockCame++;
+			}
+			case Wire.SKY -> {
+				sky = null;
+				if (p.length >= 6) {
+					sky = new long[5];
+					try {
+						for (int i = 0; i < 5; i++) sky[i] = Long.parseLong(p[i + 1]);
+					} catch (NumberFormatException e) {
+						sky = null;
+					}
+				}
+				skyAt = now;
+				skyCame++;
+			}
+			case Wire.BANK -> {
+				bank = Wire.at(p, 1);
+				bankDiamonds = Wire.number(Wire.at(p, 2), 0);
+				bankEmeralds = Wire.number(Wire.at(p, 3), 0);
+				carriedDiamonds = Wire.number(Wire.at(p, 4), 0);
+				carriedEmeralds = Wire.number(Wire.at(p, 5), 0);
+				receipts.clear();
+				for (int i = 6; i + 1 < p.length; i += 2) receipts.add(new String[] {p[i], p[i + 1]});
+			}
+			case Wire.NEWS -> {
+				admin = "1".equals(Wire.at(p, 1));
+				news.clear();
+				for (int i = 2; i + 4 < p.length; i += 5) {
+					long time = 0;
+					try {
+						time = Long.parseLong(p[i + 4]);
+					} catch (NumberFormatException e) {
+						// A post without its day is still a post.
+					}
+					news.add(new com.dynacrown.dynalaptop.core.News.Post(Wire.number(p[i], 0), p[i + 1], p[i + 2], p[i + 3], time));
+				}
+			}
+			case Wire.USB -> {
+				usbHeld = "1".equals(Wire.at(p, 1));
+				usb.clear();
+				for (int i = 2; i + 2 < p.length; i += 3) usb.add(new String[] {p[i], p[i + 1], p[i + 2]});
+			}
+			case Wire.PING -> {
+				if (!pingAsked.isEmpty() && pingAsked.equals(Wire.at(p, 1))) {
+					ping = Math.max(0, now - pingSent);
+					pingAsked = "";
+				}
 			}
 			case Wire.FILE -> {
 				String name = Desk.cleanName(Wire.at(p, 2));
@@ -265,11 +387,36 @@ public final class Os {
 				toastGood = "1".equals(Wire.at(p, 1));
 				toast = Wire.at(p, 2);
 				toastNew = true;
+				if (locked && !toastGood) lockField.set("");
 				for (Win win : new ArrayList<>(wins)) win.app.said(toastGood, toast);
 			}
 			default -> {
 			}
 		}
+	}
+
+	private void pins(String list) {
+		pins.clear();
+		for (String key : list.split("/")) if (!key.isEmpty() && pins.size() < Wire.PINS) pins.add(key);
+	}
+
+	/** Asks the router for an answer, to see how long it takes. */
+	void ping() {
+		pingAsked = "" + (now & 0xFFFFFF);
+		pingSent = now;
+		send(Wire.PING, pingAsked);
+	}
+
+	/** The apps that have a window, in the order they were opened. */
+	List<App> running() {
+		List<App> out = new ArrayList<>();
+		for (Win win : opened) out.add(win.app);
+		return out;
+	}
+
+	/** Shuts the window of that app, whatever it is doing. */
+	void end(String id) {
+		for (Win win : new ArrayList<>(wins)) if (win.app.id.equals(id)) close(win);
 	}
 
 	private void apps(String list) {
@@ -442,8 +589,9 @@ public final class Os {
 		mx = mouseX;
 		my = mouseY;
 		now = time;
-		w = Math.max(280, Math.min(420, sw - 20));
-		h = Math.max(180, Math.min(236, sh - 20));
+		// With a monitor beside the laptop the screen is as large as the window lets it be.
+		w = Math.max(280, Math.min(big ? 560 : 420, sw - 20));
+		h = Math.max(180, Math.min(big ? 320 : 236, sh - 20));
 		ox = (sw - w) / 2;
 		oy = (sh - h) / 2;
 		hots.clear();
@@ -452,9 +600,16 @@ public final class Os {
 		s.fill(ox - 7, oy - 7, w + 14, h + 14, 0xFF0E0F14);
 		s.fill(ox - 6, oy - 6, w + 12, h + 12, 0xFF2A2C38);
 		s.fill(ox - 1, oy - 1, w + 2, h + 2, 0xFF08080C);
-		Wallpaper.draw(s, ox, oy, w, h - BAR, wallpaper, accent());
 		Ui desk = new Ui(s, null);
+		if (locked) {
+			Wallpaper.draw(s, ox, oy, w, h, wallpaper, accent());
+			lockScreen(desk);
+			toast(desk, 0);
+			return;
+		}
+		Wallpaper.draw(s, ox, oy, w, h - BAR, wallpaper, accent());
 		desktop(desk);
+		widgets(desk);
 		if (drag != null) {
 			drag.x = mx - dragX - ox;
 			drag.y = my - dragY - oy;
@@ -462,6 +617,11 @@ public final class Os {
 		for (Win win : new ArrayList<>(wins)) if (!win.min) window(s, win);
 		bar(desk);
 		if (menu) menu(desk);
+		toast(desk, BAR);
+	}
+
+	private void toast(Ui desk, int above) {
+		Surface s = desk.s;
 		if (toastNew) {
 			toastNew = false;
 			toastUntil = now + 3500;
@@ -469,8 +629,74 @@ public final class Os {
 		if (now < toastUntil && !toast.isEmpty()) {
 			String t = desk.fit(toast, w - 24);
 			int tw = s.textWidth(t) + 10;
-			s.fill(ox + w - tw - 4, oy + h - BAR - 17, tw, 13, toastGood ? 0xF01F6B3A : 0xF09A2B2B);
-			s.text(t, ox + w - tw + 1, oy + h - BAR - 14, WHITE);
+			s.fill(ox + w - tw - 4, oy + h - above - 17, tw, 13, toastGood ? 0xF01F6B3A : 0xF09A2B2B);
+			s.text(t, ox + w - tw + 1, oy + h - above - 14, WHITE);
+		}
+	}
+
+	/** The desk is shut behind its password: a name, a box to type in, nothing else. */
+	private void lockScreen(Ui u) {
+		int pw = 168, ph = 84, x = ox + (w - pw) / 2, y = oy + (h - ph) / 2;
+		u.fill(x + 2, y + 2, pw, ph, 0x50000000);
+		u.box(x, y, pw, ph, 0xFF15161C, 0xF01C1D26);
+		u.fill(x + 1, y + 1, pw - 2, 1, accent());
+		u.icon("lock", x + 8, y + 8, 2);
+		u.text(u.fit(owner.isEmpty() ? "DynaOS" : owner, pw - 48), x + 40, y + 10, WHITE);
+		u.text("This desk is locked.", x + 40, y + 21, 0xFFB9BCC8);
+		u.text("Password", x + 8, y + 41, 0xFFB9BCC8);
+		u.box(x + 8, y + 51, pw - 64, 13, accent(), WHITE);
+		String stars = "*".repeat(lockField.text().length());
+		while (!stars.isEmpty() && u.s.textWidth(stars + "_") > pw - 70) stars = stars.substring(1);
+		u.text(stars + ((now / 500) % 2 == 0 ? "_" : ""), x + 11, y + 54, INK);
+		u.button("unlock", "Unlock", x + pw - 52, y + 51, 44, true);
+		u.text("Esc leaves the laptop.", x + 8, y + 70, 0xFF8A8D9A);
+	}
+
+	/** On the wallpaper, along the right edge: the clock, the pinned notes, a small calculator. */
+	private void widgets(Ui u) {
+		int wide = 68, x = ox + w - wide - 6, y = oy + 6, floor = oy + h - BAR - 4;
+		if ((widgets & Desk.CLOCK) != 0) {
+			ZonedDateTime t = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault());
+			String time = String.format("%02d:%02d", t.getHour(), t.getMinute());
+			String date = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH).format(t);
+			u.fill(x, y, wide, 26, 0xB014151C);
+			u.fill(x, y, wide, 1, accent());
+			u.text(time, x + (wide - u.s.textWidth(time)) / 2, y + 5, WHITE);
+			u.text(date, x + (wide - u.s.textWidth(date)) / 2, y + 15, 0xFFB9BCC8);
+			u.hot("wid:clock", x, y, wide, 26);
+			y += 30;
+		}
+		if ((widgets & Desk.STICKIES) != 0) {
+			for (String key : pins) {
+				Desk.File f = files.get(key);
+				if (f == null || y + 36 > floor) continue;
+				u.fill(x + 1, y + 1, wide, 36, 0x40000000);
+				u.fill(x, y, wide, 36, 0xFFFFE58A);
+				u.fill(x, y, wide, 11, 0xFFF2CF55);
+				u.text(u.fit(f.name(), wide - 14), x + 3, y + 2, INK);
+				List<String> lines = u.wrap(f.body(), wide - 6);
+				for (int i = 0; i < lines.size() && i < 2; i++) u.text(i == 1 && lines.size() > 2 ? u.fit(lines.get(i) + "..", wide - 6) : lines.get(i), x + 3, y + 14 + i * Surface.LINE, 0xFF5A4A10);
+				u.hot("note:" + key, x, y, wide, 36);
+				u.text("x", x + wide - 8, y + 2, u.over(x + wide - 11, y, 11, 11) ? 0xFFD9453C : 0xFF7A6420);
+				u.hot("unpin:" + key, x + wide - 11, y, 11, 11);
+				y += 40;
+			}
+		}
+		if ((widgets & Desk.SUMS) != 0 && y + 58 <= floor) {
+			u.fill(x, y, wide, 58, 0xF01C1D26);
+			u.box(x + 2, y + 2, wide - 4, 12, 0xFF34364A, 0xFFE9F2E4);
+			String shown = sums.shown();
+			u.text(shown, x + wide - 5 - u.s.textWidth(shown), y + 4, INK);
+			String keys = "789/456*123-C0=+";
+			for (int i = 0; i < 16; i++) {
+				int kx = x + 2 + (i % 4) * 16, ky = y + 16 + (i / 4) * 10;
+				char k = keys.charAt(i);
+				boolean digit = k >= '0' && k <= '9';
+				u.fill(kx, ky, 15, 9, u.over(kx, ky, 15, 9) ? 0xFF5A5D70 : digit ? 0xFF34364A : k == '=' ? accent() : 0xFF4A4D5C);
+				u.text("" + k, kx + (15 - u.s.textWidth("" + k)) / 2, ky + 1, k == '=' ? inkOn(accent()) : WHITE);
+				u.hot("sum:" + k, kx, ky, 15, 9);
+			}
+			u.hot("wid:sums", x, y, wide, 14);
 		}
 	}
 
@@ -638,7 +864,13 @@ public final class Os {
 			}
 			return;
 		}
-		if (hot.id.equals("menu")) menu = !was;
+		if (hot.id.equals("unlock")) send(Wire.UNLOCK, lockField.text());
+		else if (hot.id.startsWith("sum:")) sums.press(hot.id.charAt(4));
+		else if (hot.id.startsWith("note:")) {
+			Desk.File f = files.get(hot.id.substring(5));
+			if (f != null) openFile(f);
+		} else if (hot.id.startsWith("unpin:")) send(Wire.PIN, hot.id.substring(6), "0");
+		else if (hot.id.equals("menu")) menu = !was;
 		else if (hot.id.equals("menupane")) menu = true;
 		else if (hot.id.equals("power")) {
 			send(Wire.LID);
@@ -694,19 +926,26 @@ public final class Os {
 			}
 			return;
 		}
+		if (locked) {
+			if (k == Key.ENTER) send(Wire.UNLOCK, lockField.text());
+			else if (k == Key.BACKSPACE) lockField.back();
+			return;
+		}
 		Win t = top();
 		if (t != null) t.app.key(k);
 	}
 
 	public void typed(String text) {
 		Win t = top();
-		if (t == null || text == null) return;
+		if ((t == null && !locked) || text == null) return;
 		StringBuilder clean = new StringBuilder();
 		for (int i = 0; i < text.length(); i++) {
 			char c = text.charAt(i);
 			if (c == '\n' || (c >= ' ' && c != 127)) clean.append(c);
 		}
-		if (clean.length() > 0) t.app.typed(clean.toString());
+		if (clean.length() == 0) return;
+		if (locked) lockField.type(clean.toString());
+		else t.app.typed(clean.toString());
 	}
 
 	/** The screen is going: every app is told, so that what it showed of another mod stops. */
@@ -739,6 +978,43 @@ public final class Os {
 
 	public String toast() {
 		return toast;
+	}
+
+	/** The tune the router plays, -1 when none. */
+	public int tuneNow() {
+		return tune;
+	}
+
+	/** Whether the desk waits for its password. */
+	public boolean locked() {
+		return locked;
+	}
+
+	public boolean hasLock() {
+		return hasLock;
+	}
+
+	/** Whether a monitor beside the laptop makes the screen larger. */
+	public boolean big() {
+		return big;
+	}
+
+	public int widgets() {
+		return widgets;
+	}
+
+	public List<String> pins() {
+		return pins;
+	}
+
+	/** What the small calculator on the desktop shows. */
+	public String sums() {
+		return sums.shown();
+	}
+
+	/** The size of the screen as it was last drawn: wide, high. */
+	public int[] size() {
+		return new int[] {w, h};
 	}
 
 	public boolean menuOpen() {
