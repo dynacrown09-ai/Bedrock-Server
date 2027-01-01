@@ -87,7 +87,7 @@ public final class Sky {
 	/** What the moon means for the night. */
 	public static String moonNote(int phase) {
 		int lit = moonLit(phase);
-		if (lit == 8) return "Most slimes in swamps tonight; monsters pick up more gear.";
+		if (lit == 8) return "Most slimes in swamps tonight.";
 		if (lit == 0) return "No slimes in swamps tonight.";
 		return lit >= 4 ? "Many slimes in swamps tonight." : "Few slimes in swamps tonight.";
 	}
