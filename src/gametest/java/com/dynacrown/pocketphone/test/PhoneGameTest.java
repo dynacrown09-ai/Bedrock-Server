@@ -989,6 +989,8 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("the game with the mod joins the Paper server (the screen: " + context.computeOnClient(PhoneGameTest::screenName) + ")", in);
 			if (!in) {
 				picture(context, "paper-0-not-in");
+				context.setScreen(() -> new net.minecraft.client.gui.screens.TitleScreen());
+				context.waitTicks(5);
 				return;
 			}
 			context.waitTicks(100);
@@ -1083,7 +1085,8 @@ public class PhoneGameTest implements FabricClientGameTest {
 					tok = ask(context, "tok");
 				}
 				check("a video goes up to DynaTok through the Paper server (" + began + "; " + filmed + "; " + ask(context, "video sound") + "; " + sent + "; " + tok + ")", tok.startsWith("DONE"));
-				check("the server keeps the video in the folder dynatok", waitFile(context, 40, paperDir.resolve("dynacore").resolve("data").resolve("pocketphone").resolve("dynatok"), ".ppv"));
+				// What is not money is written down once a minute.
+				check("the server keeps the video in the folder dynatok", waitFile(context, 80, paperDir.resolve("dynacore").resolve("data").resolve("pocketphone").resolve("dynatok"), ".ppv"));
 			}
 			for (int i = 0; i < 5 && phoneShown(context); i++) {
 				context.getInput().pressKey(KEY_ESCAPE);
@@ -1133,6 +1136,18 @@ public class PhoneGameTest implements FabricClientGameTest {
 			// What is not money is written down once a minute.
 			check("the account is kept in the mod's folder on the server", waitFile(context, 80, paperDir.resolve("dynacore").resolve("data").resolve("pocketphone"), "dynacloud"));
 			check("nothing went wrong in the mod on the server", !logged("[Pocket Phone]", "stumbled") && !logged("Pocket Phone does not run"));
+
+			// The way out: the server shows the player the door, and the game goes back to its first screen.
+			console("kick @a The test is over");
+			boolean out = false;
+			for (int i = 0; i < 40 && !out; i++) {
+				context.waitTicks(10);
+				out = context.computeOnClient(mc -> mc.level == null);
+			}
+			check("the server shows the player out and the game leaves the world", out && waitLogged(context, 10, "lost connection", "The test is over"));
+			context.waitTicks(5);
+			context.setScreen(() -> new net.minecraft.client.gui.screens.TitleScreen());
+			context.waitTicks(5);
 		} finally {
 			try {
 				report.add(failed == 0 ? "all passed" : failed + " failed");

@@ -62,6 +62,8 @@ cp "$PLUGIN" "$SERVER/plugins/"
 echo "eula=true" > "$SERVER/eula.txt"
 cat > "$SERVER/server.properties" <<'PROPS'
 online-mode=false
+white-list=false
+enforce-whitelist=false
 server-port=25565
 server-ip=127.0.0.1
 level-type=minecraft\:flat
@@ -99,6 +101,7 @@ finish() {
 	kill -9 "$SERVER_PID" 2>/dev/null
 	kill "$FEED_PID" 2>/dev/null
 	cp "$SERVER/logs/latest.log" "$OUT/paper-server.log" 2>/dev/null
+	cp "$SERVER/server.properties" "$OUT/paper-server.properties" 2>/dev/null
 	( cd "$SERVER" && find dynacore -maxdepth 4 | sort ) > "$OUT/paper-folder.txt" 2>/dev/null
 	cp "$SERVER/dynacore/config.properties" "$SERVER/dynacore/README.txt" "$OUT/" 2>/dev/null
 	cp "$SERVER/dynacore/data/pocketphone/about.txt" "$OUT/paper-about.txt" 2>/dev/null
@@ -141,6 +144,10 @@ else
 	exit 6
 fi
 grep -i "dyna\|pocket" "$SERVER/logs/latest.log" | tail -n 30
+
+# Anybody may come in: the game of the test has no account.
+echo "whitelist off" > "$SERVER/console/0000.cmd"
+sleep 3
 
 # ---------------------------------------------------------------- the game
 export POCKETPHONE_PAPER="127.0.0.1:25565"
