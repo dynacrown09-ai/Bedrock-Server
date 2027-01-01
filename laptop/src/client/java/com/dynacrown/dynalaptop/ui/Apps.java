@@ -318,7 +318,7 @@ final class MailApp extends App {
 		if (!with.isEmpty() && !os.files.containsKey(with)) with = "";
 		if (mode == 0) {
 			u.button("new", "Write", x + 3, y + 3, 40, true);
-			String count = os.mails.size() + " letters";
+			String count = os.mails.size() == 1 ? "1 letter" : os.mails.size() + " letters";
 			u.text(count, x + w - 4 - u.s.textWidth(count), y + 6, Os.SOFT);
 			u.fill(x + 3, y + 18, w - 6, 1, Os.RULE);
 			if (os.mails.isEmpty()) u.text("No mail. Write to a player by their name.", x + 4, y + 26, Os.SOFT);

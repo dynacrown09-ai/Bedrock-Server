@@ -8,3 +8,4 @@ rm -rf preview/out/classes
 mkdir -p preview/out/classes
 $JAVAC --release 25 -nowarn -d preview/out/classes \
   $(find src/main/java/com/dynacrown/dynalaptop/core src/client/java/com/dynacrown/dynalaptop/ui preview/src test -name '*.java')
+cp preview/src/com/dynacrown/dynalaptop/preview/page.html preview/out/classes/com/dynacrown/dynalaptop/preview/

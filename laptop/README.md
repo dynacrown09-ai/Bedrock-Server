@@ -74,13 +74,19 @@ a flash drive, a bank, an auction house, and a browser. None of that is here yet
 The typing boxes are simple: letters are added and taken away at the end of the text; there is no
 cursor to move into the middle, and no selecting.
 
+## Trying it without Minecraft
+
+`laptop/preview/build.sh`, then `laptop/preview/run.sh serve`, and open `http://localhost:8110/`:
+DynaOS in the browser, the same screen and the same desks as in the game. There is a second
+player on that little server, Steve, who answers your mail. (Needs Java 25 with a compiler.)
+
 ## How it is tried
 
 - `laptop/preview/build.sh` and `laptop/preview/run.sh test` try the desks and the screen without
   the game: files, mail, the market, the apps, and what a meddling player could send (64 checks).
   `run.sh shots` draws the pictures of the screen in `docs/`.
 - `./gradlew -p laptop runClientGameTest` starts the real game, puts a laptop down with a real
-  right click, and uses it with the real mouse and keys (22 checks). GitHub does this for all
+  right click, and uses it with the real mouse and keys (21 checks). GitHub does this for all
   four versions of the game before a jar goes on the download page.
 
 Not tried: two players on a real server at the same time (their mail is tried only without the

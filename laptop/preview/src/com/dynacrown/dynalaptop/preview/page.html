@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dyna Laptop: DynaOS without Minecraft</title>
+<style>
+  html, body { margin: 0; background: #0e1016; color: #d8dbe6; font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 19px; margin: 4px 0 2px; color: #ffc94a; }
+  p { margin: 6px 0; color: #a9aec0; }
+  #screen { display: block; width: 100%; aspect-ratio: 427 / 240; image-rendering: pixelated; background: #000;
+            border-radius: 6px; cursor: default; touch-action: none; user-select: none; -webkit-user-drag: none; outline: none; }
+  #keys { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  #keys input { flex: 1 1 180px; min-width: 0; padding: 9px; border-radius: 6px; border: 1px solid #3a3f52; background: #171a24; color: #fff; font-size: 16px; }
+  button { padding: 9px 12px; border-radius: 6px; border: 1px solid #3a3f52; background: #232838; color: #fff; font-size: 15px; }
+  button:active { background: #ffc94a; color: #000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dyna Laptop: DynaOS</h1>
+  <p>This is the laptop's screen as the mod shows it in Minecraft, running here without the game. Click the icons, move the windows by their title, type with your keyboard. Steve answers your mail.</p>
+  <img id="screen" alt="The laptop's screen" tabindex="0" draggable="false">
+  <div id="keys">
+    <input id="type" placeholder="On a phone: type here, it goes to the laptop" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button data-key="ENTER">Enter</button>
+    <button data-key="BACKSPACE">&#9003;</button>
+    <button data-key="TAB">Tab</button>
+    <button data-key="ESCAPE">Esc</button>
+    <button data-key="UP">&uarr;</button>
+    <button data-key="LEFT">&larr;</button>
+    <button data-key="DOWN">&darr;</button>
+    <button data-key="RIGHT">&rarr;</button>
+  </div>
+  <p>Escape closes the window in front; on the bare desktop it leaves the laptop. What you save here lasts while this preview runs.</p>
+</main>
+<script>
+(function () {
+  var id = sessionStorage.getItem('dynalaptop') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  sessionStorage.setItem('dynalaptop', id);
+  var img = document.getElementById('screen'), box = document.getElementById('type');
+  var queue = [], sending = false, hash = '', lastMove = 0, loading = false;
+  var KEYS = { Enter: 'ENTER', Tab: 'TAB', Backspace: 'BACKSPACE', Escape: 'ESCAPE', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN', Delete: 'DELETE' };
+
+  function esc(t) { return t.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n'); }
+  function send(line) { queue.push(line); flush(); }
+  function flush() {
+    if (sending || !queue.length) return;
+    sending = true;
+    var body = queue.join('\n'); queue = [];
+    fetch('input?v=' + id, { method: 'POST', body: body }).catch(function () {}).then(function () { sending = false; frame(); flush(); });
+  }
+  function frame() {
+    if (loading) return;
+    loading = true;
+    fetch('frame?v=' + id + '&h=' + hash).then(function (r) {
+      if (r.status !== 200) return null;
+      hash = r.headers.get('X-Frame') || '';
+      return r.blob();
+    }).then(function (b) {
+      if (b) { var old = img.src; img.src = URL.createObjectURL(b); if (old) setTimeout(function () { URL.revokeObjectURL(old); }, 500); }
+    }).catch(function () {}).then(function () { loading = false; });
+  }
+  function at(e) {
+    var r = img.getBoundingClientRect();
+    return Math.floor((e.clientX - r.left) * 427 / r.width) + ' ' + Math.floor((e.clientY - r.top) * 240 / r.height);
+  }
+  img.addEventListener('pointerdown', function (e) { e.preventDefault(); if (e.pointerType === 'mouse') img.focus(); try { img.setPointerCapture(e.pointerId); } catch (x) {} send('down ' + at(e)); });
+  img.addEventListener('pointermove', function (e) {
+    var now = Date.now();
+    if (now - lastMove < 60) return;
+    lastMove = now; send('move ' + at(e));
+  });
+  img.addEventListener('pointerup', function (e) { send('move ' + at(e)); send('up'); });
+  img.addEventListener('pointercancel', function () { send('up'); });
+  img.addEventListener('wheel', function (e) { e.preventDefault(); send('scroll ' + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+  img.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  img.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.key]) { e.preventDefault(); send('key ' + KEYS[e.key]); }
+    else if (e.key.length === 1 || e.key.length === 2) { e.preventDefault(); send('text ' + esc(e.key)); }
+  });
+  img.addEventListener('paste', function (e) { var t = (e.clipboardData || window.clipboardData).getData('text'); if (t) send('text ' + esc(t)); e.preventDefault(); });
+  box.addEventListener('input', function () { if (box.value) { send('text ' + esc(box.value)); box.value = ''; } });
+  box.addEventListener('keydown', function (e) { if (KEYS[e.key] && !box.value) { e.preventDefault(); send('key ' + KEYS[e.key]); } });
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-key]'), function (b) {
+    b.addEventListener('click', function () { send('key ' + b.getAttribute('data-key')); });
+  });
+  setInterval(frame, 110);
+  frame();
+})();
+</script>
+</body>
+</html>
