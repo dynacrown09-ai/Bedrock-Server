@@ -676,14 +676,25 @@ public class LoginGameTest implements FabricClientGameTest {
 				least = Math.min(least, here(context)[3]);
 			}
 			check("and they can be hurt again (health " + before[3] + " -> " + least + ")", least < before[3]);
-			boolean offered = waitLogged(context, 15, 1, name + " is offered the mods' textures");
-			List<String> all = lines("");
+			// The phone's test, before this one, played under the same name: only what the log says
+			// from this join on counts.
+			boolean offered = false;
 			int inAt = -1, offerAt = -1;
-			for (int i = 0; i < all.size(); i++) {
-				if (inAt < 0 && all.get(i).contains(name + " chose a password and is in")) inAt = i;
-				if (offerAt < 0 && all.get(i).contains(name + " is offered the mods' textures")) offerAt = i;
+			for (int wait = 0; wait < 30 && !offered; wait++) {
+				List<String> all = lines("");
+				int joinedAt = -1;
+				for (int i = 0; i < all.size(); i++) if (all.get(i).contains(name + " joined the game")) joinedAt = i;
+				inAt = -1;
+				offerAt = -1;
+				for (int i = Math.max(0, joinedAt); i < all.size(); i++) {
+					if (inAt < 0 && all.get(i).contains(name + " chose a password and is in")) inAt = i;
+					if (offerAt < 0 && all.get(i).contains(name + " is offered the mods' textures")) offerAt = i;
+				}
+				offered = offerAt >= 0;
+				if (!offered) context.waitTicks(10);
 			}
-			check("the phone's textures are offered to this game, which has no phone, only once the player has signed in", offered && inAt >= 0 && offerAt > inAt);
+			check("the phone's textures are offered to this game, which has no phone, and only once the player has signed in", offered && inAt >= 0 && offerAt > inAt);
+			check("the sign-in's own picture is not among the textures offered (" + core.trim() + ")", core.contains("(realmlogin)") && !core.contains("textures"));
 
 			// The owner's command is for the console: a player in the game cannot forget somebody's password.
 			say(context, true, "realmlogin reset " + name);

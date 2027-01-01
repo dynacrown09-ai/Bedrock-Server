@@ -753,7 +753,8 @@ The server and the app were laid out so these can be added without rebuilding wh
 ## Dyna's Core
 
 A plugin for a **Paper** server, in the folder [`dynacore`](dynacore/README.md). A Paper server
-runs plugins and no mods; Dyna's Core runs the server half of the mods there, Pocket Phone first.
+runs plugins and no mods; Dyna's Core runs the server half of the mods there: Pocket Phone, and
+the sign-in below.
 
 1. Put `DynaCore-<version>.jar` from the page
    [Dyna's Core](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-core) into the
@@ -774,7 +775,9 @@ one player to the others. All of it, the settings and how to make a mod for it:
 A second mod in this repository, in the folder [`login`](login/README.md): the sign-in of the
 Dyna👑Realm server. Everybody who joins is asked for a password (a new player chooses one), and
 can do nothing at all until it is right. It goes on the server only: players need no mod. It is
-separate from Pocket Phone; either works without the other. Its jars are on a download page of their own,
+separate from Pocket Phone; either works without the other. On a Fabric server it goes into
+`mods`; on a Paper server (from 1.1.0, with Dyna's Core 1.1.0) into `dynacore/dyna_mod`, beside
+the phone. Its jars are on a download page of their own,
 [Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login).
 
 ![The sign-in screen](login/docs/1-new-player.jpg)

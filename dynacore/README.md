@@ -1,6 +1,6 @@
 # Dyna's Core, by Dynacrown👑
 
-A plugin for a **Paper** server. A Paper server runs plugins and no mods, so a mod such as Pocket Phone has nobody to talk to there. Dyna's Core is that somebody: it runs the server half of Dynacrown's mods on Paper.
+A plugin for a **Paper** server. A Paper server runs plugins and no mods, so a mod such as Pocket Phone has nobody to talk to there. Dyna's Core is that somebody: it runs the server half of Dynacrown's mods on Paper. Two mods are made for it: **Pocket Phone** and the **Dyna👑Realm sign-in**.
 
 Download: the page **[Dyna's Core](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-core)**, the file `DynaCore-<version>.jar`. It is for Paper 26.1.2 and newer and needs Java 25, as the server itself does.
 
@@ -41,6 +41,16 @@ With `pocketphone-0.9.0` or newer in `dyna_mod`:
 - A player **with the mod** gets a phone in the inventory on joining. On Paper it is a piece of paper that is told to look like the phone (a Paper server cannot have an item of a mod); the mod opens the phone on a right click with it. The key **K** opens the phone with nothing in the hand. `/phone` gives a lost one back.
 - Messages, calls, video calls, DynaTok, streams, Dyna Cloud, DynaBank and the Shop (emeralds and gold nuggets from the inventory), DynaLock (chests and doors) and the torch run on the server.
 - A player **without the mod** can play as always. They are offered the textures, so the phones others carry look like phones to them; they have no phone of their own, because the phone is the mod.
+
+## With the Dyna👑Realm sign-in
+
+With `dynarealm-login-1.1.0` or newer in `dyna_mod` (from the [sign-in's page](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login); it needs Dyna's Core 1.1.0 or newer):
+
+- Everybody who joins is asked for a password before they can do anything: a new player chooses one, a known player gives theirs. Players need nothing for it: the game's own dialog asks, and `/register <password> <password>` and `/login <password>` work as well.
+- Until the password is right, the phone and every other mod in `dyna_mod` neither hear that player nor reach them, and the textures are offered only afterwards.
+- Passwords and settings are in `dynacore/data/realmlogin/`. All about it: [login/README.md](../login/README.md).
+
+The order in which the two jars are put in does not matter.
 
 ## In the console
 
@@ -84,13 +94,18 @@ Put a file `dyna.mod.json` at the top of the mod's jar:
 - `channels.in` / `channels.out`: what the players' games send and what the server sends, as the mod's Fabric side names them. The bytes are the packet's body as the game writes it; `DynaText` reads and writes a single text the way `ByteBufCodecs.stringUtf8` does.
 - `relay`: channels that are passed on between players as they are, each packet with 16 bytes in front that say who it is from. `reach` in blocks; 0 or left out: everybody.
 - `folders`: folders to make inside the mod's own.
+- `"textures": false` (from 1.1.0): nothing under the jar's `assets` is offered to players. For a mod whose pictures are of use only to a game that has the mod, such as the picture behind the sign-in's own screen.
+
+A picture right inside `assets/<mod id>/` (the mod's icon) is never offered; textures are in the folders below it.
 
 `DynaMod` is told `start`, `tick`, `joined`, `ready` (the player's game has the mod), `left`, `received` and `stop`; `DynaServer` gives it its folder, `send`, `has` and the log.
+
+From 1.1.0 a mod can **hold a player back**: `server.hold(player, true)`. Until the mod lets go (`hold(player, false)`, or the player leaves), what that player's game sends reaches no other mod, no other mod's packets reach them, video and audio of others pass them by, and the texture offer waits. The sign-in does this while it asks for the password. What the player may do in the world is the holding mod's own business (Paper's events). On a Dyna's Core older than 1.1.0 the call fails, and the mod is reported as stumbling.
 
 A jar that has only a `fabric.mod.json` is taken in too: it gets its folder and its textures go into the pack. Its own server code cannot run on Paper; that takes a `dyna.mod.json` and a server half written for it.
 
 ## Building and testing
 
-- `dynacore/test/run.sh` tries the plugin's logic without a server (150 checks). It needs a Java 25 compiler.
+- `dynacore/test/run.sh` tries the plugin's logic without a server (171 checks). It needs a Java 25 compiler.
 - `./gradlew -p dynacore build` builds `dynacore/build/libs/DynaCore-<version>.jar`.
-- `ci/paper.sh <version> <folder>` starts a real Paper server with the plugin, puts the phone's jar into `dyna_mod` while it runs, and lets the real game join and use the phone. GitHub does this on every push.
+- `ci/paper.sh <version> <folder>` starts a real Paper server with the plugin, puts the phone's jar into `dyna_mod` while it runs, and lets the real game join and use the phone; then it puts the sign-in's jar beside it and lets the game join again and sign in. GitHub does this on every push.

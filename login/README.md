@@ -3,17 +3,34 @@
 A mod of its own for the Dyna👑Realm server, by Dynacrown👑. Everybody who joins is asked for a
 password before they can do anything: a new player chooses one, a known player gives theirs.
 
-**It is a server-side mod. Players need nothing**: no mod, no Fabric, no resource pack.
+**It goes on the server. Players need nothing**: no mod, no Fabric, no resource pack.
 
-It has nothing to do with Pocket Phone: either mod works without the other.
+It has nothing to do with Pocket Phone: either mod works without the other, and both work on the
+same server.
 
 ## Putting it on the server
 
+Take the jar for your version of Minecraft: Java Edition from the download page
+[Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login):
+`dynarealm-login-1.1.0+mc26.1.2.jar`, `…+mc26.3.jar`, `…+mc26.4.jar` or `…+mc26.4.1.jar`. The same
+jar is for both kinds of server.
+
+**A Fabric server** (a server that runs mods):
+
 1. The server needs Fabric Loader and Fabric API (as for Pocket Phone).
-2. Take the jar for your version of Minecraft: Java Edition from the download page
-   [Dyna Realm sign-in](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-realm-login):
-   `dynarealm-login-1.0.0+mc26.1.2.jar`, `…+mc26.3.jar`, `…+mc26.4.jar` or `…+mc26.4.1.jar`.
-3. Put it in the server's `mods` folder and start the server. That is all.
+2. Put the jar in the server's `mods` folder and start the server. That is all.
+
+**A Paper server** (a server that runs plugins), from version 1.1.0:
+
+1. The server needs the plugin [Dyna's Core](../dynacore/README.md), version 1.1.0 or newer, in
+   its `plugins` folder. Start the server once: the folder `dynacore` appears.
+2. Put the jar in `dynacore/dyna_mod`, beside the phone's if the phone is there. Within seconds,
+   without a restart, the log says `Dyna Realm sign-in 1.1.0 is running`, and from then on
+   everybody who joins is asked. Players who are on the server at that moment are put before
+   the gate too, and asked by the dialog.
+
+On a Paper server the sign-in does the same as on a Fabric server. What differs is said below
+under [On a Paper server](#on-a-paper-server).
 
 ## What a player sees
 
@@ -65,9 +82,13 @@ and can join again.
 | `realmlogin reset <player>` | the server's console only | forgets a player's password: they choose a new one next time |
 | `realmlogin list` | the server's console only | the players who have a password |
 
+On a Paper server there is also `realmlogin status` (console only): who stands at the door right
+now, how each is asked, and what they were last told.
+
 ## Files on the server
 
-Both are in `config/dynarealm-login/` and are made the first time the server starts.
+Both are made the first time the server starts: in `config/dynarealm-login/` on a Fabric server,
+in `dynacore/data/realmlogin/` on a Paper server.
 
 `settings.properties`:
 
@@ -87,11 +108,38 @@ without it everybody chooses a new password.
 
 A single-player world asks nobody, unless `ask-in-own-worlds=true`.
 
+## On a Paper server
+
+The same gate, the same dialog, the same words and the same files.
+
+![The dialog on a Paper server](docs/paper-dialog.png)
+
+*A known player without the mod on a Paper 26.1.2 server with Dyna's Core: the picture GitHub's
+test took. The purple square is the phone of a player whose game has neither the phone mod nor
+its textures.*
+
+These things differ:
+
+- **Other mods and plugins.** The other mods in `dyna_mod` (the phone) neither hear a player who
+  has not signed in nor reach them: Dyna's Core sees to that. Other *plugins* are a different
+  matter: the sign-in stops what the player does before the plugins act on it (walking, chat,
+  commands, blocks, chests, things, fights), but a plugin that looks at what was stopped all the
+  same, or that talks to the player's game by a way of its own, is not held back by it.
+- **The phone's textures.** Dyna's Core offers them to a player without the phone only once they
+  have signed in, so the question does not cover the sign-in.
+- **The server's log.** A Paper server writes every command a player types into its log. The
+  lines with `/login`, `/register` and `/changepassword` are kept out of it, so no password
+  stands there.
+- **A game with the jar** gets the mod's own screen on a Paper server too. The picture of that
+  screen is not part of the textures Dyna's Core offers: it is of use only to a game that has
+  the jar, which has the picture already.
+- A changed or removed jar needs a restart of the server, as for every mod in `dyna_mod`.
+
 ## Trying it without Minecraft
 
     login/preview/build.sh
     login/preview/run.sh serve 8090     # the optional screen in a browser, with the real gate behind it
-    login/preview/run.sh test           # 173 checks of the gate and the screen
+    login/preview/run.sh test           # 264 checks of the gate, the door and the screen
     login/preview/run.sh shots          # the pictures in login/docs
 
 These need only Java (`JAVA` and `JAVAC` may name the programs to use).
@@ -100,6 +148,7 @@ These need only Java (`JAVA` and `JAVAC` may name the programs to use).
 
     ./gradlew -p login build                # the jar, in login/build/libs
     ./gradlew -p login runClientGameTest    # starts the game and signs in, as GitHub does
+    ci/paper.sh 26.1.2 /tmp/out             # a real Paper server with Dyna's Core, the phone and the sign-in
 
 The version of Minecraft is the one in `login/gradle.properties`, or the property
 `minecraft_version` (with `fabric_api_version`) given on the command line.
@@ -108,8 +157,10 @@ The version of Minecraft is the one in `login/gradle.properties`, or the propert
 
 | Where | What |
 | --- | --- |
-| `src/main/java/…/realmlogin/core` | the gate: passwords, settings, who is held (no Minecraft in it) |
-| `src/main/java/…/realmlogin` | the server side: events, commands, `Dialogs` (the game's own dialog), and `Guard`, which decides what a held player's game may send |
+| `src/main/java/…/realmlogin/core` | the gate: passwords, settings, who is held (no Minecraft in it); `Door` is the whole course of a sign-in, told apart from any server |
+| `src/main/java/…/realmlogin` | the side of a Fabric server: events, commands, `Dialogs` (the game's own dialog), and `Guard`, which decides what a held player's game may send |
+| `src/paper/java/…/realmlogin/paper` | the side of a Paper server, run by Dyna's Core: `PaperSide` (events, commands), `PaperDialogs` (the dialog), `LogHush` (passwords out of the log) |
+| `src/main/resources/dyna.mod.json` | tells Dyna's Core about that side |
 | `src/main/java/…/realmlogin/mixin` | the door where the server takes a player's packets |
 | `src/client/java/…/realmlogin/ui` | the optional screen with the picture (no Minecraft in it) |
 | `src/client/java/…/realmlogin/client` | that screen put into the game, for players who have the jar |
