@@ -44,8 +44,8 @@ public final class PreviewServer {
 			sim.router("You", Sim.at(3, 0));
 			sim.router("Steve", Sim.at(0, 12));
 			String home = sim.desks.routers().at(Sim.at(3, 0)).key();
-			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.RPASS, sim.desks.routers().at(Sim.at(0, 12)).key(), "creeper"));
 			sim.sit("Steve", Sim.at(2, 2));
+			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.RPASS, sim.desks.routers().at(Sim.at(0, 12)).key(), "creeper"));
 			sim.desks.received(Sim.id("Steve"), "Steve", Wire.join(Wire.JOIN, home, ""));
 			os = sim.sit("You", HERE);
 			sim.desks.received(Sim.id("You"), "You", Wire.join(Wire.RNAME, home, "Home Wi-Fi"));
