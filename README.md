@@ -17,7 +17,7 @@ one for each supported version of the game. See [In the game](#in-the-game).
    (26.1.2, 26.3, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.9.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.10.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -49,6 +49,19 @@ game (`preview/`), not in it. Since 0.8.0 it films a video for more than twenty 
 owner of its world, mutes and unmutes with M and with the button while it films, and posts the
 video to DynaTok through the real server. Without a microphone the camera says "No microphone"
 and films on: the voice inside a video is tried outside the game too.
+
+**0.10.0** opens a door for the [Dyna Laptop](#dyna-laptop) mod, for those who have both:
+
+- The laptop's Cloud app asks the phone's server whether a password is the one of your Dyna
+  Cloud account. Nothing else of the account leaves the phone's server, and a wrong password
+  typed on a laptop counts with the wrong ones typed on the phone.
+- **Dyna Drive**, a new app: the notes and pictures of your laptop. It is on the home screen only
+  on a server that has the laptop mod, and shows files only after you signed in to Dyna Cloud on a
+  laptop. A note can be changed and a new one written; it is on the laptop at once.
+- `dynatok.com` in the laptop's browser shows this phone, open on DynaTok.
+
+Without the laptop mod nothing of the phone changes. The door is for Fabric; on a Paper server
+(through Dyna's Core) there are no laptops, since a Paper server cannot have a mod's blocks.
 
 **0.9.0** makes the phone work on a **Paper server** (a server that runs plugins, not mods),
 through the plugin **Dyna's Core**; see [Dyna's Core](#dynas-core) below.
@@ -786,9 +799,14 @@ the phone. Its jars are on a download page of their own,
 
 A third mod in this repository, in the folder [`laptop`](laptop/README.md): a laptop to put on a
 table, with DynaOS on its screen: notes, a paint program, mail between the players, and a market
-with more apps. Every player has a desk of their own, kept by the server. It is separate from
-Pocket Phone and the sign-in. It needs Fabric, on the server and in every player's game. Its jars
-are on a download page of their own,
+with more apps. Every player has a desk of their own, kept by the server. Since 0.2.0 there is a
+**router** block: the laptops around it share a network with a name and a password, and on it a
+game for two to four (Trails), a browser, a chat and a board to draw on together.
+
+It works without Pocket Phone. With Pocket Phone 0.10.0 or later beside it, the laptop signs in
+to Dyna Cloud with the phone's password, the laptop's files are on the phone in the app **Dyna
+Drive**, and `dynatok.com` in the laptop's browser shows DynaTok. It needs Fabric, on the server
+and in every player's game. Its jars are on a download page of their own,
 [Dyna Laptop](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-laptop).
 
 ![The laptop](laptop/docs/game-block.png)

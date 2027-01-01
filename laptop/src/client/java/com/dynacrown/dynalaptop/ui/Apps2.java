@@ -87,7 +87,7 @@ final class NetApp extends App {
 		u.text("Pass", px, y + 77, Os.SOFT);
 		u.field("f:newpass", newPass, px + 28, y + 74, pw - 58, 13);
 		u.button("rpass", "Set", px + pw - 27, y + 74, 27);
-		u.text(u.fit("Empty: open to everybody.", pw), px, y + 90, Os.SOFT);
+		u.text(u.fit("Empty: open to all.", pw), px, y + 90, Os.SOFT);
 		if (!on) return;
 		int row = 0;
 		for (String member : os.linkMembers) {
@@ -177,7 +177,7 @@ final class TrailsApp extends App {
 			u.fill(x + 4 + (bw - tw) / 2 - 4, y + 4 + bh / 2 - 7, tw + 8, 14, 0xD0000000);
 			u.text(big, x + 4 + (bw - tw) / 2, y + 4 + bh / 2 - 4, Os.WHITE);
 		}
-		String hint = me < 0 ? (lobby ? "Sit down to play." : "You are watching.") : lobby ? "Arrows or WASD steer. Enter starts." : os.seatAlive[me] ? "Do not touch a wall or a trail." : "You are out.";
+		String hint = me < 0 ? (lobby ? "Sit down to play." : "You are watching.") : lobby ? "Arrows or WASD steer. Enter starts." : os.seatAlive[me] ? "Keep off walls and trails." : "You are out.";
 		u.text(u.fit("On " + os.linkName + ". " + hint, w - 8), x + 4, y + bh + 12, Os.SOFT);
 
 		int px = x + bw + 12, pw = w - bw - 16;
