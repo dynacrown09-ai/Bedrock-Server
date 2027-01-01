@@ -176,7 +176,7 @@ public class LaptopGameTest implements FabricClientGameTest {
 
 	private void laptop(ClientGameTestContext context, TestSingleplayerContext world) {
 		// A floor of its own high up, so that nothing of the land is in the way; the player looks south and down, at the laptop.
-		world.getServer().runCommand("execute as @a at @s run fill ~-2 200 ~-2 ~2 200 ~4 minecraft:smooth_stone");
+		world.getServer().runCommand("execute as @a at @s run fill ~-3 200 ~-2 ~3 200 ~9 minecraft:smooth_stone");
 		world.getServer().runCommand("execute as @a at @s align xyz run tp @s ~0.5 201 ~0.5 0 37");
 		context.waitTicks(20);
 		world.getServer().runCommand("clear @a");
@@ -302,13 +302,15 @@ public class LaptopGameTest implements FabricClientGameTest {
 		check("Shut down closes the screen and the lid (" + ahead(world) + ")", off && !sitting(world) && ahead(world).equals("laptop shut north"));
 		picture(context, "12-shut");
 
-		// Sneaking moves only the lid.
+		// Sneaking moves only the lid. (Somebody who sneaks has their eyes lower: the test looks less far down for it.)
+		world.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 0 30");
 		context.getInput().holdKey(options -> options.keyShift);
-		context.waitTicks(6);
+		context.waitTicks(10);
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitTicks(10);
 		context.getInput().releaseKey(options -> options.keyShift);
-		context.waitTicks(6);
+		world.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 0 37");
+		context.waitTicks(10);
 		check("a right click while sneaking opens the lid and no screen (" + ahead(world) + ", " + screenName(context) + ")", ahead(world).equals("laptop open north") && !showing(context) && !sitting(world));
 
 		// The laptop is taken away under the player's hands.
@@ -318,12 +320,12 @@ public class LaptopGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 		check("when the laptop is taken away the screen goes (" + screenName(context) + ")", third && closed && !sitting(world));
 
-		// Broken, it drops itself: the item on the floor turns a block to gold.
-		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~2 dynalaptop:laptop[facing=north,open=true]");
+		// Broken, it drops itself: the item on the floor turns a block to gold. (Farther off, so that the player does not pick it up first.)
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~6 dynalaptop:laptop[facing=north,open=true]");
 		context.waitTicks(5);
-		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~2 minecraft:air destroy");
-		context.waitTicks(10);
-		world.getServer().runCommand("execute as @a at @s if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:\"dynalaptop:laptop\"}}] run setblock ~ ~ ~2 minecraft:gold_block");
+		world.getServer().runCommand("execute as @a at @s run setblock ~ ~ ~6 minecraft:air destroy");
+		context.waitTicks(4);
+		world.getServer().runCommand("execute as @a at @s if entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:\"dynalaptop:laptop\"}}] run setblock ~ ~ ~2 minecraft:gold_block");
 		context.waitTicks(5);
 		check("a broken laptop drops itself (" + ahead(world) + ")", ahead(world).equals("gold_block"));
 

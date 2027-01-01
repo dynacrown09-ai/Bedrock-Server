@@ -782,6 +782,17 @@ the phone. Its jars are on a download page of their own,
 
 ![The sign-in screen](login/docs/1-new-player.jpg)
 
+## Dyna Laptop
+
+A third mod in this repository, in the folder [`laptop`](laptop/README.md): a laptop to put on a
+table, with DynaOS on its screen: notes, a paint program, mail between the players, and a market
+with more apps. Every player has a desk of their own, kept by the server. It is separate from
+Pocket Phone and the sign-in. It needs Fabric, on the server and in every player's game. Its jars
+are on a download page of their own,
+[Dyna Laptop](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-laptop).
+
+![The laptop](laptop/docs/game-block.png)
+
 ## DynaHost
 
 A Windows program that runs Minecraft servers on your own PC: create one (Paper, Purpur, Fabric,
