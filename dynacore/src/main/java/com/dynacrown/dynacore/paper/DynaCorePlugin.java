@@ -39,6 +39,7 @@ public final class DynaCorePlugin extends JavaPlugin implements Listener, Plugin
 
 	private final Set<String> in = new HashSet<>(), out = new HashSet<>();
 	private Core core;
+	private boolean oddHost;
 
 	@Override
 	public void onEnable() {
@@ -175,7 +176,12 @@ public final class DynaCorePlugin extends JavaPlugin implements Listener, Plugin
 		if (p == null) return null;
 		// The name the player typed into their game to get here: that is where their game finds this server.
 		InetSocketAddress host = p.getVirtualHost();
-		if (host != null && host.getHostString() != null && !host.getHostString().isBlank()) return host.getHostString();
+		String joinedBy = host == null ? null : host.getHostString();
+		if (Core.host(joinedBy) != null) return joinedBy;
+		if (joinedBy != null && !joinedBy.isBlank() && !oddHost) {
+			oddHost = true;
+			getLogger().info("A player's game says it joined by \"" + joinedBy.replaceAll("[^A-Za-z0-9.:\\-\\[\\]_ ]", "?") + "\": that is no address the textures can be fetched from.");
+		}
 		// Not every server says it. A player on this very computer finds the server there.
 		InetSocketAddress from = p.getAddress();
 		if (from != null && from.getAddress() != null && from.getAddress().isLoopbackAddress()) return "127.0.0.1";

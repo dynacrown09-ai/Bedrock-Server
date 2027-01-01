@@ -4,6 +4,10 @@ A plugin for a **Paper** server. A Paper server runs plugins and no mods, so a m
 
 Download: the page **[Dyna's Core](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-core)**, the file `DynaCore-<version>.jar`. It is for Paper 26.1.2 and newer and needs Java 25, as the server itself does.
 
+![The phone in the hand of a player on a Paper server](docs/phone-on-paper.png)
+
+*A player on a Paper 26.1.2 server with Dyna's Core and Pocket Phone in `dyna_mod`: the picture GitHub's test took.*
+
 ## Setting it up
 
 1. Put `DynaCore-<version>.jar` into the server's `plugins` folder and start the server once.
@@ -87,6 +91,6 @@ A jar that has only a `fabric.mod.json` is taken in too: it gets its folder and 
 
 ## Building and testing
 
-- `dynacore/test/run.sh` tries the plugin's logic without a server (137 checks). It needs a Java 25 compiler.
+- `dynacore/test/run.sh` tries the plugin's logic without a server (150 checks). It needs a Java 25 compiler.
 - `./gradlew -p dynacore build` builds `dynacore/build/libs/DynaCore-<version>.jar`.
 - `ci/paper.sh <version> <folder>` starts a real Paper server with the plugin, puts the phone's jar into `dyna_mod` while it runs, and lets the real game join and use the phone. GitHub does this on every push.

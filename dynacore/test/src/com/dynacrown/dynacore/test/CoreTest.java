@@ -469,6 +469,10 @@ public final class CoreTest {
 		eq("offer: a name as some games send it", "http://Play.Example.org:" + port + "/" + pack.name, core.texturesUrl(none));
 		fake.addresses.put(none, null);
 		eq("offer: unknown address, nothing offered", null, core.texturesUrl(none));
+		String[][] hosts = {{"play.example.org", "play.example.org"}, {"play.example.org:25565", "play.example.org"}, {"10.0.0.7", "10.0.0.7"}, {"::1", "[::1]"},
+				{"fe80::1:2", "[fe80::1:2]"}, {"[::1]", "[::1]"}, {" mc.example.org. ", "mc.example.org"}, {"", null}, {"a b", null}, {"x/y", null}, {"host:port", null},
+				{"127.0.0.1\u0000FML", null}, {null, null}};
+		for (String[] h : hosts) eq("offer: the address \"" + (h[0] == null ? "null" : h[0].replace('\u0000', '?')) + "\" in a web address", h[1], Core.host(h[0]));
 		core.stop();
 		try {
 			URI.create("http://127.0.0.1:" + port + "/" + pack.name).toURL().openConnection().getInputStream().close();

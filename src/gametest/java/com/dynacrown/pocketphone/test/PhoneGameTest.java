@@ -1147,7 +1147,9 @@ public class PhoneGameTest implements FabricClientGameTest {
 			check("the server shows the player out and the game leaves the world", out && waitLogged(context, 10, "lost connection", "The test is over"));
 			context.waitTicks(5);
 			context.setScreen(() -> new net.minecraft.client.gui.screens.TitleScreen());
-			context.waitTicks(5);
+			// The server's textures are taken off again, and the game reads all of its own anew: that is
+			// let finish before the game is closed.
+			context.waitTicks(400);
 		} finally {
 			try {
 				report.add(failed == 0 ? "all passed" : failed + " failed");

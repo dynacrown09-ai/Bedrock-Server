@@ -450,13 +450,22 @@ public final class Core {
 		if (pack == null) return null;
 		if (!settings.url.isEmpty()) return settings.url;
 		if (web == null) return null;
-		String host = settings.address.isEmpty() ? wire.address(player) : settings.address;
-		if (host == null || host.isBlank()) return null;
-		host = host.trim();
-		// A name with a dot at its end, or with the game's port after it, is how some games send it.
+		String host = host(settings.address.isEmpty() ? wire.address(player) : settings.address);
+		return host == null ? null : "http://" + host + ":" + web.port() + "/" + pack.name;
+	}
+
+	/**
+	 * The name or number of a server as it can stand in a web address, or null when {@code text} is
+	 * none. A dot at the end and the game's port after it are taken off: some games send those.
+	 */
+	public static String host(String text) {
+		if (text == null) return null;
+		String host = text.trim();
+		if (host.matches("[^:\\[\\]]+:[0-9]{1,5}")) host = host.substring(0, host.lastIndexOf(':'));
 		if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
-		if (!host.matches("[A-Za-z0-9.\\-]{1,255}|\\[[0-9A-Fa-f:.]{2,45}\\]")) return null;
-		return "http://" + host + ":" + web.port() + "/" + pack.name;
+		// A number of the newer kind stands in brackets in a web address.
+		if (host.matches("[0-9A-Fa-f]*:[0-9A-Fa-f:.]*") && host.length() <= 45) host = "[" + host + "]";
+		return host.matches("[A-Za-z0-9.\\-]{1,255}|\\[[0-9A-Fa-f:.]{2,45}\\]") ? host : null;
 	}
 
 	/** Asks a player to download the textures now. Returns what is in the way, or null when the player was asked. */
