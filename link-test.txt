@@ -1,0 +1,20 @@
+ok   link: the phone's door is found
+ok   link: before the phones start, the laptop shows no account
+ok   link: no account on the phone yet, the laptop says so
+ok   link: the account is made on the phone
+ok   link: the laptop now asks for its password
+ok   link: a wrong password is refused, with the phone's words
+ok   link: the right one signs the laptop in
+ok   link: Bob, who has no account, has no drive
+ok   link: the phone sees the laptop's note
+ok   link: what the phone wrote is on the laptop
+ok   link: and the open laptop is told
+ok   link: a picture that is none is refused
+ok   link: a full drive is full for the phone, too
+ok   link: the phone deletes a file of the laptop
+ok   link: another player's phone sees none of it
+ok   link: and writes none of it
+ok   link: after a restart of the server the laptop is still signed in
+ok   link: signed out on the laptop, the phone sees nothing
+ok   link: after the laptops stop there is no drive
+19 passed, 0 failed
