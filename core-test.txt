@@ -1,0 +1,325 @@
+ok   wire: tabs, new lines and backslashes come back as they went
+ok   wire: a missing part reads as nothing
+ok   desk: a desk comes back from its text
+ok   desk: damaged lines, bad pictures and unknown apps are left out
+ok   desk: a picture is 16 or 32 dots a side, in sixteen colours
+ok   desk: names lose what cannot be seen, and are cut
+ok   desktop: sitting down tells the screen whose desk it is
+ok   desktop: it draws, with few enough rectangles for the game (485)
+ok   desktop: the six apps every desk has are there, and no more
+ok   desktop: a click on an icon opens its window
+ok   desktop: the crown opens the menu
+ok   desktop: the menu opens an app and goes
+ok   desktop: the bar brings a window to the front
+ok   desktop: a window is moved by its title
+ok   desktop: and cannot be moved off the screen (10,41)
+ok   desktop: it draws in windows small and large
+ok   desktop: the cross closes the window in front
+ok   desktop: Escape closes a window
+ok   desktop: and with none open, leaves the laptop
+ok   desktop: Shut down closes the lid
+ok   notes: a note without a name is not saved (Give the file a name.)
+ok   notes: typing, Tab, Enter and Backspace make the note, and Save keeps it (Saved "Shopping".)
+ok   notes: the server wrote it into the player's own file
+ok   notes: saving under the same name writes over it
+ok   paint: holding the mouse down draws a line, and letting go stops it (size=16 colour=3 inked=4 name=)
+ok   paint: Fill colours all that touches (size=16 colour=5 inked=256 name=)
+ok   paint: Save keeps the picture
+ok   paint: the other size is a clean sheet (size=32 colour=5 inked=0 name=Flag)
+ok   files: both files are listed
+ok   files: a second click on a picture opens it in Paint (size=16 colour=3 inked=256 name=Flag)
+ok   files: Rename gives the file another name and keeps its place
+ok   files: a name another file has is refused (There is a file with that name already.)
+ok   files: Open opens a note in Notes (Market list|bread milk and eggs)
+ok   files: Delete takes the file off the desk and off the server
+ok   files: the desk is there again after the server was stopped and started
+ok   mail: a name the server never saw is refused (Nobody called "Nobody" has been on this server.)
+ok   mail: Attach takes a file of the desk (mode=2 to=bob with=plan)
+ok   mail: it is sent, whatever capitals the name was typed in (Sent to Bob.)
+ok   mail: somebody who is at no laptop is told in chat
+ok   mail: it waits on their desk, and the bar shows it
+ok   mail: opening a letter marks it read, on the server too
+ok   mail: the file that came with it can be saved (Saved "Plan".)
+ok   mail: a reply goes back at once to somebody who is at a laptop
+ok   mail: Delete throws a letter away
+ok   mail: a letter box holds 60 letters: read ones make room, unread ones are never lost (Bob's letter box is full.)
+ok   market: Install puts the apps on the desktop
+ok   calculator: 7 + 5 * 3 = as a pocket calculator does it (36)
+ok   calculator: the keyboard works too, and 0.1 + 0.2 is 0.3 (0.3)
+ok   calculator: nothing is divided by nought (Cannot)
+ok   snake: it waits for a key, then moves (score=0 alive=true started=true length=3 head=6,10 food=16,12)
+ok   snake: it cannot turn back on itself
+ok   snake: the wall ends the game (score=0 alive=false started=true length=3 head=6,13 food=16,12)
+ok   snake: Enter begins again
+ok   market: Remove takes an app away, and its window goes
+ok   settings: the wallpaper and the colour are kept
+ok   settings: and the apps taken from the market are still on the desk
+ok   guard: somebody who sits at no laptop changes nothing
+ok   guard: too long, no picture, an unknown kind, an unknown app: all refused
+ok   guard: a desk holds 48 files and not one more
+ok   guard: a note is not written over by a picture of the same name
+ok   guard: a letter that is too long is not sent
+ok   guard: the longest file and the longest letter with it still travel (12035 up, 15099 down)
+ok   guard: a desk file somebody meddled with still opens, with what is good in it
+ok   guard: nothing was reported as gone wrong
+ok   windows: a window has three buttons: hide, fill the screen, close
+ok   windows: the middle button fills the screen, and Notes uses all of it
+ok   windows: the app works as before in a window that fills the screen (|wide)
+ok   windows: a window that fills the screen is not moved
+ok   windows: the same button puts it back where it was, as large as it was
+ok   windows: the first button hides it in the bar; what was typed stays
+ok   windows: a click on the bar brings it back, and keys went nowhere meanwhile (|wide)
+ok   windows: a click on the bar hides the window in front
+ok   windows: opening the app again shows its window
+ok   windows: an app of a fixed size sits in the middle of a full screen and still works (7)
+ok   windows: the third button closes
+ok   windows: the menu holds every app and is not higher than the screen
+ok   router: without one, the laptop is on no network and says how to get one (on= nets=0 picked=)
+ok   router: a laptop finds the routers within 24 blocks in its world, the nearest first (on= nets=2 picked=Ann's Wi-Fi)
+ok   router: its owner joins it without a password
+ok   router: a password of three letters is refused (A password needs 4 characters at least.)
+ok   router: the owner names it and sets a password (The password is set.)
+ok   router: the password is not kept as it was typed
+ok   router: nobody joins a locked network without its password (This network needs its password.)
+ok   router: a wrong password is refused (That is not the password.)
+ok   router: the right one lets the player on; both see who is on it (on=Castle Net nets=2 picked=Castle Net)
+ok   router: whoever gets up is off it
+ok   router: sitting down again, the laptop is on it without asking
+ok   router: only the owner renames it, changes the password, sends players off (Only Ann, whose router it is, can do that.)
+ok   router: the owner sends a player off, who is told and has to give the password again (Ann took you off "Castle Net".)
+ok   router: and is not on it by sitting down again
+ok   router: with the password they are on it again
+ok   router: a new password puts everybody but the owner off (The password of "Castle Net" changed.)
+ok   router: after five wrong passwords even the right one waits (Too many wrong passwords. Wait 30 seconds.)
+ok   router: and is taken when the wait is over
+ok   router: a laptop out of its reach cannot join, whatever it sends (That network is out of reach.)
+ok   router: routers, their names, passwords and who may be on them outlast the server
+ok   router: a router that is broken takes its laptops off the network (The router "Castle Net" is gone.)
+ok   router: a right click says whose it is and how to use it
+ok   trails: a laptop on no network is sent to the Network app
+ok   trails: and cannot take a seat by sending for one (This laptop is on no network. Open the Network app.)
+ok   trails: one player cannot start alone (Trails needs two players. Ask somebody to join, or add a bot.)
+ok   trails: everybody on the router sees who sits (state=lobby seated=2 me=-1 alive=false winner= sent=-1 game=trails hp=0,0,0,0 shots=0 time=-1 at=-)
+ok   trails: a round begins with a moment to get ready
+ok   trails: nothing moves before the start
+ok   trails: the lights move a square a step; a light never turns straight back
+ok   trails: the arrows and WASD steer (state=run seated=2 me=0 alive=true winner= sent=2 game=trails hp=1,1,0,0 shots=0 time=-1 at=7,7)
+ok   trails: who has no seat steers nothing and cannot sit down in the middle of a round
+ok   trails: who hits the edge is out; the last light wins the round (state=over seated=2 me=1 alive=true winner=Bob sent=3 game=trails hp=1,1,0,0 shots=0 time=-1 at=11,16, 17 steps)
+ok   trails: then the table is free for the next round, and the scores stay
+ok   trails: a light goes where it is steered, turn after turn
+ok   trails: a trail is a wall, one's own as well (Bob)
+ok   trails: a bot takes a seat
+ok   trails: a round against the bot comes to an end (130 ticks, winner Bot 1)
+ok   trails: whoever leaves the laptop in a round is out, and an empty table is cleared
+ok   trails: the board draws with few enough rectangles for the game (604)
+ok   games: five of them, and the first is Trails (state=lobby seated=0 me=-1 alive=false winner= sent=-1 game=trails hp=0,0,0,0 shots=0 time=-1 at=-)
+ok   games: who has no seat does not choose the game (Take a seat first.)
+ok   games: a player chooses the next game, and all on the router see it (state=lobby seated=2 me=1 alive=false winner= sent=-1 game=tanks hp=0,0,0,0 shots=0 time=-1 at=0,0)
+ok   games: a game that is not there is not chosen (There is no such game.)
+ok   tanks: the ground has walls and bricks, the tanks stand in the corners with three lives (state=run seated=2 me=0 alive=true winner= sent=-1 game=tanks hp=3,3,0,0 shots=0 time=-1 at=1,1)
+ok   tanks: the game is not changed in the middle of a round
+ok   tanks: a tank drives for as long as the key is held, and stops when it is let go (3)
+ok   tanks: a key that is only tapped is one step (3,2)
+ok   tanks: the space bar shoots, the shot flies, and a hit takes a life (state=run seated=2 me=0 alive=true winner= sent=-1 game=tanks hp=3,2,0,0 shots=0 time=-1 at=3,2)
+ok   tanks: a wall stops a tank, which still turns to it
+ok   tanks: and stops a shot
+ok   tanks: a brick stops a tank, and a shot breaks it
+ok   tanks: the tank that loses its last life is out, and the last tank wins (state=over seated=2 me=1 alive=false winner=Ann sent=-1 game=tanks hp=3,0,0,0 shots=0 time=-1 at=3,6)
+ok   tanks: a bot finds a tank that stands still and shoots it (276 ticks, winner Bot 1, 645 rectangles)
+ok   tanks: four tanks of bots fight it out (176 ticks, winner Bot 2)
+ok   pong: the third game (state=lobby seated=2 me=0 alive=false winner=Bot 2 sent=-1 game=pong hp=0,0,1,0 shots=1 time=-1 at=1,4)
+ok   pong: the ball waits in the middle, the bats in the middle of their sides, three lives each (72,48)
+ok   pong: a bat goes up and down for as long as the key is held, and no further than its side (12, 57)
+ok   pong: the bat follows the mouse over the table (58, mouse at 58)
+ok   pong: who lets the ball past three times is out, and the other wins (265 ticks, winner Bob, lives 0 and 2)
+ok   pong: four play it, a bat on every side, two of them bots (3231 ticks, winner Bot 2, 608 rectangles)
+ok   snakes: the fourth game, with three apples on the board (state=run seated=4 me=0 alive=true winner= sent=-1 game=snakes hp=1,1,1,1 shots=0 time=120 at=6,6)
+ok   snakes: a snake grows to four squares and then drags its tail (4)
+ok   snakes: who runs into the edge is out and leaves the board; the bots eat apples until one is left or the time is up (2382 ticks, winner Bot 1, longest 19)
+ok   paint: the fifth game; each begins on one square of their colour (state=run seated=2 me=0 alive=true winner= sent=0 game=paint hp=1,1,0,0 shots=0 time=45 at=1,1)
+ok   paint: every square walked on takes the walker's colour (state=run seated=2 me=0 alive=true winner= sent=-1 game=paint hp=4,1,0,0 shots=0 time=45 at=4,1)
+ok   paint: nobody walks through another painter
+ok   paint: after 45 seconds the most squares win (876 ticks, winner Ann)
+ok   paint: bots paint as well, and better than two who stand still (213 squares, winner Bot 1, 648 rectangles)
+ok   games: after the fifth comes the first again, and the seats and scores stay (state=lobby seated=4 me=0 alive=false winner=Bot 1 sent=-1 game=trails hp=1,1,107,104 shots=0 time=-1 at=1,1)
+ok   games: the same key as in the round before drives the tank in the next game (state=run seated=4 me=0 alive=true winner= sent=-1 game=tanks hp=3,3,3,3 shots=0 time=-1 at=1,3)
+ok   chat: off the network there is nobody to talk to
+ok   chat: and nothing is said by sending it anyway
+ok   chat: what was said before is there for who joins later (lines=1 last=Ann: Who wants to play Trails?)
+ok   chat: everybody on the router reads it (lines=2 last=Bob: Me!)
+ok   chat: lines that come too fast are dropped, long ones are cut
+ok   board: what one draws the other sees, dot for dot (dots=3 colour=3)
+ok   board: dots off the board and colours that are none are not taken; only the owner wipes it (Only Ann, whose router it is, can wipe the board.)
+ok   board: Keep a copy saves the board as a picture of one's own (Saved "Board of Ann's Wi-Fi".)
+ok   board: the board outlasts the server
+ok   board: the owner wipes it for everybody
+ok   browser: without a network it says so (at=home.dyna title=No network waiting=false guest=false links=0 back=0)
+ok   browser: on a router the home page comes, with its links (at=home.dyna title=Home waiting=false guest=false links=8 back=0)
+ok   browser: a link opens its page; the server writes what it knows of its world (at=world.dyna title=World waiting=false guest=false links=2 back=1)
+ok   browser: the arrow goes back
+ok   browser: an address is typed any way and found (at=wiki.dyna/router title=Wiki: the router waiting=false guest=false links=1 back=1)
+ok   browser: an address nothing answers at says so, with a way home (at=minecraft.net title=Not found waiting=false guest=false links=1 back=2)
+ok   browser: dynatok.com without the Pocket Phone says what is missing (at=dynatok.com title=DynaTok waiting=false guest=false links=1 back=3)
+ok   browser: with it, dynatok.com is DynaTok itself inside the page ([shown, draw 258x129])
+ok   browser: the mouse and the keys go to it ([shown, draw 258x129, down true, up, draw 258x129, typed nice, key DOWN, scroll -1])
+ok   browser: in a window that fills the screen it has all the room (draw 399x168)
+ok   browser: a click on the address takes the keys back
+ok   browser: leaving the page tells it (at=home.dyna title=Home waiting=false guest=false links=8 back=4)
+ok   browser: closing the window tells it, too
+ok   browser: every page of the little web has a way on
+ok   cloud: on a server without the Pocket Phone it says so (cloud=none)
+ok   cloud: and nobody signs in by sending a password anyway (Dyna Cloud comes with the Pocket Phone mod. This server does not have it.)
+ok   cloud: without an account it sends the player to their phone (cloud=new)
+ok   cloud: the phone's cloud says whether the password is right; a wrong one is refused (That is not the password.)
+ok   cloud: not signed in, the phone sees none of the files
+ok   cloud: the right password signs in (Signed in. Your files are on your phone, too.)
+ok   cloud: signed in, the phone sees the laptop's files
+ok   cloud: what the phone writes is on the laptop's screen the same moment
+ok   cloud: the phone's files obey the laptop's rules
+ok   cloud: the phone deletes a file, and it is gone from the screen
+ok   cloud: the phone writes while nobody sits at a laptop, too
+ok   cloud: the sign-in outlasts the server, and the files with it
+ok   cloud: Sign out takes the files off the phone again (cloud=off)
+ok   cloud: signed in, but the Pocket Phone is gone from the server: nothing is shared
+ok   market: fifteen apps, eight to a page (page=1 of 2)
+ok   market: all fifteen apps can be taken ([calc, snake, chat, board, term, sweeper, slide, home, dynafy, craft, stock, radar, bank, news, skin])
+ok   market: after the last page the first comes again (page=1 of 2)
+ok   desktop: twenty-six icons fit, with few enough rectangles for the game (908)
+ok   terminal: ls lists the files (pic  Dot  16x16)
+ok   terminal: cat reads a note (milk)
+ok   terminal: and shows a picture in letters (%%%%%%%%%%%%%%%%)
+ok   terminal: echo with > writes a note
+ok   terminal: rm deletes a file (removed List)
+ok   terminal: what it does not know it says (sudo: no such command. Try: help)
+ok   terminal: open starts an app
+ok   sweeper: the first square is never a creeper, and opens the free ones around it (open=45 dead=false won=false flags=0 flagging=false)
+ok   sweeper: a flagged square is not opened by a click (open=45 dead=false won=false flags=1 flagging=false)
+ok   sweeper: the game ends with a creeper or a cleared field, and then nothing opens (open=46 dead=true won=false flags=1 flagging=false)
+ok   sweeper: New begins again
+ok   slide: it begins with two tiles (score=0 over=false tiles=.......1...2....)
+ok   slide: tiles join and the score grows until no move is left (score=1448 over=true tiles=1243353164751321)
+ok   slide: Enter begins again
+ok   lock: a password of three letters is refused (A password needs 4 characters at least.)
+ok   lock: the desk gets a password (This desk asks for its password from now on. / widgets=3 lock=true)
+ok   lock: the password is not kept as it was typed
+ok   lock: the next time the desk shows only its lock: no files, no apps, no mail
+ok   lock: nothing of the desk was sent to the screen
+ok   lock: a screen that asks for more than the lock gets nothing done
+ok   lock: a wrong password does not open it (That is not the password. 4 tries left.)
+ok   lock: the right one does, and the desk is all there
+ok   lock: five wrong passwords and it waits (Too many wrong passwords. Wait 30 seconds.)
+ok   lock: while it waits even the right one is not looked at (Too many wrong passwords. Wait 31 seconds.)
+ok   lock: after the wait the right one opens it
+ok   lock: another player at the same laptop has a desk of their own, unlocked
+ok   lock: only an operator takes somebody's password away (Only an operator of the server can do that.)
+ok   lock: an operator does (Ann's desk has no password now.)
+ok   lock: and the desk opens at once again
+ok   lock: the command of the server takes it off as well
+ok   widgets: a new desk shows the clock, and no calculator
+ok   widgets: Pin in Notes saves the note and pins it ("Shopping" is pinned to the desktop.)
+ok   widgets: the note is on the wallpaper, with its words
+ok   widgets: a click on it opens it in Notes (Shopping|bread, milk and a saddle)
+ok   widgets: three notes can be pinned, not four (Three notes can be pinned. Take one off first.)
+ok   widgets: a picture is not pinned (Save the note first: a saved note can be pinned.)
+ok   widgets: a pinned note that is deleted is gone from the wallpaper
+ok   widgets: Settings turns them on and off (6)
+ok   widgets: the small calculator counts (140)
+ok   widgets: and divides nothing by nought (Cannot)
+ok   widgets: the x on a note takes it off the wallpaper; the file stays
+ok   widgets: the desk remembers them
+ok   printer: without a network it says so (A printer is reached through a router. This laptop is on no network.)
+ok   printer: without a printer in the router's reach it says so (No printer within 24 blocks of the router "Ann's Wi-Fi".)
+ok   printer: one that stands too far from the router is not reached
+ok   printer: Print in Files prints a note as a book ([book|Ann|Rules|1|No griefing.
+Be kind.] / Printed "Rules" on Printer 2.)
+ok   printer: and a picture as a map, 128 dots a side ([book|Ann|Rules|1|No griefing.
+Be kind., map|Ann|Flag|16384|1])
+ok   printer: a print costs a sheet of paper (A print costs a sheet of paper, and you carry none.)
+ok   printer: Print in Notes saves and prints; a long note takes more pages (book|Ann|Sign|4|xxxx)
+ok   printer: a picture's colours become the colours a map has
+ok   home: the things around the router are listed, not the printer out of reach (things=3 switch:Switch 1=off switch:Switch 2=off printer:Printer 2)
+ok   home: a click turns a switch on: redstone beside it gets its signal (things=3 switch:Switch 1=on switch:Switch 2=off printer:Printer 2)
+ok   home: its owner names it (things=3 switch:Gate=on switch:Switch 2=off printer:Printer 2)
+ok   home: the owner of the router names what others put there, too (things=3 switch:Gate=on switch:Switch 2!=off printer:Printer 2)
+ok   home: somebody else does not (Only Ann, who put it there, names it.)
+ok   home: everybody on the router turns its switches, and every screen sees it (things=3 switch:Gate=off switch:Switch 2!=off printer:Printer 2)
+ok   terminal: switch <name> on turns it (Gate -> on)
+ok   terminal: switch alone lists them (off  Switch 2!  at -4 64 0)
+ok   terminal: print sends a file to the printer
+ok   home: a switch that is broken is gone from the screens (things=2 switch:Switch 2!=off printer:Printer 2)
+ok   gear: a right click says what it is (Switch 2! of Bob. On the network "Ann's Wi-Fi". It is off. Turn it in the Smart Home app, or with "switch" in the Terminal.)
+ok   monitor: without one the screen is as it was
+ok   monitor: a laptop beside a monitor has a larger screen (560x320), one farther away has not (420x236)
+ok   dynafy: nothing plays at first (tune=-1 by= speakers=0)
+ok   dynafy: with no speaker the tune sounds at the laptops on the router (8 notes, tune=1 by=Ann speakers=0)
+ok   dynafy: with a speaker it sounds there, and only there (tune=1 by=Ann speakers=1)
+ok   dynafy: everybody on the router sees what plays
+ok   dynafy: Stop stops it (tune=-1 by=Ann speakers=1)
+ok   dynafy: a tune ends by itself (tune=-1 by=Ann speakers=1)
+ok   dynafy: seven tunes, every note one a note block has
+ok   stock: a search finds the chests in the router's reach that hold it, the fullest first (find=iron boxes=3 found=2 [Chest 40 x Iron Ingot at 3 64 -2] [Barrel 1 x Iron Pickaxe at -5 64 4])
+ok   stock: Show makes the chest glitter (It glitters at -5, 64, 4 for ten seconds.)
+ok   stock: and it goes on glittering for a while
+ok   stock: what is nowhere is found nowhere (find=dirt boxes=3 found=0)
+ok   stock: with nothing typed every chest in reach is listed (find= boxes=3 found=3 [Chest 52 x Iron Ingot at 3 64 -2] [Barrel 1 x Iron Pickaxe at -5 64 4] [Chest 0 x  at 8 64 8])
+ok   stock: a place out of the router's reach is not made to glitter
+ok   tasks: the Task Manager is on every desk, and the router answers its ping (apps=1 ping=0)
+ok   tasks: it lists what runs (apps=2 ping=0)
+ok   tasks: End closes an app
+ok   radar: the clock, the day, the moon and what comes (clock=14:15 day=1 moon=Full moon weather=Clear sky comes=[Rain in 8 minutes.])
+ok   radar: at night, in a storm (clock=20:00 day=5 moon=New moon weather=Thunderstorm comes=[The rain stops in 2 minutes., The thunder ends in 30 seconds.])
+ok   radar: a world whose weather stands still has no plan ([No rain is planned.])
+ok   radar: a server that does not say is not guessed at (sky=unknown)
+ok   sky: the moon goes round in eight days, and is lit as it should be
+ok   bank: the account is empty at first; what is carried is counted (bank=ok diamonds=0 emeralds=0 carried=12,3 item=diamond receipts=0)
+ok   bank: Pay in takes the diamonds out of the inventory (bank=ok diamonds=10 emeralds=0 carried=2,3 item=diamond receipts=1 last=Paid in 10 diamonds)
+ok   bank: nobody pays in what they do not carry (You carry only 2 diamonds.)
+ok   bank: Send moves them to another player's account, who is told (Sent 4 diamonds to Bob. / [Bob: Ann sent you 4 diamonds. They are in the Bank app of a laptop.])
+ok   bank: nobody sends more than the account holds (The account holds only 6 diamonds.)
+ok   bank: Take out gives them back (bank=ok diamonds=1 emeralds=3 carried=7,0 item=diamond receipts=4 last=Took out 5 diamonds)
+ok   bank: a screen that asks for nonsense gets nothing
+ok   bank: the accounts are kept
+ok   bank: with the Pocket Phone on the server it asks for the Dyna Cloud sign-in (bank=cloud diamonds=0 emeralds=0 carried=0,0 item=diamond receipts=0)
+ok   bank: and does nothing before it (Sign in to Dyna Cloud first, in the Cloud app.)
+ok   bank: signed in, the account opens (bank=ok diamonds=1 emeralds=3 carried=0,0 item=diamond receipts=4 last=Took out 5 diamonds)
+ok   news: nothing at first; who is no operator has no Write button (posts=0 admin=false writing=false)
+ok   news: and a screen that posts all the same is refused (Only the operators of this server publish here.)
+ok   news: everybody on the server reads the headline in the chat, at a laptop or not ([Ann: [News] Spawn is rebuilt: Come and see the new market hall on Saturday., Bob: [News] Spawn is rebuilt: Come and see the new market hall on Saturday., Cid: [News] Spawn is rebuilt: Come and see the new market hall on Saturday.])
+ok   news: an operator publishes (posts=1 admin=true writing=false shown=Spawn is rebuilt by Ann)
+ok   news: and everybody at a laptop reads it at once (posts=1 admin=false writing=false shown=Spawn is rebuilt by Ann / News: Spawn is rebuilt)
+ok   news: servertrends.com in the browser shows the same (at=servertrends.com title=Server Trends waiting=false guest=false links=2 back=1)
+ok   craft: craftapp.com/brewing in the browser is the brewing page (at=craftapp.com/brewing title=CraftApp: brewing waiting=false guest=false links=2 back=2)
+ok   news: the command publishes for everybody, and wants a headline (Give the news a headline. / [Ann: [News] Restart at noon, Bob: [News] Restart at noon, Cid: [News] Restart at noon])
+ok   news: who was away is told the newest headline when they join, and only once ([Dora: [News] Restart at noon, Dora: [News] 1 more since you were last here: open News on a laptop, or servertrends.com in its browser.])
+ok   news: what is older than a week is not brought up any more ([Dora: [News] Restart at noon, Dora: [News] 1 more since you were last here: open News on a laptop, or servertrends.com in its browser.])
+ok   news: after a restart nobody is told twice, and a newcomer is told ([Fay: [News] Restart at noon, Fay: [News] 1 more since you were last here: open News on a laptop, or servertrends.com in its browser.])
+ok   news: twelve posts are kept, the oldest go
+ok   news: Delete takes the one shown away (posts=11 admin=true writing=false shown=Post 12 by Ann)
+ok   craft: the brewing page is there (tab=0 lines=41 cost=0)
+ok   craft: and the trades
+ok   craft: the anvil's cost is counted as the anvil counts it (tab=3 lines=40 cost=10)
+ok   craft: at forty levels it says Too Expensive
+ok   skin: the pictures of the desk are offered, a note is not (mode=shirt back=false picture=Stripes)
+ok   skin: a cape is shown from behind (mode=cape back=true picture=Stripes)
+ok   skin: as a banner; every view stays cheap to draw (761, 736)
+ok   skin: Print prints the picture as a map ([map|Ann|Stripes|16384|1])
+ok   skin: Edit opens it in Paint (size=16 colour=3 inked=256 name=Stripes)
+ok   usb: with no drive in the hand Files says so (chosen=null renaming=false drive=none)
+ok   usb: and nothing is copied (Hold a USB drive in your hand.)
+ok   usb: To USB copies files onto the drive in the hand (Copied "Words" to the drive., 2)
+ok   usb: the drive's files are listed (chosen=null renaming=false drive=2)
+ok   usb: whoever holds it copies them to their desk, on any laptop (Copied "Stripes" from the drive.)
+ok   usb: Delete takes a file off the drive, not off the desk it came from (chosen=null renaming=false drive=1)
+ok   usb: a drive holds eight files (The drive is full (8 files).)
+ok   usb: what is not a file on a drive is not read as one (chosen=null renaming=false drive=8)
+ok   photos: the home page has a link to them
+ok   photos: on a server without the Pocket Phone the page says so (at=photos.dyna title=Photos waiting=false guest=false links=1 back=1)
+ok   photos: a desk that is not signed in to Dyna Cloud is sent to the Cloud app (at=dynacloud.com title=Photos waiting=false guest=false links=2 back=2)
+ok   photos: signing in (on)
+ok   photos: signed in, the page is the phone's photos and videos (at=photos.dyna title=Photos waiting=false guest=true links=0 back=3 [shown, draw 258x129])
+ok   photos: the mouse and the keys go to the page ([shown, draw 258x129, down, up, draw 258x129, typed m, key RIGHT])
+ok   photos: another address ends the page (hidden)
+ok   photos: signed out, they are not shown any more (off at=photos.dyna title=Photos waiting=false guest=false links=2 back=5)
+ok   photos: with a Pocket Phone too old for it, the page says what is needed (at=photos.dyna title=Photos waiting=false guest=false links=1 back=1)
+322 passed, 0 failed
