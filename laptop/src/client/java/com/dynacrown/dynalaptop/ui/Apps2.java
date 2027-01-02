@@ -136,6 +136,8 @@ final class TrailsApp extends App {
 	private static final String[] HOW = {"Arrows or WASD steer. Enter starts.", "Arrows or WASD drive, Space shoots.", "The mouse or the arrows move your bat.", "Arrows or WASD steer. Eat the apples.", "Arrows or WASD: walk and paint squares."};
 	private static final String[] RULE = {"Keep off walls and trails.", "Space shoots. Number: lives.", "Do not let it past. Number: lives.", "Keep off snakes and the edge.", "The most squares win."};
 	private int sent = -1, aimed = -1, mouseWas = -1;
+	/** The way the server believes is held, in this round. */
+	private int told = Arena.STOP;
 	private long aimedAt;
 	/** The ways that are held down, the newest last. */
 	private final List<Integer> held = new ArrayList<>();
@@ -310,15 +312,28 @@ final class TrailsApp extends App {
 			turn(dir);
 			return;
 		}
+		fresh();
 		held.remove((Integer) dir);
 		held.add(dir);
-		if (sent != dir) turn(dir);
+		if (told != dir) tell(dir);
+	}
+
+	/** Between two rounds the server forgets what was held; so must this, or the first key of the next round is not sent. */
+	private void fresh() {
+		if (!playing() || steered() || os.arenaCount > 0) told = Arena.STOP;
+	}
+
+	private void tell(int dir) {
+		if (!playing()) return;
+		turn(dir);
+		told = dir;
 	}
 
 	private void release(int dir) {
+		fresh();
 		if (!held.remove((Integer) dir) || steered()) return;
 		int now = held.isEmpty() ? Arena.STOP : held.get(held.size() - 1);
-		if (now != sent) turn(now);
+		if (now != told) tell(now);
 	}
 
 	private void pick(int step) {

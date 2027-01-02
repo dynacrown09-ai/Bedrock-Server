@@ -716,6 +716,28 @@ public final class DeskTest {
 		sim.tick(Arena.OVER_TICKS);
 		click(ann, "game+");
 		check("games: after the fifth comes the first again, and the seats and scores stay (" + ann.state() + ")", a.game().equals(Arena.TRAILS) && a.seated() == 4 && a.seats[0].score >= 2);
+
+		// A key pressed in one game must count again in the next: the real game found that it did not.
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS + Arena.STEP_TICKS * 2);
+		key(ann, Os.Key.DOWN);
+		ann.keyUp("DOWN");
+		boolean turned = ann.state().contains("sent=2");
+		toTheEnd(sim, r, 4000);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "game+");
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS + Arena.TANK_TICKS);
+		key(ann, Os.Key.DOWN);
+		ann.keyUp("DOWN");
+		sim.tick(Arena.TANK_TICKS * 2);
+		boolean tapped = a.seats[0].x == 1 && a.seats[0].y == 2;
+		key(ann, Os.Key.DOWN);
+		sim.tick(Arena.TANK_TICKS);
+		ann.keyUp("DOWN");
+		int reached = a.seats[0].y;
+		sim.tick(Arena.TANK_TICKS * 3);
+		check("games: the same key as in the round before drives the tank in the next game (" + ann.state() + ")", turned && a.game().equals(Arena.TANKS) && tapped && reached == 3 && a.seats[0].y == 3);
 	}
 
 	private static void together(Path dir) {

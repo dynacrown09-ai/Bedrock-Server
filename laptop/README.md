@@ -276,7 +276,7 @@ with a compiler.)
   all five games of the Arcade with people and with bots, the browser, the chat, the board, the Cloud app against a pretend cloud, the desk's
   password, the widgets, the printer, the switches, the speakers, the USB drive, the bank, the
   news and the other new apps against a pretend world, and what a meddling player could send
-  (307 checks). `run.sh shots` draws the pictures of the
+  (308 checks). `run.sh shots` draws the pictures of the
   screen in `docs/`.
 - `laptop/preview/run.sh link` (after `preview/build.sh` in the repository's root) puts the real
   laptops beside the real server of the Pocket Phone, both without the game: signing in with the
