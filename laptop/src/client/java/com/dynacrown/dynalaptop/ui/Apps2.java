@@ -126,13 +126,22 @@ final class NetApp extends App {
 	}
 }
 
-/** Trails: the game of a router, for two to four. The server plays it; this shows it and steers. */
+/**
+ * The games of a router, for two to four players of whom any may be a bot: Trails, Tank Battle,
+ * Ping Pong, Snakes and Painters. The server plays; this window shows the board and sends what
+ * its player does.
+ */
 final class TrailsApp extends App {
-	private static final int CELL = 4;
-	private int sent = -1;
+	private static final int CELL = 4, BW = Arena.COLS * CELL, BH = Arena.ROWS * CELL;
+	private static final String[] HOW = {"Arrows or WASD steer. Enter starts.", "Arrows or WASD drive, Space shoots.", "The mouse or the arrows move your bat.", "Arrows or WASD steer. Eat the apples.", "Arrows or WASD: walk and paint squares."};
+	private static final String[] RULE = {"Keep off walls and trails.", "Space shoots. Number: lives.", "Do not let it past. Number: lives.", "Keep off snakes and the edge.", "The most squares win."};
+	private int sent = -1, aimed = -1, mouseWas = -1;
+	private long aimedAt;
+	/** The ways that are held down, the newest last. */
+	private final List<Integer> held = new ArrayList<>();
 
 	TrailsApp(Os os) {
-		super(os, "trails", 246, 128);
+		super(os, "trails", 246, 138);
 	}
 
 	private int me() {
@@ -146,30 +155,103 @@ final class TrailsApp extends App {
 		return n;
 	}
 
+	private int game() {
+		return Math.max(0, java.util.Arrays.asList(Arena.GAMES).indexOf(os.arenaGame));
+	}
+
+	private boolean steered() {
+		return os.arenaGame.equals(Arena.TRAILS) || os.arenaGame.equals(Arena.SNAKES);
+	}
+
+	@Override
+	String heading() {
+		return Arena.NAMES[game()];
+	}
+
+	/** The squares of a board, run by run of one colour. */
+	private void squares(Os.Ui u, int x, int y, int cols, int rows, int cell) {
+		for (int r = 0; r < rows; r++) {
+			for (int c = 0; c < cols;) {
+				char ink = os.grid[r * cols + c];
+				int end = c + 1;
+				while (end < cols && os.grid[r * cols + end] == ink) end++;
+				int colour = ink >= '0' && ink <= '3' ? Os.SEAT[ink - '0'] : ink == '#' ? 0xFF7C8196 : ink == '+' ? 0xFFB5652B : 0;
+				if (colour != 0) u.fill(x + c * cell, y + r * cell, (end - c) * cell, cell, colour);
+				if (ink == '*') for (int k = c; k < end; k++) u.fill(x + k * cell + 1, y + r * cell + 1, cell - 2, cell - 2, 0xFFFF5A4F);
+				if (ink == '+') u.fill(x + c * cell, y + r * cell + cell / 2, (end - c) * cell, 1, 0xFF7A3F16);
+				c = end;
+			}
+		}
+	}
+
+	private void board(Os.Ui u, int x, int y) {
+		switch (os.arenaGame) {
+			case Arena.TANKS, Arena.PAINT -> {
+				int cell = CELL * 2;
+				boolean tanks = os.arenaGame.equals(Arena.TANKS);
+				squares(u, x, y, Arena.WIDE_COLS, Arena.WIDE_ROWS, cell);
+				for (int i = 0; i < 4; i++) {
+					if (!os.seatAlive[i]) continue;
+					int tx = x + Math.min(Arena.WIDE_COLS - 1, os.seatX[i]) * cell, ty = y + Math.min(Arena.WIDE_ROWS - 1, os.seatY[i]) * cell;
+					if (!tanks) {
+						u.fill(tx + 1, ty + 1, cell - 2, cell - 2, Os.WHITE);
+						u.fill(tx + 2, ty + 2, cell - 4, cell - 4, Os.SEAT[i]);
+						continue;
+					}
+					u.fill(tx + 1, ty + 1, cell - 2, cell - 2, Os.SEAT[i]);
+					int d = os.seatDir[i] & 3;
+					// The gun: from the middle to the edge it looks at.
+					if (d == 0) u.fill(tx + 3, ty, 2, 5, Os.WHITE);
+					else if (d == 1) u.fill(tx + 3, ty + 3, 5, 2, Os.WHITE);
+					else if (d == 2) u.fill(tx + 3, ty + 3, 2, 5, Os.WHITE);
+					else u.fill(tx, ty + 3, 5, 2, Os.WHITE);
+				}
+				for (int[] shot : os.shots) u.fill(x + shot[0] * cell + 3, y + shot[1] * cell + 3, 2, 2, 0xFFFFE27A);
+			}
+			case Arena.PONG -> {
+				for (int i = 0; i < 4; i++) {
+					boolean bat = os.seatAlive[i];
+					int half = (i < 2 ? Arena.PAD_SIDE : Arena.PAD_END) / 2, pad = os.seatDir[i];
+					if (i == 0 && bat) u.fill(x, y + pad - half, 2, half * 2, Os.SEAT[i]);
+					else if (i == 1 && bat) u.fill(x + BW - 2, y + pad - half, 2, half * 2, Os.SEAT[i]);
+					else if (i == 2 && bat) u.fill(x + pad - half, y, half * 2, 2, Os.SEAT[i]);
+					else if (bat) u.fill(x + pad - half, y + BH - 2, half * 2, 2, Os.SEAT[i]);
+				}
+				for (int k = 0; k < BH; k += 8) u.fill(x + BW / 2, y + k + 2, 1, 4, 0xFF2B3050);
+				for (int[] ball : os.shots) u.fill(x + Math.max(0, Math.min(BW - Arena.BALL, ball[0] - 1)), y + Math.max(0, Math.min(BH - Arena.BALL, ball[1] - 1)), Arena.BALL, Arena.BALL, Os.WHITE);
+			}
+			default -> {
+				squares(u, x, y, Arena.COLS, Arena.ROWS, CELL);
+				for (int i = 0; i < 4; i++) if (os.seatAlive[i]) u.fill(x + os.seatX[i] * CELL, y + os.seatY[i] * CELL, CELL, CELL, Os.WHITE);
+			}
+		}
+	}
+
 	@Override
 	void draw(Os.Ui u, int x, int y) {
-		int bw = Arena.COLS * CELL, bh = Arena.ROWS * CELL;
+		int bw = BW, bh = BH;
 		u.box(x + 3, y + 3, bw + 2, bh + 2, 0xFF2B3050, 0xFF0B0D18);
 		if (!os.online()) {
-			List<String> lines = u.wrap("Trails is played over a router, with the players on it. This laptop is on no network.", bw - 12);
-			for (int i = 0; i < lines.size(); i++) u.text(lines.get(i), x + 10, y + 14 + i * Surface.LINE, 0xFFB9BCC8);
-			u.button("net", "Open Network", x + 10, y + 64, 80, true);
+			List<String> lines = u.wrap("The games are played over a router, with the players on it: Trails, Tank Battle, Ping Pong, Snakes and Painters. This laptop is on no network.", bw - 12);
+			for (int i = 0; i < lines.size(); i++) u.text(lines.get(i), x + 10, y + 12 + i * Surface.LINE, 0xFFB9BCC8);
+			u.button("net", "Open Network", x + 10, y + 74, 80, true);
 			return;
 		}
-		boolean lobby = Arena.LOBBY.equals(os.arenaState);
-		if (!lobby) {
-			for (int r = 0; r < Arena.ROWS; r++) {
-				for (int c = 0; c < Arena.COLS;) {
-					char ink = os.grid[r * Arena.COLS + c];
-					int end = c + 1;
-					while (end < Arena.COLS && os.grid[r * Arena.COLS + end] == ink) end++;
-					if (ink >= '0' && ink <= '3') u.fill(x + 4 + c * CELL, y + 4 + r * CELL, (end - c) * CELL, CELL, Os.SEAT[ink - '0']);
-					c = end;
-				}
+		boolean lobby = Arena.LOBBY.equals(os.arenaState), run = Arena.RUN.equals(os.arenaState);
+		int me = me(), game = game();
+		if (!lobby) board(u, x + 4, y + 4);
+		// The bat follows the mouse while it is over the table.
+		if (run && os.arenaGame.equals(Arena.PONG)) u.hot("table", x + 4, y + 4, bw, bh);
+		if (run && me >= 0 && os.seatAlive[me] && os.arenaGame.equals(Arena.PONG) && os.arenaCount == 0 && u.over(x + 4, y + 4, bw, bh)) {
+			int at = me < 2 ? os.my - (y + 4) : os.mx - (x + 4);
+			long now = System.currentTimeMillis();
+			if (at != mouseWas && at != aimed && now - aimedAt >= 40) {
+				aimed = at;
+				aimedAt = now;
+				os.send(Wire.TURN, "" + (Arena.AIM + at));
 			}
-			for (int i = 0; i < 4; i++) if (os.seatAlive[i]) u.fill(x + 4 + os.seatX[i] * CELL, y + 4 + os.seatY[i] * CELL, CELL, CELL, Os.WHITE);
+			mouseWas = at;
 		}
-		int me = me();
 		String big = lobby ? (seated() < 2 ? "Waiting for players" : "Ready when you are") : Arena.OVER.equals(os.arenaState) ? (os.arenaWinner.isEmpty() ? "Nobody wins" : os.arenaWinner + " wins!")
 				: os.arenaCount > 0 ? "Get ready: " + os.arenaCount : "";
 		if (!big.isEmpty()) {
@@ -177,16 +259,22 @@ final class TrailsApp extends App {
 			u.fill(x + 4 + (bw - tw) / 2 - 4, y + 4 + bh / 2 - 7, tw + 8, 14, 0xD0000000);
 			u.text(big, x + 4 + (bw - tw) / 2, y + 4 + bh / 2 - 4, Os.WHITE);
 		}
-		String hint = me < 0 ? (lobby ? "Sit down to play." : "You are watching.") : lobby ? "Arrows or WASD steer. Enter starts." : os.seatAlive[me] ? "Keep off walls and trails." : "You are out.";
-		u.text(u.fit("On " + os.linkName + ". " + hint, w - 8), x + 4, y + bh + 12, Os.SOFT);
+		String hint = me < 0 ? (lobby ? "Sit down to play." : "You are watching.") : lobby ? HOW[game] : os.seatAlive[me] ? RULE[game] : "You are out.";
+		u.text(u.fit("On " + os.linkName, bw), x + 4, y + bh + 9, Os.SOFT);
+		u.text(u.fit(hint, w - 8), x + 4, y + h - 11, Os.SOFT);
 
 		int px = x + bw + 12, pw = w - bw - 16;
 		u.text("Players", px, y + 4, Os.SOFT);
+		if (!lobby && os.arenaTime >= 0) {
+			String time = os.arenaTime / 60 + ":" + (os.arenaTime % 60 < 10 ? "0" : "") + os.arenaTime % 60;
+			u.text(time, px + pw - u.s.textWidth(time), y + 4, Os.INK);
+		}
 		for (int i = 0; i < 4; i++) {
 			int ry = y + 15 + i * 12;
 			boolean taken = !os.seatKind[i].equals("-");
 			u.fill(px, ry + 1, 7, 7, taken ? Os.SEAT[i] : Os.RULE);
-			String score = taken ? "" + os.seatScore[i] : "";
+			// In a round of a game with lives, lengths or squares that number is shown; else the rounds won.
+			String score = !taken ? "" : lobby || game == 0 ? "" + os.seatScore[i] : "" + os.seatHp[i];
 			String who = taken ? os.seatName[i] : "free";
 			boolean out = taken && !lobby && !os.seatAlive[i];
 			u.text(u.fit(who, pw - 14 - u.s.textWidth(score)), px + 10, ry + 1, !taken || out ? Os.SOFT : Os.INK);
@@ -194,18 +282,47 @@ final class TrailsApp extends App {
 			if (i == me) u.fill(px + 10, ry + 10, Math.min(pw - 12, u.s.textWidth(who)), 1, Os.SEAT[i]);
 		}
 		if (lobby) {
-			u.button(me < 0 ? "sit" : "stand", me < 0 ? "Sit down" : "Get up", px, y + 66, pw);
-			u.button("bot+", "+ Bot", px, y + 81, pw / 2 - 1);
-			u.button("bot-", "- Bot", px + pw / 2 + 1, y + 81, pw / 2 - 1);
-			u.button("go", "Start", px, y + 96, pw, true);
+			u.button("game-", "<", px, y + 64, 12);
+			String name = u.fit(Arena.NAMES[game], pw - 28);
+			u.text(name, px + (pw - u.s.textWidth(name)) / 2, y + 67, Os.INK);
+			u.button("game+", ">", px + pw - 12, y + 64, 12);
+			u.button(me < 0 ? "sit" : "stand", me < 0 ? "Sit down" : "Get up", px, y + 79, pw);
+			u.button("bot+", "+ Bot", px, y + 94, pw / 2 - 1);
+			u.button("bot-", "- Bot", px + pw / 2 + 1, y + 94, pw / 2 - 1);
+			u.button("go", "Start", px, y + 109, pw, true);
 		}
 	}
 
-	private void turn(int dir) {
+	private boolean playing() {
 		int me = me();
-		if (me < 0 || !Arena.RUN.equals(os.arenaState) || !os.seatAlive[me]) return;
+		return me >= 0 && Arena.RUN.equals(os.arenaState) && os.seatAlive[me];
+	}
+
+	private void turn(int dir) {
+		if (!playing()) return;
 		sent = dir;
 		os.send(Wire.TURN, "" + dir);
+	}
+
+	/** A way was pressed. A light and a snake are told each time; a tank, a bat and a painter only when what is held changes. */
+	private void press(int dir) {
+		if (steered()) {
+			turn(dir);
+			return;
+		}
+		held.remove((Integer) dir);
+		held.add(dir);
+		if (sent != dir) turn(dir);
+	}
+
+	private void release(int dir) {
+		if (!held.remove((Integer) dir) || steered()) return;
+		int now = held.isEmpty() ? Arena.STOP : held.get(held.size() - 1);
+		if (now != sent) turn(now);
+	}
+
+	private void pick(int step) {
+		os.send(Wire.GAME, Arena.GAMES[(game() + step + Arena.GAMES.length) % Arena.GAMES.length]);
 	}
 
 	@Override
@@ -217,38 +334,53 @@ final class TrailsApp extends App {
 			case "bot+" -> os.send(Wire.BOT, "+");
 			case "bot-" -> os.send(Wire.BOT, "-");
 			case "go" -> os.send(Wire.GO);
+			case "game-" -> pick(-1);
+			case "game+" -> pick(1);
 			default -> {
 			}
 		}
+	}
+
+	private static int way(String key) {
+		return switch (key) {
+			case "UP", "w", "W" -> 0;
+			case "RIGHT", "d", "D" -> 1;
+			case "DOWN", "s", "S" -> 2;
+			case "LEFT", "a", "A" -> 3;
+			default -> -1;
+		};
 	}
 
 	@Override
 	void key(Os.Key k) {
-		switch (k) {
-			case UP -> turn(0);
-			case RIGHT -> turn(1);
-			case DOWN -> turn(2);
-			case LEFT -> turn(3);
-			case ENTER -> {
-				if (Arena.LOBBY.equals(os.arenaState) && me() >= 0) os.send(Wire.GO);
-			}
-			default -> {
-			}
+		if (k == Os.Key.ENTER) {
+			if (Arena.LOBBY.equals(os.arenaState) && me() >= 0) os.send(Wire.GO);
+			return;
 		}
+		int dir = way(k.name());
+		if (dir >= 0) press(dir);
 	}
 
 	@Override
 	void typed(String t) {
-		for (char c : t.toLowerCase(Locale.ROOT).toCharArray()) {
-			int dir = "wdsa".indexOf(c);
-			if (dir >= 0) turn(dir);
+		for (char c : t.toCharArray()) {
+			int dir = way("" + c);
+			if (dir >= 0) press(dir);
+			else if (c == ' ' && os.arenaGame.equals(Arena.TANKS) && playing()) os.send(Wire.TURN, "" + Arena.FIRE);
 		}
+	}
+
+	@Override
+	void let(String key) {
+		int dir = way(key);
+		if (dir >= 0) release(dir);
 	}
 
 	@Override
 	String state() {
 		int me = me();
-		return "state=" + os.arenaState + " seated=" + seated() + " me=" + me + " alive=" + (me >= 0 && os.seatAlive[me]) + " winner=" + os.arenaWinner + " sent=" + sent;
+		return "state=" + os.arenaState + " seated=" + seated() + " me=" + me + " alive=" + (me >= 0 && os.seatAlive[me]) + " winner=" + os.arenaWinner + " sent=" + sent + " game=" + os.arenaGame
+				+ " hp=" + os.seatHp[0] + "," + os.seatHp[1] + "," + os.seatHp[2] + "," + os.seatHp[3] + " shots=" + os.shots.size() + " time=" + os.arenaTime + " at=" + (me < 0 ? "-" : os.seatX[me] + "," + os.seatY[me]);
 	}
 }
 

@@ -805,7 +805,9 @@ game for two to four (Trails), a browser, a chat and a board to draw on together
 there are a **printer** (a note comes out as a book, a picture as a map), **switches** that a
 laptop turns for your redstone, **speakers**, a **monitor**, laptops in the sixteen colours, a
 **USB drive**, a password for your desk, and nine more apps, among them a bank for diamonds and
-emeralds and a search through the chests around the router.
+emeralds and a search through the chests around the router. Since 0.4.0 the router has
+five games, the **Arcade**: Trails, Tank Battle, Ping Pong for four, Snakes and Painters, each
+for two to four players, with bots for the empty seats.
 
 It works without Pocket Phone. With Pocket Phone 0.10.0 or later beside it, the laptop signs in
 to Dyna Cloud with the phone's password, the laptop's files are on the phone in the app **Dyna

@@ -505,7 +505,7 @@ public final class Desks {
 
 	private void tellArena(Routers.Router r, boolean board) {
 		for (UUID id : r.online.keySet()) {
-			if (board) out.send(id, Wire.join(Wire.GRID, r.arena.grid()));
+			if (board || r.arena.boardMoves()) out.send(id, Wire.join(Wire.GRID, r.arena.grid()));
 			out.send(id, r.arena.line());
 		}
 	}
@@ -650,7 +650,7 @@ public final class Desks {
 		}
 		if (r == null) {
 			switch (p[0]) {
-				case Wire.SEAT, Wire.GO, Wire.BOT, Wire.CHAT, Wire.DOT, Wire.WIPE -> say(id, false, "This laptop is on no network. Open the Network app.");
+				case Wire.SEAT, Wire.GO, Wire.BOT, Wire.GAME, Wire.CHAT, Wire.DOT, Wire.WIPE -> say(id, false, "This laptop is on no network. Open the Network app.");
 				default -> {
 				}
 			}
@@ -679,7 +679,12 @@ public final class Desks {
 				if (problem != null) say(id, false, problem);
 				else tellArena(r, true);
 			}
-			case Wire.TURN -> r.arena.turn(id, Wire.number(Wire.at(p, 1), -1));
+			case Wire.GAME -> {
+				String problem = r.arena.seatOf(id) < 0 ? "Take a seat first." : r.arena.pick(Wire.at(p, 1));
+				if (problem != null) say(id, false, problem);
+				else tellArena(r, true);
+			}
+			case Wire.TURN -> r.arena.turn(id, Wire.number(Wire.at(p, 1), -2));
 			case Wire.CHAT -> {
 				String text = Wire.at(p, 1).replace('\n', ' ').trim();
 				if (text.isEmpty()) return;
@@ -714,7 +719,7 @@ public final class Desks {
 		}
 	}
 
-	/** One tick of the server: the games of Trails go a step on. */
+	/** One tick of the server: the games of the routers go a step on. */
 	public void tick() {
 		for (Routers.Router r : routers.all()) {
 			if (r.tune >= 0 && --r.tuneWait <= 0) {

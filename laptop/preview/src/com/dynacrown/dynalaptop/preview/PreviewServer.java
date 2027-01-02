@@ -72,7 +72,7 @@ public final class PreviewServer {
 		}
 
 		private static final com.dynacrown.dynalaptop.core.Place HERE = Sim.at(0, 0);
-		private static final String[] CHATTER = {"Hello! Nice router you have.", "Add a bot in Trails and I will watch you win.", "Have you seen the board in the Market? We can draw on it together.",
+		private static final String[] CHATTER = {"Hello! Nice router you have.", "Add a bot in the Arcade and I will watch you win.", "Have you seen the board in the Market? We can draw on it together.",
 			"Type dynatok.com in the Browser some time.", "I am mining. Back in a minute.", "Ha!"};
 		private long lastTick;
 		private int answered, chatter;
@@ -148,6 +148,7 @@ public final class PreviewServer {
 					}
 				}
 				case "text" -> os.typed(Wire.split("x\t" + rest)[1]);
+				case "keyup" -> os.keyUp(rest.trim().isEmpty() ? " " : rest.trim());
 				default -> {
 				}
 			}

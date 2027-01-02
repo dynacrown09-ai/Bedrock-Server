@@ -20,7 +20,7 @@ import javax.crypto.spec.PBEKeySpec;
 
 /**
  * The routers of a server: where each stands, whose it is, its name and password, who has been
- * let on it, and what goes on on it (a game of Trails, a chat, a board to draw on together).
+ * let on it, and what goes on on it (the games of the Arcade, a chat, a board to draw on together).
  */
 public final class Routers {
 	/** How far a router reaches, in blocks. */

@@ -116,6 +116,38 @@ public final class Shots {
 		say(sim, "Alex", Wire.TURN, "3");
 		sim.tick(3 * 9);
 		save(os, dir, "trails");
+		com.dynacrown.dynalaptop.core.Arena arena = sim.desks.routers().at(Sim.at(3, 0)).arena;
+		// The other four games, each with the same four at the table.
+		for (String[] game : new String[][] {{"tanks", "46"}, {"pong", "150"}, {"snakes", "48"}, {"painters", "400"}}) {
+			for (int t = 0; t < 8000 && !arena.state().equals(com.dynacrown.dynalaptop.core.Arena.LOBBY); t++) sim.tick(1);
+			Sim.click(os, "game+");
+			if (game[0].equals("tanks")) save(os, dir, "arcade-lobby");
+			say(sim, "Dynacrown", Wire.GO);
+			sim.tick(com.dynacrown.dynalaptop.core.Arena.READY_TICKS);
+			say(sim, "Dynacrown", Wire.TURN, "1");
+			say(sim, "Steve", Wire.TURN, "3");
+			say(sim, "Alex", Wire.TURN, "2");
+			if (game[0].equals("tanks")) {
+				sim.tick(12);
+				say(sim, "Dynacrown", Wire.TURN, "" + com.dynacrown.dynalaptop.core.Arena.FIRE);
+				say(sim, "Alex", Wire.TURN, "" + com.dynacrown.dynalaptop.core.Arena.FIRE);
+			}
+			if (game[0].equals("snakes")) {
+				sim.tick(24);
+				say(sim, "Dynacrown", Wire.TURN, "2");
+				say(sim, "Steve", Wire.TURN, "0");
+				say(sim, "Alex", Wire.TURN, "3");
+			}
+			if (game[0].equals("painters")) {
+				sim.tick(40);
+				say(sim, "Dynacrown", Wire.TURN, "2");
+				say(sim, "Steve", Wire.TURN, "0");
+				sim.tick(30);
+				say(sim, "Dynacrown", Wire.TURN, "3");
+			}
+			sim.tick(Integer.parseInt(game[1]));
+			save(os, dir, game[0]);
+		}
 		Sim.click(os, "x");
 
 		Sim.click(os, "app:browser");

@@ -21,7 +21,7 @@
 <main>
   <h1>Dyna Laptop: DynaOS</h1>
   <p>This is the laptop's screen as the mod shows it in Minecraft, running here without the game. Click the icons, move the windows by their title, type with your keyboard. Steve answers your mail.</p>
-  <p>New: the three buttons of a window hide it, make it fill the screen, and close it. Your router is "Home Wi-Fi": join it in <b>Network</b> and the <b>Browser</b>, <b>Trails</b> (add a bot, or two) and the shared <b>Chat</b> and <b>Board</b> from the Market work. Steve's router wants the password <code>creeper</code>. <b>Cloud</b> takes the password <code>dynacloud</code>.</p>
+  <p>New: the three buttons of a window hide it, make it fill the screen, and close it. Your router is "Home Wi-Fi": join it in <b>Network</b> and the <b>Browser</b>, the <b>Arcade</b> (five games for two to four: Trails, Tank Battle, Ping Pong, Snakes, Painters; add a bot, or three) and the shared <b>Chat</b> and <b>Board</b> from the Market work. Steve's router wants the password <code>creeper</code>. <b>Cloud</b> takes the password <code>dynacloud</code>.</p>
   <img id="screen" alt="The laptop's screen" tabindex="0" draggable="false">
   <div id="keys">
     <input id="type" placeholder="On a phone: type here, it goes to the laptop" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -84,9 +84,14 @@
   });
   img.addEventListener('paste', function (e) { var t = (e.clipboardData || window.clipboardData).getData('text'); if (t) send('text ' + esc(t)); e.preventDefault(); });
   box.addEventListener('input', function () { if (box.value) { send('text ' + esc(box.value)); box.value = ''; } });
+  // The games: a tank drives and a bat moves for as long as the key is down.
+  img.addEventListener('keyup', function (e) {
+    if (KEYS[e.key]) send('keyup ' + KEYS[e.key]);
+    else if ('wasdWASD '.indexOf(e.key) >= 0 && e.key.length === 1) send('keyup ' + e.key.toLowerCase());
+  });
   box.addEventListener('keydown', function (e) { if (KEYS[e.key] && !box.value) { e.preventDefault(); send('key ' + KEYS[e.key]); } });
   Array.prototype.forEach.call(document.querySelectorAll('button[data-key]'), function (b) {
-    b.addEventListener('click', function () { send('key ' + b.getAttribute('data-key')); });
+    b.addEventListener('click', function () { send('key ' + b.getAttribute('data-key')); send('keyup ' + b.getAttribute('data-key')); });
   });
   setInterval(frame, 110);
   frame();

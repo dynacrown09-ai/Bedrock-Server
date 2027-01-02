@@ -76,6 +76,15 @@ final class McKeys {
 		return KEYS.get(e.key());
 	}
 
+	private static final int[] LETTERS = {number("KEY_W"), number("KEY_A"), number("KEY_S"), number("KEY_D"), number("KEY_SPACE")};
+
+	/** For a key the games steer with besides the arrows (W, A, S, D and the space bar), what it types; else null. */
+	static String letter(KeyEvent e) {
+		int key = e.key();
+		for (int i = 0; i < LETTERS.length; i++) if (LETTERS[i] != Integer.MIN_VALUE && LETTERS[i] == key) return "wasd ".substring(i, i + 1);
+		return null;
+	}
+
 	/** Whether this is the button a click is made with. */
 	static boolean left(MouseButtonEvent e) {
 		if (IS_LEFT != null) {

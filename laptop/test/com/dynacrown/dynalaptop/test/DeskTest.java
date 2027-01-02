@@ -516,6 +516,208 @@ public final class DeskTest {
 		check("trails: the board draws with few enough rectangles for the game (" + shot.fills + ")", shot.fills < 1500);
 	}
 
+	private static int count(String grid, char what) {
+		int n = 0;
+		for (int i = 0; i < grid.length(); i++) if (grid.charAt(i) == what) n++;
+		return n;
+	}
+
+	/** Plays on until the round is over; the number of ticks it took, or -1 when it never ended. */
+	private static int toTheEnd(Sim sim, Routers.Router r, int most) {
+		for (int t = 0; t < most; t++) {
+			if (r.arena.state().equals(Arena.OVER)) return t;
+			sim.tick(1);
+		}
+		return r.arena.state().equals(Arena.OVER) ? most : -1;
+	}
+
+	/** The other games of a router: Tank Battle, Ping Pong, Snakes and Painters, each for two to four with bots. */
+	private static void games(Path dir) {
+		Sim sim = new Sim(dir);
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Arena a = r.arena;
+		Os ann = sim.sit("Ann", Sim.at(1, 0)), bob = sim.sit("Bob", Sim.at(3, 0)), cid = sim.sit("Cid", Sim.at(2, 0));
+		for (Os os : new Os[] {ann, bob, cid}) {
+			String who = os.owner();
+			sim.desks.received(Sim.id(who), who, Wire.join(Wire.JOIN, r.key(), ""));
+			click(os, "app:trails");
+		}
+		check("games: five of them, and the first is Trails (" + ann.state() + ")", Arena.GAMES.length == 5 && a.game().equals(Arena.TRAILS) && ann.state().contains("game=trails"));
+		boolean map = Arena.WIDE_COLS * Arena.WIDE_ROWS == 216;
+		sim.desks.received(Sim.id("Cid"), "Cid", Wire.join(Wire.GAME, Arena.TANKS));
+		check("games: who has no seat does not choose the game (" + cid.toast() + ")", a.game().equals(Arena.TRAILS) && cid.toast().contains("seat"));
+		click(ann, "sit");
+		click(bob, "sit");
+		click(ann, "game+");
+		check("games: a player chooses the next game, and all on the router see it (" + bob.state() + ")", map && a.game().equals(Arena.TANKS) && bob.state().contains("game=tanks") && cid.state().contains("game=tanks") && a.gameName().equals("Tank Battle"));
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.GAME, "chess"));
+		check("games: a game that is not there is not chosen (" + ann.toast() + ")", a.game().equals(Arena.TANKS) && ann.toast().contains("no such game"));
+
+		// ---- Tank Battle
+		click(ann, "go");
+		String ground = a.grid();
+		check("tanks: the ground has walls and bricks, the tanks stand in the corners with three lives (" + ann.state() + ")", ground.length() == 216 && count(ground, '#') == 20 && count(ground, '+') == 28 && a.seats[0].x == 1 && a.seats[0].y == 1
+				&& a.seats[1].x == 16 && a.seats[1].y == 10 && ann.state().contains("hp=3,3,0,0"));
+		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.GAME, Arena.PONG));
+		check("tanks: the game is not changed in the middle of a round", a.game().equals(Arena.TANKS));
+		sim.tick(Arena.READY_TICKS);
+		key(ann, Os.Key.RIGHT);
+		sim.tick(Arena.TANK_TICKS * 2);
+		boolean drove = a.seats[0].x == 3 && a.seats[0].y == 1;
+		ann.keyUp("RIGHT");
+		sim.tick(Arena.TANK_TICKS * 3);
+		check("tanks: a tank drives for as long as the key is held, and stops when it is let go (" + a.seats[0].x + ")", drove && a.seats[0].x == 3 && ann.state().contains("sent=-1"));
+		type(ann, "s");
+		ann.keyUp("s");
+		sim.tick(Arena.TANK_TICKS * 2);
+		check("tanks: a key that is only tapped is one step (" + a.seats[0].x + "," + a.seats[0].y + ")", a.seats[0].x == 3 && a.seats[0].y == 2 && a.seats[0].dir == 2);
+		a.seats[1].x = 3;
+		a.seats[1].y = 6;
+		type(ann, " ");
+		sim.tick(3);
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		boolean flying = a.seats[0].shot && ann.state().contains("shots=1");
+		sim.tick(12);
+		check("tanks: the space bar shoots, the shot flies, and a hit takes a life (" + ann.state() + ")", flying && !a.seats[0].shot && a.seats[1].hp == 2 && a.seats[1].alive && ann.state().contains("hp=3,2,0,0") && ann.state().contains("shots=0"));
+		key(ann, Os.Key.LEFT);
+		sim.tick(Arena.TANK_TICKS * 2);
+		ann.keyUp("LEFT");
+		check("tanks: a wall stops a tank, which still turns to it", a.seats[0].x == 3 && a.seats[0].y == 2 && a.seats[0].dir == 3);
+		type(ann, " ");
+		sim.tick(8);
+		check("tanks: and stops a shot", !a.seats[0].shot && a.grid().charAt(2 * Arena.WIDE_COLS + 2) == '#');
+		key(ann, Os.Key.RIGHT);
+		ann.keyUp("RIGHT");
+		sim.tick(Arena.TANK_TICKS * 2);
+		type(ann, " ");
+		sim.tick(8);
+		check("tanks: a brick stops a tank, and a shot breaks it", a.seats[0].x == 3 && a.grid().charAt(2 * Arena.WIDE_COLS + 4) == '.' && count(a.grid(), '+') == 27);
+		a.seats[1].hp = 1;
+		key(ann, Os.Key.DOWN);
+		ann.keyUp("DOWN");
+		sim.tick(Arena.TANK_TICKS * 2);
+		type(ann, " ");
+		sim.tick(12);
+		Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
+		check("tanks: the tank that loses its last life is out, and the last tank wins (" + bob.state() + ")", a.state().equals(Arena.OVER) && a.winner().equals("Ann") && a.seats[0].score == 1 && !a.seats[1].alive && bob.state().contains("winner=Ann"));
+		sim.tick(Arena.OVER_TICKS);
+		click(bob, "stand");
+		click(ann, "bot+");
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS);
+		int took = toTheEnd(sim, r, 8000);
+		ImageSurface shot = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("tanks: a bot finds a tank that stands still and shoots it (" + took + " ticks, winner " + a.winner() + ", " + shot.fills + " rectangles)", took > 20 && a.winner().equals("Bot 1") && a.seats[0].hp == 0 && shot.fills < 1500);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "bot+");
+		click(ann, "bot+");
+		click(ann, "go");
+		// Ann's tank is driven by the server for this round: four bots.
+		a.seats[0].bot = true;
+		sim.tick(Arena.READY_TICKS);
+		took = toTheEnd(sim, r, 20000);
+		a.seats[0].bot = false;
+		check("tanks: four tanks of bots fight it out (" + took + " ticks, winner " + a.winner() + ")", a.seated() == 4 && took > 20 && !a.winner().isEmpty());
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "bot-");
+		click(ann, "bot-");
+		click(ann, "bot-");
+		click(bob, "sit");
+
+		// ---- Ping Pong
+		click(bob, "game+");
+		check("pong: the third game (" + ann.state() + ")", a.game().equals(Arena.PONG) && a.seated() == 2);
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS);
+		check("pong: the ball waits in the middle, the bats in the middle of their sides, three lives each (" + a.ballX() + "," + a.ballY() + ")", a.ballX() == Arena.FIELD_W / 2 && a.ballY() == Arena.FIELD_H / 2 && a.seats[0].pad == 48 && a.seats[1].pad == 48
+				&& a.seats[0].hp == 3 && a.grid().length() == Arena.COLS * Arena.ROWS);
+		key(ann, Os.Key.UP);
+		sim.tick(4);
+		boolean up = a.seats[0].pad == 36;
+		sim.tick(20);
+		boolean top = a.seats[0].pad == Arena.PAD_SIDE / 2;
+		ann.keyUp("UP");
+		type(bob, "s");
+		sim.tick(3);
+		bob.keyUp("s");
+		sim.tick(5);
+		check("pong: a bat goes up and down for as long as the key is held, and no further than its side (" + a.seats[0].pad + ", " + a.seats[1].pad + ")", up && top && a.seats[0].pad == 12 && a.seats[1].pad == 57);
+		int[] table = ann.place("table");
+		Sim.draw(ann, 427, 240, table[0], table[1] + 10, Sim.clock);
+		sim.tick(30);
+		Sim.draw(ann, 427, 240, table[0], table[1] + 10, Sim.clock);
+		int high = table[1] + 10 - (table[1] - Arena.FIELD_H / 2);
+		check("pong: the bat follows the mouse over the table (" + a.seats[0].pad + ", mouse at " + high + ")", a.seats[0].aim == high && a.seats[0].pad == high && ann.state().contains("shots=1"));
+		took = toTheEnd(sim, r, 40000);
+		check("pong: who lets the ball past three times is out, and the other wins (" + took + " ticks, winner " + a.winner() + ", lives " + a.seats[0].hp + " and " + a.seats[1].hp + ")", took > 100 && !a.winner().isEmpty()
+				&& (a.seats[0].hp == 0) != (a.seats[1].hp == 0));
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "bot+");
+		click(ann, "bot+");
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS + 40);
+		shot = Sim.draw(cid, 427, 240, -1, -1, Sim.clock);
+		boolean four = a.seats[2].alive && a.seats[3].alive && a.seats[2].bot && a.seats[2].hp == 3 && cid.state().contains("shots=1");
+		int x0 = a.ballX(), y0 = a.ballY();
+		sim.tick(5);
+		boolean moves = a.ballX() != x0 || a.ballY() != y0;
+		took = toTheEnd(sim, r, 60000);
+		int lives = 0;
+		for (Arena.Seat seat : a.seats) if (seat.hp > 0) lives++;
+		check("pong: four play it, a bat on every side, two of them bots (" + took + " ticks, winner " + a.winner() + ", " + shot.fills + " rectangles)", four && moves && took > 100 && lives == 1 && !a.winner().isEmpty() && shot.fills < 1500);
+		sim.tick(Arena.OVER_TICKS);
+
+		// ---- Snakes
+		click(ann, "game+");
+		click(ann, "go");
+		check("snakes: the fourth game, with three apples on the board (" + ann.state() + ")", a.game().equals(Arena.SNAKES) && count(a.grid(), '*') == 3 && a.seats[0].hp == 1 && ann.state().contains("time=120"));
+		sim.tick(Arena.READY_TICKS + Arena.STEP_TICKS * 6);
+		check("snakes: a snake grows to four squares and then drags its tail (" + a.seats[0].hp + ")", a.seats[0].hp == 4 && a.seats[0].x == 12 && count(a.grid(), '0') == 4 && a.grid().charAt(6 * Arena.COLS + 6) == '.');
+		key(ann, Os.Key.UP);
+		took = toTheEnd(sim, r, 4000);
+		shot = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		int longest = 0;
+		for (Arena.Seat seat : a.seats) longest = Math.max(longest, seat.hp);
+		check("snakes: who runs into the edge is out and leaves the board; the bots eat apples until one is left or the time is up (" + took + " ticks, winner " + a.winner() + ", longest " + longest + ")",
+				!a.seats[0].alive && count(a.grid(), '0') == 0 && took > 0 && took <= Arena.SNAKE_SECONDS * 20 + 10 && longest > 4 && count(a.grid(), '*') == 3 && shot.fills < 1500);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "bot-");
+		click(ann, "bot-");
+
+		// ---- Painters
+		click(ann, "game+");
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS);
+		check("paint: the fifth game; each begins on one square of their colour (" + ann.state() + ")", a.game().equals(Arena.PAINT) && a.grid().length() == 216 && a.grid().charAt(Arena.WIDE_COLS + 1) == '0' && a.seats[1].hp == 1 && ann.state().contains("time=45"));
+		key(ann, Os.Key.RIGHT);
+		sim.tick(Arena.STEP_TICKS * 3);
+		ann.keyUp("RIGHT");
+		sim.tick(Arena.STEP_TICKS * 2);
+		Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		check("paint: every square walked on takes the walker's colour (" + ann.state() + ")", a.seats[0].x == 4 && a.seats[0].hp == 4 && count(a.grid(), '0') == 4 && ann.state().contains("hp=4,1,0,0"));
+		a.seats[1].x = 5;
+		a.seats[1].y = 1;
+		key(ann, Os.Key.RIGHT);
+		sim.tick(Arena.STEP_TICKS * 3);
+		ann.keyUp("RIGHT");
+		check("paint: nobody walks through another painter", a.seats[0].x == 4);
+		took = toTheEnd(sim, r, 2000);
+		check("paint: after 45 seconds the most squares win (" + took + " ticks, winner " + a.winner() + ")", took > 700 && took <= Arena.PAINT_SECONDS * 20 && a.winner().equals("Ann") && a.seats[0].score >= 1);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "bot+");
+		click(ann, "bot+");
+		click(ann, "go");
+		sim.tick(Arena.READY_TICKS);
+		took = toTheEnd(sim, r, 2000);
+		shot = Sim.draw(ann, 427, 240, -1, -1, Sim.clock);
+		int painted = count(a.grid(), '0') + count(a.grid(), '1') + count(a.grid(), '2') + count(a.grid(), '3');
+		check("paint: bots paint as well, and better than two who stand still (" + painted + " squares, winner " + a.winner() + ", " + shot.fills + " rectangles)", painted > 150 && a.seats[2].hp + a.seats[3].hp > 100 && a.winner().startsWith("Bot") && shot.fills < 1500);
+		sim.tick(Arena.OVER_TICKS);
+		click(ann, "game+");
+		check("games: after the fifth comes the first again, and the seats and scores stay (" + ann.state() + ")", a.game().equals(Arena.TRAILS) && a.seated() == 4 && a.seats[0].score >= 2);
+	}
+
 	private static void together(Path dir) {
 		Sim sim = new Sim(dir);
 		sim.router("Ann", Sim.at(0, 0));
@@ -1266,6 +1468,7 @@ public final class DeskTest {
 		windows(dir.resolve("f"));
 		routers(dir.resolve("g"));
 		trails(dir.resolve("h"));
+		games(dir.resolve("h2"));
 		together(dir.resolve("i"));
 		browser(dir.resolve("j"));
 		cloud(dir.resolve("k"));

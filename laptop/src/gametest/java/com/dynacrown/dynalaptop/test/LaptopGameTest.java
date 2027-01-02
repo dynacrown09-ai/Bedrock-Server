@@ -732,6 +732,25 @@ public class LaptopGameTest implements FabricClientGameTest {
 		boolean over = waitFor(context, 600, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=over"));
 		check("a round of Trails is played to its end in the game (" + os(context, Os::state) + "; " + routers(world) + ")", run && over);
 		picture(context, "11f-trails-over");
+
+		// The next game of the Arcade: Tank Battle, against the same player of the server's.
+		boolean lobby = waitFor(context, 200, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=lobby"));
+		click(context, "game+");
+		context.waitTicks(5);
+		check("the arrow beside the game's name chooses Tank Battle (" + os(context, Os::state) + ")", lobby && os(context, Os::state).contains("game=tanks"));
+		click(context, "go");
+		boolean battle = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=run"));
+		context.waitTicks(48);
+		// A key that goes down and up again is one step of the tank: from its corner one square down.
+		context.getInput().pressKey(KEY_DOWN);
+		boolean stepped = waitFor(context, 40, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().contains("at=1,2"));
+		context.waitTicks(20);
+		boolean stayed = os(context, Os::state).contains("at=1,2");
+		check("a tank goes one square for a key pressed and let go, and then stands (" + os(context, Os::state) + ")", battle && stepped && stayed);
+		picture(context, "11g-tanks");
+		boolean shotDown = waitFor(context, 3000, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=over"));
+		check("the server's tank finds the one that stands still: the round ends (" + os(context, Os::state) + ")", shotDown && os(context, Os::state).contains("winner=Bot 1"));
+		picture(context, "11h-tanks-over");
 		click(context, "x");
 
 		// The router is taken away: the laptop is on no network any more.

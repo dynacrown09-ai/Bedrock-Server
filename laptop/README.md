@@ -3,7 +3,8 @@
 A laptop for Minecraft: Java Edition with Fabric, by Dynacrown👑. Put it on a table, right-click
 it, and **DynaOS** starts: a desktop with windows you can move, hide and make as large as the
 screen, a bar with a clock, and apps. Put a **router** beside it and the laptops around it are on
-one network: a game for two to four, a browser, a chat, a board to draw on together. Around the
+one network: five games for two to four (with bots, if you like), a browser, a chat, a board to
+draw on together. Around the
 router stand a **printer**, **switches** for your redstone, **speakers** and a **monitor**.
 
 ![The laptop in the game](docs/game-block.png)
@@ -87,10 +88,39 @@ What a network gives the laptops on it:
 
 | | |
 |---|---|
-| **Trails** | The router's game, for two to four. Your light never stops and leaves a wall behind it; whoever touches a wall or a trail is out; the last one wins the round. Steer with the arrows or W A S D. Seats that are left over can be filled with players of the server's own ("+ Bot"). |
+| **Arcade** | The router's five games, each for two to four. See "The Arcade" below. |
 | **Browser** | A small web that lives on the server: `home.dyna`, `world.dyna` (the day, the weather, who is on), `wiki.dyna`, `jokes.dyna`, `about.dyna`. And `dynatok.com`, see below. |
 | **Chat** (from the Market) | Everybody on the same router, in one room. |
 | **Board** (from the Market) | One sheet of 32 by 32 dots for everybody on the router: what one draws, all see at once. "Keep" saves it as a picture of your own. |
+
+### The Arcade
+
+Since 0.4.0 the router has five games instead of one. Open **Arcade**, press **Sit down**, choose
+the game with the two arrows beside its name, and press **Start** (or Enter). Seats that are left
+over can be filled with players of the server's own: **+ Bot** adds one, **- Bot** takes one away,
+and a game can be one person against three bots. Everybody on the router sees the same table, and
+those without a seat watch.
+
+| | |
+|---|---|
+| **Trails** | Your light never stops and leaves a wall behind it. Whoever touches a wall, a trail or the edge is out; the last one wins. Arrows or W A S D turn. |
+| **Tank Battle** | A field of walls and bricks seen from above, a tank in each corner. Arrows or W A S D drive for as long as the key is down, the space bar shoots. A shot breaks a brick and takes one of a tank's three lives. The last tank wins. |
+| **Ping Pong** | For up to four: a bat on each side of the table, left, right, top and bottom. The mouse or the arrows move yours. Let the ball past three times and you are out, and your side becomes a wall; so does a side nobody sits at. The last bat wins. |
+| **Snakes** | Three apples lie on the field, and each one makes you longer. Whoever runs into a snake or the edge is out. After two minutes the longest snake wins. |
+| **Painters** | Every square you walk on takes your colour, also the squares of the others. After 45 seconds the most squares win. |
+
+The number beside a name is what counts in that game: rounds won in Trails, lives in Tank Battle
+and Ping Pong, the length in Snakes, the squares in Painters. A game that ends level has no winner.
+
+![The Arcade](docs/arcade-lobby.png)
+
+![Tank Battle](docs/tanks.png)
+
+![Ping Pong for four](docs/pong.png)
+
+![Snakes](docs/snakes.png)
+
+![Painters](docs/painters.png)
 
 ![Trails](docs/trails.png)
 
@@ -183,7 +213,7 @@ player, and `players.txt` with the names it has seen.
 | **Market** | More apps, put on your desk or taken off it, on two pages: **Calculator**, **Snake**, **Chat**, **Board**, **Terminal**, **Sweeper**, **Slide**, and the eight below. |
 | **Settings** | Six wallpapers and six colours, the widgets, the desk's password. |
 | **Task Manager** | The apps that are open, with "End" for each, and how fast the router answers. The figures for processor and memory are for show: DynaOS has neither. |
-| **Network**, **Trails**, **Browser**, **Cloud** | See "The router" and "With the Pocket Phone" above. |
+| **Network**, **Arcade**, **Browser**, **Cloud** | See "The router" and "With the Pocket Phone" above. |
 | **Terminal** | A line to type at: `help`, `ls`, `cat` (a picture comes out in letters), `rm`, `echo text > file`, `open`, `apps`, `net`, `mail`, `whoami`, `date`, `switch` (lists the switches), `switch <name> on` or `off`, `print <file>`, `ping`, `cowsay`, `neofetch`, `clear`. |
 | **Sweeper** | Nine by nine squares, ten of them with a creeper under them. |
 | **Slide** | Slide the tiles with the arrows; two of the same number become one of twice that. |
@@ -243,10 +273,10 @@ with a compiler.)
 
 - `laptop/preview/build.sh` and `laptop/preview/run.sh test` try the desks and the screen without
   the game: files, mail, the market, the windows' buttons, routers and their passwords, rounds of
-  Trails, the browser, the chat, the board, the Cloud app against a pretend cloud, the desk's
+  all five games of the Arcade with people and with bots, the browser, the chat, the board, the Cloud app against a pretend cloud, the desk's
   password, the widgets, the printer, the switches, the speakers, the USB drive, the bank, the
   news and the other new apps against a pretend world, and what a meddling player could send
-  (277 checks). `run.sh shots` draws the pictures of the
+  (307 checks). `run.sh shots` draws the pictures of the
   screen in `docs/`.
 - `laptop/preview/run.sh link` (after `preview/build.sh` in the repository's root) puts the real
   laptops beside the real server of the Pocket Phone, both without the game: signing in with the
@@ -254,7 +284,8 @@ with a compiler.)
 - `./gradlew -p laptop runClientGameTest` starts the real game, puts a laptop down with a real
   right click, and uses it with the real mouse and keys: notes, paint, the market, mail, the three
   buttons of a window, a router beside it, joining its network, the browser, a round of Trails
-  against the server's own player to its end, and the router taken away. Then the new things:
+  against the server's own player to its end, then Tank Battle chosen with the arrow, one step
+  of the tank with a real key, and that round to its end, and the router taken away. Then the new things:
   their names, recipes and drops; a red laptop beside a monitor; a click in Smart Home that
   turns a switch on and lights the redstone lamp beside it; a note printed as a written book and
   a picture as a map, which is then picked up and held; a file copied to the USB drive in the
@@ -280,9 +311,11 @@ Market are clicked with the real mouse.
 Not tried, as before: the phone's Dyna Drive app in the game (it is tried without the game, against a
 pretend laptop, and the server's side of it against the real laptops); a video playing in
 DynaTok inside the page (the test's world has no videos: the page shows the phone and DynaTok
-loading); two players on a real server at the same time (two laptops on one router, a round of
-Trails between two people, the chat, the board and mail between two players are tried only
-without the game; in the game there is one player, who plays Trails against the server's own),
+loading); two players on a real server at the same time (two laptops on one router, the five
+games between two and more people, the chat, the board and mail between two players are tried only
+without the game; in the game there is one player, who plays Trails and Tank Battle against the
+server's own; Ping Pong, Snakes and Painters are played only without the game, and the mouse
+on the Ping Pong table is tried there too, not in the game),
 a router put down by hand with a right click (the test sets the block and tells the game who
 placed it), and a server with other mods on it.
 

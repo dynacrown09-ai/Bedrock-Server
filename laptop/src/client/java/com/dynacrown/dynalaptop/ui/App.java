@@ -129,6 +129,10 @@ abstract class App {
 	void scroll(int lines) {
 	}
 
+	/** A key was let go: UP, DOWN, LEFT, RIGHT, or the letter or space it types. */
+	void let(String key) {
+	}
+
 	/** The window was closed, or the laptop left. */
 	void closed() {
 	}

@@ -31,7 +31,7 @@ public final class Os {
 	static final int INK = 0xFF20222C, PAPER = 0xFFF2F3F7, SOFT = 0xFF6B6F80, RULE = 0xFFC9CCD8, WHITE = 0xFFFFFFFF;
 	private static final Map<String, String> TITLES = Map.ofEntries(Map.entry("files", "Files"), Map.entry("notes", "Notes"), Map.entry("paint", "Paint"), Map.entry("mail", "DynaMail"),
 			Map.entry("market", "Market"), Map.entry("settings", "Settings"), Map.entry("calc", "Calculator"), Map.entry("snake", "Snake"), Map.entry("browser", "Browser"),
-			Map.entry("net", "Network"), Map.entry("trails", "Trails"), Map.entry("cloud", "Cloud"), Map.entry("chat", "Chat"), Map.entry("board", "Board"),
+			Map.entry("net", "Network"), Map.entry("trails", "Arcade"), Map.entry("cloud", "Cloud"), Map.entry("chat", "Chat"), Map.entry("board", "Board"),
 			Map.entry("term", "Terminal"), Map.entry("sweeper", "Sweeper"), Map.entry("slide", "Slide"), Map.entry("tasks", "Tasks"), Map.entry("home", "Home"), Map.entry("dynafy", "Dynafy"),
 			Map.entry("craft", "Craft"), Map.entry("stock", "Stock"), Map.entry("radar", "Radar"), Map.entry("bank", "Bank"), Map.entry("news", "News"), Map.entry("skin", "Skins"));
 	/** The colours of the four lights of Trails. */
@@ -69,6 +69,11 @@ public final class Os {
 	final String[] seatName = {"", "", "", ""}, seatKind = {"-", "-", "-", "-"};
 	final int[] seatScore = new int[4], seatX = new int[4], seatY = new int[4];
 	final boolean[] seatAlive = new boolean[4];
+	/** Which of the router's games is on, the seconds a round still lasts (-1: it has no clock), the shots or the ball, and for each seat the way it looks (Ping Pong: its bat) and its lives. */
+	String arenaGame = Arena.TRAILS;
+	int arenaTime = -1;
+	final List<int[]> shots = new ArrayList<>();
+	final int[] seatDir = new int[4], seatHp = new int[4];
 	final char[] grid = new char[Arena.COLS * Arena.ROWS];
 	/** The chat of the network: who, what. */
 	final List<String[]> chat = new ArrayList<>();
@@ -236,13 +241,31 @@ public final class Os {
 			}
 			case Wire.GRID -> {
 				String g = Wire.at(p, 1);
-				if (g.length() == grid.length) g.getChars(0, grid.length, grid, 0);
+				if (g.length() <= grid.length) {
+					java.util.Arrays.fill(grid, '.');
+					g.getChars(0, g.length(), grid, 0);
+				}
 			}
 			case Wire.ARENA -> {
 				if (p.length < 4 + 24) return;
 				arenaState = p[1];
 				arenaWinner = p[2];
 				arenaCount = Wire.number(p[3], 0);
+				arenaGame = Arena.TRAILS;
+				arenaTime = -1;
+				shots.clear();
+				if (p.length >= 4 + 24 + 3 + 8) {
+					if (java.util.Arrays.asList(Arena.GAMES).contains(p[28])) arenaGame = p[28];
+					arenaTime = Wire.number(p[29], -1);
+					for (String shot : p[30].split(";")) {
+						String[] at = shot.split(",");
+						if (at.length == 2) shots.add(new int[] {Wire.number(at[0], 0), Wire.number(at[1], 0)});
+					}
+					for (int i = 0; i < 4; i++) {
+						seatDir[i] = Wire.number(p[31 + i * 2], 0);
+						seatHp[i] = Wire.number(p[32 + i * 2], 0);
+					}
+				}
 				for (int i = 0; i < 4; i++) {
 					int at = 4 + i * 6;
 					seatName[i] = p[at];
@@ -251,7 +274,7 @@ public final class Os {
 					seatAlive[i] = "1".equals(p[at + 3]);
 					seatX[i] = Math.max(0, Math.min(Arena.COLS - 1, Wire.number(p[at + 4], 0)));
 					seatY[i] = Math.max(0, Math.min(Arena.ROWS - 1, Wire.number(p[at + 5], 0)));
-					if (seatAlive[i] && !Arena.LOBBY.equals(arenaState)) grid[seatY[i] * Arena.COLS + seatX[i]] = (char) ('0' + i);
+					if (seatAlive[i] && !Arena.LOBBY.equals(arenaState) && Arena.TRAILS.equals(arenaGame)) grid[seatY[i] * Arena.COLS + seatX[i]] = (char) ('0' + i);
 				}
 			}
 			case Wire.CHAT -> {
@@ -933,6 +956,12 @@ public final class Os {
 		}
 		Win t = top();
 		if (t != null) t.app.key(k);
+	}
+
+	/** A key went up again: an arrow by its name (UP, ...), a letter or the space as it is typed. Only the games ask. */
+	public void keyUp(String key) {
+		Win t = top();
+		if (t != null && !locked && key != null) t.app.let(key);
 	}
 
 	public void typed(String text) {

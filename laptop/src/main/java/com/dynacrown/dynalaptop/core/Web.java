@@ -86,7 +86,7 @@ public final class Web {
 				return new String[] {"Jokes", "# Joke of the moment\n" + joke + "\n---\n[Another one](jokes.dyna)\n[Home](home.dyna)"};
 			}
 			case "wiki.dyna", "wiki" -> {
-				return new String[] {"Wiki", "# Dyna Wiki\n[The laptop](wiki.dyna/laptop)\n[The router](wiki.dyna/router)\n[Trails, the game](wiki.dyna/trails)\n[Dyna Cloud](wiki.dyna/cloud)\n[Printer, switch, speaker, monitor, USB drive](wiki.dyna/gear)\n---\n[Home](home.dyna)"};
+				return new String[] {"Wiki", "# Dyna Wiki\n[The laptop](wiki.dyna/laptop)\n[The router](wiki.dyna/router)\n[The Arcade: five games](wiki.dyna/trails)\n[Dyna Cloud](wiki.dyna/cloud)\n[Printer, switch, speaker, monitor, USB drive](wiki.dyna/gear)\n---\n[Home](home.dyna)"};
 			}
 			case "wiki.dyna/laptop" -> {
 				return new String[] {"Wiki: the laptop", "# The laptop\nCraft it with a glass pane on top, iron, redstone, iron in the middle and three iron ingots below. Right click sits you down; sneak and right click only moves the lid.\n"
@@ -95,11 +95,15 @@ public final class Web {
 			case "wiki.dyna/router" -> {
 				return new String[] {"Wiki: the router", "# The router\nCraft it with two redstone torches over iron, redstone, iron. Put it down and it is yours. Every laptop within " + Routers.RANGE + " blocks finds it in the Network app.\n"
 						+ "As its owner you name it, give it a password or take the password away, and send players off it, all from the Network app of a laptop near it.\n"
-						+ "On a router you get the web, Trails, the chat and the shared board.\n---\n[Back to the wiki](wiki.dyna)"};
+						+ "On a router you get the web, the five games of the Arcade, the chat and the shared board.\n---\n[Back to the wiki](wiki.dyna)"};
 			}
 			case "wiki.dyna/trails" -> {
-				return new String[] {"Wiki: Trails", "# Trails\nTwo to four players of one router. Your light never stops and leaves a wall behind it. Steer with the arrows or WASD.\n"
-						+ "Whoever hits a wall, a trail or the edge is out. The last light wins the round.\nAlone? Add a bot.\n---\n[Back to the wiki](wiki.dyna)"};
+				return new String[] {"Wiki: the Arcade", "# The Arcade\nFive games for two to four players of one router. Sit down, choose the game with the arrows beside its name, press Start. Alone? Add a bot, or three.\n"
+						+ "# Trails\nYour light never stops and leaves a wall behind it. Steer with the arrows or WASD. Whoever hits a wall, a trail or the edge is out.\n"
+						+ "# Tank Battle\nDrive with the arrows or WASD, shoot with the space bar. A shot breaks a brick and takes one of a tank's three lives.\n"
+						+ "# Ping Pong\nA bat on each side of the table, moved with the mouse or the arrows. Let the ball past three times and you are out; a side without a player is a wall.\n"
+						+ "# Snakes\nApples make you longer. Whoever runs into a snake or the edge is out; after two minutes the longest wins.\n"
+						+ "# Painters\nEvery square you walk on takes your colour. After 45 seconds the most squares win.\n---\n[Back to the wiki](wiki.dyna)"};
 			}
 			case "wiki.dyna/cloud" -> {
 				return new String[] {"Wiki: Dyna Cloud", "# Dyna Cloud\nThe account of your Pocket Phone. Sign in with its password in the Cloud app of a laptop, and your laptop's files are on your phone as well, in the app Dyna Drive.\n"

@@ -176,6 +176,15 @@ final class LaptopScreen extends Screen {
 
 	@Override
 	public boolean keyReleased(KeyEvent e) {
+		// Only the games want to know: a tank drives for as long as its key is down.
+		if (failed) return true;
+		try {
+			Os.Key k = McKeys.of(e);
+			String key = k != null ? k.name() : McKeys.letter(e);
+			if (key != null) os.keyUp(key);
+		} catch (RuntimeException ex) {
+			// A key that goes up unnoticed stops nothing but a tank.
+		}
 		return true;
 	}
 
