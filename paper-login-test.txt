@@ -1,0 +1,51 @@
+ok   the sign-in's jar, put into dyna_mod beside the phone's, is taken in without a restart
+ok   the server took the sign-in in from dyna_mod
+ok   it says in the log that everybody is asked
+ok   its settings are in the mod's folder on the server
+ok   the phone's half runs beside it
+ok   the game joins the Paper server (the screen: com.dynacrown.realmlogin.client.LoginScreen)
+ok   the mod's own screen comes up: the server knows that this game has the mod
+ok   a new player is asked to choose a password
+ok   the console says who stands at the door, and how they are asked ([07:36:58] [Server thread/INFO]:   Player0: asked by the mod's screen to choose a password, 118 s left)
+ok   Dyna's Core holds the player back for the sign-in ([07:36:58] [Server thread/INFO]:   Dyna Realm sign-in 1.1.0+mc26.4.1 (realmlogin): running; 1 player(s) have it; it holds 1 player(s) back)
+ok   the test could send chat and a command
+ok   the server puts a player who has not signed in back where they stood (off by 0.00)
+ok   nothing hurts them (health 20.0 -> 20.0)
+ok   their chat does not reach the server
+ok   still before the gate, and the screen stands
+ok   a good password, typed twice, opens the gate ((no form))
+ok   the password is written down in the mod's folder on the server, and not as it was typed
+ok   Dyna's Core lets the player go ([07:37:08] [Server thread/INFO]:   Dyna Realm sign-in 1.1.0+mc26.4.1 (realmlogin): running; 1 player(s) have it)
+ok   once in, their chat reaches the server
+ok   and they can be hurt again (health 20.0 -> 14.0)
+ok   the phone's textures are offered to this game, which has no phone, and only once the player has signed in
+ok   the sign-in's own picture is not among the textures offered ([07:37:08] [Server thread/INFO]:   Dyna Realm sign-in 1.1.0+mc26.4.1 (realmlogin): running; 1 player(s) have it)
+ok   a player cannot use the owner's command ([07:37:11] [Server thread/INFO]: 1 player(s) have a password: Player0)
+ok   /changepassword changes the password
+ok   /logout brings the screen back
+ok   a known player is asked for their password
+ok   the old password does not open the gate any more (Wrong password. 4 tries left.)
+ok   the button is found for the mouse
+ok   the new password, and a click on the button, opens it ((no form))
+ok   the server shows the player out
+ok   the game joins again, this time as one without the mod
+ok   the mod's own screen stays away
+     without the mod: screen net.minecraft.client.gui.screens.dialog.MultiButtonDialogScreen; its parts: [Part[kind=StringWidget, label=Dyna👑Realm, value=, x=164, y=13, w=68, h=9], Part[kind=Container, label=, value=, x=48, y=63, w=330, h=144], Part[kind=ItemDisplayWidget, label=, value=, x=104, y=64, w=16, h=16], Part[kind=FocusableTextWidget, label=Welcome back, Player0!, value=, x=122, y=63, w=200, h=17], Part[kind=FocusableTextWidget, label=Type your password to enter the realm., value=, x=58, y=90, w=310, h=17], Part[kind=FocusableTextWidget, label=You have about 2 minutes.   by Dynacrown👑, value=, x=58, y=117, w=310, h=17], Part[kind=StringWidget, label=Password, value=, x=113, y=144, w=48, h=9], Part[kind=EditBox, label=Password, value=, x=113, y=157, w=200, h=20], Part[kind=Plain, label=Enter the realm, value=, x=112, y=187, w=130, h=20], Part[kind=Plain, label=Leave, value=, x=244, y=187, w=70, h=20], Part[kind=ImageButton, label=This is a custom screen. Learn more., value=, x=242, y=7, w=20, h=20]]
+ok   a known player without the mod gets the game's own dialog, with one box ([07:37:19] [Server thread/INFO]:   Player0: asked by the dialog to give their password, 119 s left)
+ok   Escape does not close the dialog
+ok   the real keys reach the dialog's box
+ok   the dialog has its button
+ok   a wrong password in the dialog stays out, and the dialog comes back ([07:37:22] [Server thread/INFO]:   Player0: asked by the dialog to give their password, 116 s left; told: Wrong password. 4 tries left.)
+ok   /login typed in chat opens the gate too, and the dialog goes ((none))
+     the server writes down the commands its players type: true
+ok   the passwords typed as commands are not in the server's log
+ok   the console resets a password ([07:37:25] [Server thread/INFO]: Player0 will choose a new password when they next join.)
+ok   and the player is sent out to come again
+ok   the game joins once more
+ok   a player whose password was reset gets the dialog with two boxes
+ok   the real keys reach both boxes
+ok   two passwords that differ are refused, and the dialog comes back ([07:37:32] [Server thread/INFO]:   Player0: asked by the dialog to choose a password, 116 s left; told: The two are not the same. Type it again.)
+ok   a password typed twice in the dialog opens the gate, and the dialog goes ((none))
+ok   nothing went wrong in the mods on the server
+ok   the server shows the player out at the end
+all passed
