@@ -1,0 +1,35 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+
+> Configure project :
+Fabric Loom: 1.20.2
+
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :compileClientJava
+
+> Task :compilePaperJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :processPaperResources NO-SOURCE
+> Task :paperClasses
+> Task :processClientResources
+> Task :processIncludeJars
+> Task :clientClasses
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :jar
+> Task :test NO-SOURCE
+> Task :assemble
+> Task :validateAccessWidener NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :build
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798875201756.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/Bedrock-Server/Bedrock-Server/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 15s
+7 actionable tasks: 7 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
