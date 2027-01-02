@@ -1,0 +1,31 @@
+ok   the first start made the folder dynacore/dyna_mod
+ok   a jar put into dyna_mod while the server runs is taken in without a restart
+ok   the server took the mod in from dyna_mod before anybody joined
+ok   and made the mod's folder with the folder for DynaTok's videos in it
+ok   the game with the mod joins the Paper server (the screen: )
+ok   the phone finds its server side on Paper (signal, cloud NEW)
+ok   the server answers the phone: packets go both ways (signal, cloud NEW)
+ok   the server hands out a phone, as a thing a Paper server can have (0 of the mod, 1 dressed, holding a dressed one)
+ok   it is in the hand (0 of the mod, 1 dressed, holding a dressed one)
+ok   a right click with it shows the phone
+ok   the phone starts locked
+ok   a click on the lock screen unlocks the phone
+ok   Dyna Cloud on the Paper server makes the account (open, signal, cloud IN)
+ok   no light at the player before the torch is on
+ok   the torch lights the world at the player
+ok   the torch off: the light is gone
+ok   the console gives emeralds (5 carried)
+ok   paying in takes the emeralds out of the inventory ($3 torch false, 2 carried)
+ok   taking out gives them back ($0 torch false, 5 carried)
+ok   a video goes up to DynaTok through the Paper server (filming; filming 3500 ms, with the voice, microphone none; player, up to 400; 70 pictures, 3500 ms, no sound; sending; DONE, 1 videos, the longest 70 pictures)
+ok   the server keeps the video in the folder dynatok
+ok   Escape puts the phone away
+ok   with no phone in the inventory, the phone's key opens it (0 of the mod, 0 dressed, holding none)
+ok   /phone gives a lost phone back (0 of the mod, 1 dressed, holding a dressed one)
+ok   Dyna's Core offers the mods' textures
+ok   the game downloads them from the server and takes them as a resource pack
+ok   the console's list names the mod and that one player has it
+ok   the account is kept in the mod's folder on the server
+ok   nothing went wrong in the mod on the server
+ok   the server shows the player out and the game leaves the world
+all passed

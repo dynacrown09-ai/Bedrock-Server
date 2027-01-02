@@ -1,0 +1,8 @@
+[paper] Paper: https://fill-data.papermc.io/v1/objects/4742877938f3d1d2b336852d002b00aa1438f6ff4ee074ac9d567accc9e9ab28/paper-26.3-279.jar
+[paper] plugin: /home/runner/work/Bedrock-Server/Bedrock-Server/dynacore/build/libs/DynaCore-1.1.0.jar
+[paper] mod: /home/runner/work/Bedrock-Server/Bedrock-Server/build/libs/pocketphone-0.11.0+mc26.3.jar
+[paper] sign-in: /home/runner/work/Bedrock-Server/Bedrock-Server/login/build/libs/dynarealm-login-1.1.0+mc26.3.jar
+[paper] The Paper server is up.
+[paper] ok   the first start made the folder dynacore/dyna_mod
+[paper] ok   a jar put into dyna_mod while the server runs is taken in without a restart
+[paper] ok   the sign-in's jar, put into dyna_mod beside the phone's, is taken in without a restart
