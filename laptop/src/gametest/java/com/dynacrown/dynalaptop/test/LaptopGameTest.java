@@ -623,9 +623,14 @@ public class LaptopGameTest implements FabricClientGameTest {
 			context.waitTicks(8);
 		}
 		picture(context, "19-things-on");
-		world.getServer().runCommand("clear @a");
-		context.waitTicks(5);
+		// The printer throws the map out: sometimes it lands at the player's feet and is picked up at once,
+		// sometimes it lies beside the printer. Either way it is brought to the player, and then taken into the hand.
 		world.getServer().runCommand("execute as @a at @s run tp @e[type=minecraft:item,nbt={Item:{id:\"minecraft:filled_map\"}}] @s");
+		context.waitTicks(30);
+		for (int i = 0; i < 36; i++) {
+			String slot = i < 9 ? "hotbar." + i : "inventory." + (i - 9);
+			world.getServer().runCommand("execute as @a if items entity @s " + slot + " minecraft:filled_map run item replace entity @s weapon.mainhand from entity @s " + slot);
+		}
 		boolean held = waitFor(context, 80, mc -> mc.player != null && BuiltInRegistries.ITEM.getKey(mc.player.getMainHandItem().getItem()).getPath().equals("filled_map"));
 		context.waitTicks(20);
 		check("the printed map is picked up and held", held);
