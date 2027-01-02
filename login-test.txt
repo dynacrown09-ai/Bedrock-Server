@@ -1,0 +1,46 @@
+ok   the sign-in screen comes up on entering the world
+ok   the server holds the player
+ok   a new player is asked to choose a password
+     window 854x480, screen 427x240
+ok   Escape does not close it
+ok   nor does the key for the inventory
+ok   the test could send chat and a command
+ok   the server does not move a player who has not signed in (moved 0.00)
+ok   nothing hurts them (health 20.0 -> 20.0)
+ok   another mod on the server does not hear them
+ok   still held
+     dropped so far: {(chat, a command, a book or a sign)=1, ChatCommand=1, CustomPayload=1, MovePlayer$Pos=12, MovePlayer$StatusOnly=1}
+ok   moving was dropped
+ok   the command was dropped
+ok   chat was dropped
+ok   the other mod's word was dropped
+     the keys pressed above left 1 letter(s) in the box
+ok   typing reaches the first box
+ok   a short password is refused (Too short: at least 6 characters.)
+     after Backspace and Tab: 0 and 0 letters, box 0
+ok   a good password, typed twice, opens the gate ((no form))
+ok   the password is written down, and not as it was typed
+ok   the player stands where the server kept them (off by 0.00)
+ok   and they can be hurt again (health 20.0 -> 14.0)
+ok   another mod hears the player once they are in
+ok   a player cannot use the owner's command
+ok   /logout brings the screen back
+ok   a known player is asked for their password
+ok   a wrong password stays out (Wrong password. 4 tries left.)
+ok   the button is found for the mouse
+ok   the right password, and a click on the button, opens the gate ((no form))
+     dropped in all: 20 {(chat, a command, a book or a sign)=1, ChatCommand=1, CustomPayload=1, MovePlayer$Pos=16, MovePlayer$StatusOnly=1}
+ok   the mod's own screen stays away
+     without the mod: screen net.minecraft.client.gui.screens.dialog.MultiButtonDialogScreen; dialogs work; shown at tick 247 of 247, first when the game had loaded the world
+     its parts: [Part[kind=StringWidget, label=Dyna👑Realm, value=, x=164, y=13, w=68, h=9], Part[kind=Container, label=, value=, x=48, y=48, w=330, h=187], Part[kind=ItemDisplayWidget, label=, value=, x=104, y=49, w=16, h=16], Part[kind=FocusableTextWidget, label=Welcome, Player0! You are new here., value=, x=122, y=48, w=200, h=17], Part[kind=FocusableTextWidget, label=Choose a password: 6 to 32 characters, no spaces., value=, x=58, y=75, w=310, h=17], Part[kind=FocusableTextWidget, label=You have about 2 minutes.   by Dynacrown👑, value=, x=58, y=102, w=310, h=17], Part[kind=StringWidget, label=Password, value=, x=113, y=129, w=48, h=9], Part[kind=EditBox, label=Password, value=, x=113, y=142, w=200, h=20], Part[kind=StringWidget, label=The same again, value=, x=113, y=172, w=76, h=9], Part[kind=EditBox, label=The same again, value=, x=113, y=185, w=200, h=20], Part[kind=Plain, label=Create my password, value=, x=112, y=215, w=130, h=20], Part[kind=Plain, label=Leave, value=, x=244, y=215, w=70, h=20], Part[kind=ImageButton, label=This is a custom screen. Learn more., value=, x=242, y=7, w=20, h=20]]
+ok   a new player without the mod gets the game's own dialog, with two boxes
+ok   Escape does not close the dialog
+ok   the real keys reach the dialog's boxes
+ok   the dialog has its button
+ok   two passwords that differ are refused, and the dialog comes back (dialogs work; shown at tick 279 of 281, first when the game had loaded the world; said: The two are not the same. Type it again.)
+ok   a password typed twice in the dialog opens the gate, and the dialog goes ((none))
+ok   it is written down
+ok   a known player without the mod gets the dialog with one box
+ok   a wrong password in the dialog stays out (dialogs work; shown at tick 365 of 366, first when the game had loaded the world; said: Wrong password. 4 tries left.)
+ok   /login typed in chat opens the gate too, and the dialog goes ((none))
+all passed
