@@ -750,9 +750,17 @@ public class LaptopGameTest implements FabricClientGameTest {
 
 		// The next game of the Arcade: Tank Battle, against the same player of the server's.
 		boolean lobby = waitFor(context, 200, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=lobby"));
-		click(context, "game+");
+		// The arrow is drawn with the first picture of the table after the round: until then there is nothing to click.
 		context.waitTicks(5);
-		check("the arrow beside the game's name chooses Tank Battle (" + os(context, Os::state) + ")", lobby && os(context, Os::state).contains("game=tanks"));
+		boolean tanks = false;
+		for (int i = 0; i < 5 && !tanks; i++) {
+			if (!click(context, "game+")) {
+				context.waitTicks(5);
+				continue;
+			}
+			tanks = waitFor(context, 20, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().contains("game=tanks"));
+		}
+		check("the arrow beside the game's name chooses Tank Battle (" + os(context, Os::state) + ")", lobby && tanks);
 		click(context, "go");
 		boolean battle = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().startsWith("state=run"));
 		context.waitTicks(48);
