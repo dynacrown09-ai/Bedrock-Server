@@ -1,0 +1,101 @@
+ok   the phone is in the inventory on entering the world
+ok   the phone is in the hand
+     the game without the phone: 49.6 ms a step
+     the game's numbers: Escape 41, Enter 40, Tab 43, left button 1, right button 3
+ok   a right click shows the phone
+ok   the phone starts locked
+     the lock screen: 49.5 ms a step; the phone's own part 0.27 ms, 320 shapes
+ok   Escape on the lock screen puts the phone away
+ok   a click beside the phone puts it away
+ok   the right button does not unlock the phone
+ok   a click on the lock screen unlocks the phone
+ok   the game hands out text while the phone is shown (it says: on)
+ok   keys alone type letters when the game's text does not come (typed: la9)
+ok   Backspace takes letters away
+ok   text from the game is typed once
+ok   Tab and Enter work on the set-up page
+     the home screen: 50.5 ms a step; the phone's own part 0.66 ms, 2119 shapes
+ok   Escape inside an app keeps the phone open
+ok   the game shows the camera its picture before the phone is drawn over it (1636 times)
+ok   the camera looks at the world while the phone is shown (43 pictures in a second)
+     the camera, full screen: 50.0 ms a step; the phone's own part 0.39 ms, 328 shapes
+ok   the camera's picture goes to the graphics card whole, as a texture (TextureResources, smooth, 1 made, 100 sent, 315 drawn)
+     the camera sees 854x480, the newest photo is 270x480; the window is 854x480
+ok   the camera keeps a photo
+ok   the phone stays in the hand for the photo
+     the video: 252x448, 41 pictures, 29 of them new
+ok   a video is upright, four pixels for each one the phone's screen counts, and moves with the player (252x448, 41 pictures, 29 of them new)
+ok   the owner of a single player world is an admin, and the phone is told (the server: operators: isOp(NameAndId), owner: isSingleplayerOwner(NameAndId); admin; the phone: idle, with the voice, microphone off; admin, up to 1200)
+ok   filming asks for the microphone (filming; filming 500 ms, with the voice, microphone none; admin, up to 1200)
+ok   M mutes while filming and lets the microphone go, M again brings the voice back (filming 900 ms, muted, microphone off; admin, up to 1200; filming 1300 ms, with the voice, microphone none; admin, up to 1200)
+ok   the microphone's button does the same (filming 1850 ms, muted, microphone off; admin, up to 1200; filming 2400 ms, with the voice, microphone none; admin, up to 1200)
+ok   an admin's camera films on after twenty seconds (filming 24400 ms, with the voice, microphone none; admin, up to 1200)
+ok   the video is kept, and without a microphone it has no sound (488 pictures, 24400 ms, no sound)
+     this computer has no microphone: the camera said so and filmed on (the voice in a video is tried outside the game)
+ok   the server takes an admin's video of more than twenty seconds (sending; DONE, 1 videos, the longest 488 pictures)
+ok   the shop shows without the phone going away
+ok   paying in takes the emeralds out of the inventory ($3 torch false, 2 carried)
+ok   taking out gives them back ($0 torch false, 5 carried)
+ok   no light at the player before the torch is on
+ok   the torch lights the world at the player
+ok   the light comes along when the player moves
+ok   and leaves no light behind
+ok   the torch off: the light is gone
+ok   Escape puts the phone away
+ok   the game stops handing out text when the phone is away (it says: off)
+     the phone's key: key.keyboard.k; the game's keys: key.attack=key.mouse.left key.use=key.mouse.right key.forward=key.keyboard.w key.left=key.keyboard.a key.back=key.keyboard.s key.right=key.keyboard.d key.jump=key.keyboard.space key.sneak=key.keyboard.left.shift key.sprint=key.keyboard.left.control key.drop=key.keyboard.q key.inventory=key.keyboard.e key.chat=key.keyboard.t key.playerlist=key.keyboard.tab key.pickItem=key.mouse.middle key.command=key.keyboard.slash key.friends=key.keyboard.o key.otherPlayers=key.keyboard.p key.toggleGui=key.keyboard.f1 key.toggleSpectatorShaderEffects=key.keyboard.f4 key.screenshot=key.keyboard.f2 key.togglePerspective=key.keyboard.f5 key.smoothCamera=key.keyboard.unknown key.fullscreen=key.keyboard.f11 key.spectatorOutlines=key.keyboard.unknown key.spectatorHotbar=key.mouse.middle key.swapOffhand=key.keyboard.f key.repeatRecipeOrTrade=key.keyboard.r key.saveToolbarActivator=key.keyboard.c key.loadToolbarActivator=key.keyboard.x key.advancements=key.keyboard.l key.quickActions=key.keyboard.g key.debug.overlay=key.keyboard.f3 key.debug.modifier=key.keyboard.f3 key.hotbar.1=key.keyboard.1 key.hotbar.2=key.keyboard.2 key.hotbar.3=key.keyboard.3 key.hotbar.4=key.keyboard.4 key.hotbar.5=key.keyboard.5 key.hotbar.6=key.keyboard.6 key.hotbar.7=key.keyboard.7 key.hotbar.8=key.keyboard.8 key.hotbar.9=key.keyboard.9 key.debug.reloadChunk=key.keyboard.a key.debug.showHitboxes=key.keyboard.b key.debug.clearChat=key.keyboard.d key.debug.crash=key.keyboard.c key.debug.showChunkBorders=key.keyboard.g key.debug.showAdvancedTooltips=key.keyboard.h key.debug.copyRecreateCommand=key.keyboard.i key.debug.spectate=key.keyboard.n key.debug.switchGameMode=key.keyboard.f4 key.debug.debugOptions=key.keyboard.f6 key.debug.focusPause=key.keyboard.p key.debug.dumpDynamicTextures=key.keyboard.s key.debug.reloadResourcePacks=key.keyboard.t key.debug.profiling=key.keyboard.l key.debug.copyLocation=key.keyboard.c key.debug.dumpVersion=key.keyboard.v key.debug.profilingChart=key.keyboard.1 key.debug.fpsCharts=key.keyboard.2 key.debug.networkCharts=key.keyboard.3 key.debug.lightmapTexture=key.keyboard.4 key.debug.improvedTransparency=key.keyboard.x key.pocketphone.phone=key.keyboard.k key.pocketphone.full=key.keyboard.s key.pocketphone.answer=key.keyboard.y key.pocketphone.hangup=key.keyboard.u key.pocketphone.mute=key.keyboard.m key.pocketphone.record=key.keyboard.j
+ok   the phone has a key of its own
+ok   its key shows the phone
+ok   a key unlocks the phone as well
+     DynaLock: a chest in front of the player, the phone in the hand, looking at 3, 201, 2 BLOCK
+ok   crouch and right click with the phone locks the chest (the server has 1 locks, the phone: 1 Chest (locked))
+ok   and the phone stays in the pocket for it
+ok   a right click does not open the locked chest, for its owner neither (the game shows: nothing)
+ok   the locked chest cannot be broken
+ok   every guard of DynaLock is in the game's code (missing: none)
+ok   a zombie, a wither and TNT leave the locked chest standing with what is in it, and nothing drops (chest chest chest 3 0)
+ok   a hopper on top puts nothing into the locked chest, a hopper minecart under it takes nothing out (5 in the hopper, 0 in the cart, 3 in the chest)
+ok   a hopper under the locked chest takes nothing out of it (0 in the hopper, 3 in the chest)
+ok   opened from the phone, the chest opens (the phone: 1 Chest (open), the game shows: ContainerScreen)
+ok   after ten seconds the chest is shut in the player's face and locked again (the phone: 1 Chest (locked))
+ok   the lock taken off in the phone is gone from the server (0 locks), and the hopper takes from the chest again (3 in the hopper)
+     DynaLock: a oak_door in front of the player, shut/shut
+ok   crouch and right click locks the door (the server has 1 locks, the phone: 1 Oak Door (locked))
+ok   a right click does not open the locked door, and the player's game shows it shut as well (shut/shut)
+ok   a villager's hand and redstone do not open the locked door; a zombie, digging under it and TNT do not break it (shut shut oak_door/oak_door oak_door/oak_door shut 0)
+ok   a piston set at the locked door does not come out, and the door stays (oak_door/oak_door 0 piston in)
+ok   and it is still shut in the player's own game (shut/shut)
+ok   opened from the phone, the door swings open by itself (open/open)
+ok   after ten seconds it swings shut and is locked again (shut/shut)
+ok   crouch and right click on one's own lock takes the phone out
+ok   at that lock's page (the phone shows: LockItemApp)
+ok   with the lock taken off, the same TNT blows the door away (air is left)
+ok   Music finds an .ogg file in its folder and reads it (sounds/random/levelup.ogg: 1 songs; Game sound, READY, 1750 ms long, at 1200 ms, playing)
+ok   the recorder says why it does not record (No microphone found)
+ok   Go live starts a stream on the server (asked; the phone: live, 0 pictures sent; the server has 1)
+ok   and ending it takes it off again (the phone: not live, 0 pictures sent; the server has 0)
+ok   the key for the large picture is S, the key the game walks backwards with (key.keyboard.s, key.keyboard.s)
+ok   S with no call leaves the phone in the pocket
+ok   S still walks backwards
+ok   a video call goes on in the pocket and is drawn small in the corner (ACTIVE video; ACTIVE, 40 pictures; drawn 89, then 178)
+ok   S brings the call up as large as the window (large)
+     the call as large as the window: 49.8 ms a step; pictures as textures: TextureResources, smooth, 4 made, 1326 sent, 4771 drawn
+ok   S again puts it back in the pocket, the call still on (pocket)
+ok   S held down brings it up once and it stays (large)
+ok   Escape puts the large call back in the pocket (pocket)
+ok   with the phone out, S makes the call large and small again (small, large, small)
+ok   the call over, there is nothing to make large (none)
+ok   S makes a game large and small again (small, large, small)
+ok   the pocket's keys are Y, U, M and J, and the game has nothing else on them (y u m j; shared with: nothing)
+ok   with no call Y, U and M do nothing (empty, IDLE, last key M nothing to do)
+ok   a call rings in the corner while the phone is in the pocket and the player walks (RINGING voice; shows, RINGING, last key M nothing to do; drawn 359, then 443)
+ok   Y answers without taking the phone out, and the call goes on while walking (shows, RINGING, last key Y done; ACTIVE; shows, ACTIVE, last key Y done)
+ok   M mutes and unmutes (shows, ACTIVE muted, last key M done; shows, ACTIVE, last key M done)
+ok   M held down mutes once (shows, ACTIVE muted, last key M done)
+ok   U ends the call, and a moment later the corner is empty (shows, OVER muted, last key U done; empty, IDLE muted, last key U done)
+ok   U declines a call that rings (shows, OVER, last key U done)
+     the game's screen after the calls: ; the player is alive
+ok   J reaches the voice recorder with the phone in the pocket, walking (empty, IDLE, last key J done; then empty, IDLE, last key J done)
+     this computer has no microphone: J only said so (the recording itself is tried outside the game)
+ok   /phone gives a lost phone back
+all passed
