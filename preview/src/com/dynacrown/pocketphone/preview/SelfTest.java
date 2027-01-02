@@ -1210,9 +1210,10 @@ public final class SelfTest {
 	}
 
 	public static void main(String[] args) throws Exception {
-		// "SelfTest new": only the checks of the newest apps, for a quick look while working on them.
+		// "SelfTest new": only the checks of DynaTok, the laptop's pages and the newest apps, for a quick look while working on them.
 		if (args.length > 0 && args[0].equals("new")) {
 			Path tmp = Files.createTempDirectory("pocketphone-new");
+			TokTest.run(tmp);
 			SoundTest.run(tmp);
 			LiveTest.run(tmp);
 			LockTest.run(tmp);

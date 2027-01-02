@@ -473,7 +473,8 @@ final class BrowserApp extends App {
 		}
 		u.box(pageX, pageY, pageW, pageH, Os.RULE, Os.WHITE);
 		String text = waiting && body.isEmpty() ? "Loading " + asked + " ..." : body.startsWith("@")
-				? "# DynaTok cannot be shown here\nDynaTok comes with the Pocket Phone mod. With Pocket Phone in your game and on this server, this address opens DynaTok itself: the videos, the hearts and the comments.\n---\n[Home](home.dyna)"
+				? body.equals(Web.PHOTOS_PAGE) ? "# Your photos cannot be shown here\nThey are the photos and videos of your Pocket Phone. With Pocket Phone 0.11 or newer in your game, this address shows them: a list, and the one you choose large beside it.\n---\n[Home](home.dyna)"
+				: "# DynaTok cannot be shown here\nDynaTok comes with the Pocket Phone mod. With Pocket Phone in your game and on this server, this address opens DynaTok itself: the videos, the hearts and the comments.\n---\n[Home](home.dyna)"
 				: body;
 		int ly = pageY + 4 - scroll, bottom = pageY + pageH - 2, wide = pageW - 12;
 		for (String line : text.split("\n")) {

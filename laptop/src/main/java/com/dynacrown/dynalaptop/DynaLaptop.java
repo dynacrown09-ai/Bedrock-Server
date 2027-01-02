@@ -30,6 +30,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.MessageArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -139,7 +140,19 @@ public final class DynaLaptop implements ModInitializer {
 					LOGGER.warn("The command \"/laptop unlock\" could not be made in this version of the game: {}", e.toString());
 				}
 			}
-			dispatcher.register(Commands.literal("laptop").then(unlock));
+			// "/laptop news <headline>" or "/laptop news <headline> | <more>": news for everybody, without a laptop.
+			LiteralArgumentBuilder<CommandSourceStack> news = Commands.literal("news");
+			try {
+				news.then(Commands.argument("text", StringArgumentType.greedyString()).executes(c -> news(c.getSource(), StringArgumentType.getString(c, "text"))));
+			} catch (RuntimeException | LinkageError plain) {
+				// Newer versions of the game: its own kind of argument for a line of text.
+				try {
+					news.then(Commands.argument("text", MessageArgument.message()).executes(c -> news(c.getSource(), MessageArgument.getMessage(c, "text").getString())));
+				} catch (RuntimeException | LinkageError e) {
+					LOGGER.warn("The command \"/laptop news\" could not be made in this version of the game: {}", e.toString());
+				}
+			}
+			dispatcher.register(Commands.literal("laptop").then(unlock).then(news));
 		});
 		ServerLifecycleEvents.SERVER_STARTING.register(DynaLaptop::starting);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
@@ -152,7 +165,15 @@ public final class DynaLaptop implements ModInitializer {
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			Desks d = desks;
-			if (d != null) d.seen(handler.player.getUUID(), handler.player.getScoreboardName());
+			if (d == null) return;
+			UUID id = handler.player.getUUID();
+			String name = handler.player.getScoreboardName();
+			d.seen(id, name);
+			// News that came while they were away: into the chat, once the player is in the world.
+			server.execute(() -> {
+				Desks now = desks;
+				if (now != null && player(id) != null) now.joined(id, name);
+			});
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			UUID id = handler.player.getUUID();
@@ -168,6 +189,28 @@ public final class DynaLaptop implements ModInitializer {
 			context.server().execute(() -> fromScreen(player, text));
 		});
 		ServerTickEvents.END_SERVER_TICK.register(DynaLaptop::tick);
+	}
+
+	private static int news(CommandSourceStack source, String text) {
+		ServerPlayer asking = null;
+		try {
+			asking = source.getPlayerOrException();
+		} catch (CommandSyntaxException e) {
+			// The console publishes: it may.
+		}
+		Desks d = desks;
+		MinecraftServer s = running;
+		String says;
+		if (d == null || s == null) says = "No world runs.";
+		else if (asking != null && !McGear.admin(s, asking)) says = "Only the operators of this server publish news.";
+		else {
+			int bar = text.indexOf('|');
+			String why = d.publish(asking == null ? "Server" : asking.getScoreboardName(), bar < 0 ? text : text.substring(0, bar), bar < 0 ? "" : text.substring(bar + 1));
+			says = why == null ? "Published: everybody on the server has it in the chat, and it is in the News app." : why;
+		}
+		if (asking != null) asking.sendSystemMessage(Component.literal(says));
+		else LOGGER.info(says);
+		return 1;
 	}
 
 	private static int unlock(CommandSourceStack source, String name) {
@@ -227,6 +270,14 @@ public final class DynaLaptop implements ModInitializer {
 			public void tell(UUID to, String text) {
 				ServerPlayer p = player(to);
 				if (p != null) p.sendSystemMessage(Component.literal(text));
+			}
+
+			@Override
+			public List<UUID> online() {
+				List<UUID> all = new ArrayList<>();
+				MinecraftServer s = running;
+				if (s != null) for (ServerPlayer p : s.getPlayerList().getPlayers()) all.add(p.getUUID());
+				return all;
 			}
 
 			@Override

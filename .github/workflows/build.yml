@@ -123,6 +123,8 @@ jobs:
 
           If you lose the phone, type `/phone`.
 
+          New in 0.11, for those who also have the Dyna Laptop mod: `dynatok.com` in the laptop's browser shows DynaTok alone, not the phone around it, and `photos.dyna` shows the photos and videos of your phone once the laptop is signed in to Dyna Cloud.
+
           **On a server** the server needs the phone too. A Fabric server: the same jar in its `mods` folder. A Paper server: the plugin Dyna's Core (its own download page), and this same jar in the folder `dynacore/dyna_mod`.
 
           These jars were built by GitHub and tried in the real game before they were put here.
@@ -381,7 +383,9 @@ jobs:
 
           A laptop to put on your table. Right-click it and DynaOS starts: write notes, paint pictures, send mail to the other players of the server, and get more apps from the market. Your desk is kept on the server and follows you to every laptop.
 
-          New in 0.4: the **Arcade**. The router now has five games for two to four players, and the server's own bots take the seats that are left over: **Trails**, **Tank Battle** (drive, shoot, break the bricks; three lives), **Ping Pong** for up to four (a bat on each side of the table, moved with the mouse), **Snakes** (apples make you longer) and **Painters** (the most squares after 45 seconds win).
+          New in 0.5: **news that reaches everybody**. What an operator publishes is in the chat of all who are on the server, whoever was away reads it when they come back, and `/laptop news <headline>` publishes without a laptop. With Pocket Phone 0.11 in the same game, `dynatok.com` shows DynaTok alone, and `photos.dyna` shows the photos and videos of your phone.
+
+          Since 0.4: the **Arcade**. The router now has five games for two to four players, and the server's own bots take the seats that are left over: **Trails**, **Tank Battle** (drive, shoot, break the bricks; three lives), **Ping Pong** for up to four (a bat on each side of the table, moved with the mouse), **Snakes** (apples make you longer) and **Painters** (the most squares after 45 seconds win).
 
           Since 0.3: four things to put around a router. A **printer** prints a note as a written book and a picture as a map, for a sheet of paper. A **switch** gives redstone its signal when a laptop says so. A **speaker** plays the tunes of Dynafy. A **monitor** within two blocks of a laptop gives it a larger screen. The laptop comes in the **sixteen colours** of the dyes, and a **USB drive** carries files from one desk to another. On the desktop: a clock, notes pinned as yellow slips, a small calculator, and a **password** for your desk if you want one. Nine more apps: Task Manager, Smart Home, Dynafy, CraftApp, StockApp (finds things in the chests around the router), Radar (the clock, the moon, the weather to come), Dyna Bank (real diamonds and emeralds), Server News, Skin Studio.
 
@@ -531,6 +535,8 @@ jobs:
           **Dyna's Device Mod, by Dynacrown👑**
 
           The **Pocket Phone** and the **Dyna Laptop** in one jar. One file in the `mods` folder, and you have both: the phone in your pocket (messages, calls, camera, GPS, DynaTok, Dyna Drive, and the rest), the laptop on your table (DynaOS with its apps, the router and its five games, the printer, switches, speakers, monitor), and what the two do together: the laptop's Cloud app signs in to Dyna Cloud with your phone's password, your laptop's files are on your phone, and `dynatok.com` in the laptop's browser shows DynaTok.
+
+          New in 1.1 (Pocket Phone 0.11 and Dyna Laptop 0.5): news of the operators is in everybody's chat and is published with `/laptop news <headline>`; `dynatok.com` on the laptop shows DynaTok alone, not the whole phone; `photos.dyna` on the laptop shows the photos and videos of your phone.
 
           Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
 

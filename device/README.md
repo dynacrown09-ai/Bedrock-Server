@@ -7,7 +7,7 @@ folder and you have both, and what the two do together.
 
 **Download:** [Dyna's Device Mod](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynas-device-mod),
 one jar for each version of the game (26.1.2, 26.3, 26.4, 26.4.1). Take the one whose name ends
-in your version, for example `dynas-device-mod-1.0.0+mc26.4.1.jar`.
+in your version, for example `dynas-device-mod-1.1.0+mc26.4.1.jar`.
 
 ## Installing
 
@@ -27,7 +27,7 @@ the server kept stay where they are: inside the game the two are still called `p
 |---|---|
 | **Pocket Phone** | The phone in your inventory: messages, calls, camera, GPS, music, DynaTok, DynaBook, Dyna Drive, locks for doors and chests, a hundred apps. Everything about it is in the [README of the repository](../README.md). |
 | **Dyna Laptop** | The laptop block with DynaOS, the router with its five games, the printer, switches, speakers, monitor, USB drive. Everything about it is in the [README of the folder `laptop`](../laptop/README.md). |
-| **Together** | The laptop's Cloud app signs in to Dyna Cloud with your phone's password; the files of your laptop are on your phone in Dyna Drive; `dynatok.com` in the laptop's browser shows DynaTok. |
+| **Together** | The laptop's Cloud app signs in to Dyna Cloud with your phone's password; the files of your laptop are on your phone in Dyna Drive; `dynatok.com` in the laptop's browser shows DynaTok; `photos.dyna` shows the photos and videos of your phone. |
 
 In the list of mods the game shows **Dyna's Device Mod** and, inside it, Pocket Phone and Dyna
 Laptop.
@@ -40,7 +40,7 @@ out when the game starts. That is Fabric's own way to ship one mod inside anothe
 
     ./gradlew build
     ./gradlew -p laptop build
-    python3 device/build.py build/libs/pocketphone-0.10.0+mc26.4.jar laptop/build/libs/dyna-laptop-0.4.0+mc26.4.jar 26.4
+    python3 device/build.py build/libs/pocketphone-0.11.0+mc26.4.jar laptop/build/libs/dyna-laptop-0.5.0+mc26.4.jar 26.4
 
 The jar is then in `device/build/libs`. Its version is in `device/version.txt`; the icon is drawn
 by `device/make_icon.py`.

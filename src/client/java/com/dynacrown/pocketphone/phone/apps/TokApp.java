@@ -146,6 +146,11 @@ public final class TokApp extends App {
 	}
 
 	@Override
+	public boolean needsBack() {
+		return confirm;
+	}
+
+	@Override
 	public void opened() {
 		if (phone.host.serverHasMod()) phone.tok.sync();
 		at = -1;

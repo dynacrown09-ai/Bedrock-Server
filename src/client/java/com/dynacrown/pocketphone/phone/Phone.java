@@ -197,8 +197,57 @@ public final class Phone {
 	private long hintAt;
 	private int roomX = BEZEL, roomY = BEZEL;
 
+	// ---------------------------------------------------------------- one app as a page
+
+	private boolean guest;
+	private int guestBase;
+
+	/**
+	 * Shows one app alone, as a page on another screen (DynaTok in the laptop's browser): no frame,
+	 * no status bar, no home bar, and no way from it to the rest of the phone. The way back ends at
+	 * that app, notifications do not come over it, and a call is not shown in it. Only the part of
+	 * the display between the status bar and the home bar is drawn. A phone that has no Dyna Cloud
+	 * account yet asks for its password first, as it always does; a passcode is asked for as well.
+	 */
+	public void guest(App app) {
+		goHome();
+		launch(app);
+		guest = true;
+		guestBase = stack.size();
+		big = false;
+		bigFromPocket = false;
+		banner = null;
+	}
+
+	/** The page is gone: the phone is a phone again, at its first page. */
+	public void guestEnd() {
+		if (!guest) return;
+		guest = false;
+		goHome();
+	}
+
+	public boolean guest() {
+		return guest;
+	}
+
+	/** True when the way back has nowhere to go: the page's own first screen. Its back arrow is left out then. */
+	public boolean guestRoot() {
+		return guest && stack.size() <= guestBase;
+	}
+
+	/** A call while the phone is a page: the page does not show it, and says so. */
+	private boolean guestCall() {
+		return guest && calls.showing();
+	}
+
+	private void putAway() {
+		// A page is not put away by the phone: whoever shows it takes it away.
+		if (!guest) host.closePhone();
+	}
+
 	/** Whether what the phone shows now can fill the window: a video call that is on, or a game. */
 	public boolean canFill() {
+		if (guest) return false;
 		if (calls.showing()) return calls.state() == Calls.State.ACTIVE && calls.video();
 		return !locked && cloud.ready() && focus == null && current().game();
 	}
@@ -364,6 +413,8 @@ public final class Phone {
 
 	/** Called when the phone screen is shown. */
 	public void open() {
+		// Taken out of the pocket, it is a phone again, whatever page it was.
+		guestEnd();
 		if (!visible) {
 			usageAt = host.nowMillis();
 			store.usage.pickup(usageAt);
@@ -533,22 +584,23 @@ public final class Phone {
 	public void back() {
 		if (calls.showing()) {
 			// The call goes on with the phone in the pocket.
-			host.closePhone();
+			putAway();
 			return;
 		}
 		if (locked) {
-			host.closePhone();
+			putAway();
 			return;
 		}
 		if (!cloud.ready()) {
-			if (!welcome.back()) host.closePhone();
+			if (!welcome.back()) putAway();
 			return;
 		}
 		if (stack.isEmpty()) {
-			host.closePhone();
+			putAway();
 			return;
 		}
-		if (!current().back()) pop();
+		// A page ends at its own first screen: there is nothing of the phone behind it to go back to.
+		if (!current().back() && !guestRoot()) pop();
 	}
 
 	public void focus(TextField f) {
@@ -595,7 +647,7 @@ public final class Phone {
 		notices.add(0, n);
 		while (notices.size() > 8) notices.remove(notices.size() - 1);
 		sound(Host.Sound.NOTIFY);
-		if (visible) {
+		if (visible && !guest) {
 			if (!locked) banner(n);
 		} else if (store.notifications) {
 			host.alert(title, body);
@@ -892,7 +944,7 @@ public final class Phone {
 			// In the game the same click takes the phone out; where it does not, the host is asked to.
 			if (!visible) host.openPhone();
 		}
-		if (lockToShow < 0 || !visible || locked || !cloud.ready() || calls.showing()) return;
+		if (lockToShow < 0 || !visible || guest || locked || !cloud.ready() || calls.showing()) return;
 		long show = lockToShow;
 		lockToShow = -1;
 		if (locks.find(show) == null) return;
@@ -955,6 +1007,10 @@ public final class Phone {
 		Scroller.held = pressed;
 		fillTick();
 		boolean large = filling();
+		if (guest) {
+			renderGuest(g, mx, my);
+			return;
+		}
 		if (large) {
 			backdrop(g);
 		} else {
@@ -1008,6 +1064,33 @@ public final class Phone {
 		if (banner != null) drawBanner(g);
 		// The corners are the frame's; without the frame the display is square.
 		if (!large) cornerMask(g);
+		g.popClip();
+	}
+
+	/** The phone as a page: the app alone, between where the status bar and the home bar would be. */
+	private void renderGuest(Gfx g, int mx, int my) {
+		g.pushClip(0, STATUS_H, W, BOTTOM - STATUS_H);
+		g.fill(0, STATUS_H, W, BOTTOM - STATUS_H, Theme.BG);
+		if (guestCall()) {
+			Draw.textC(g, "A call on your phone", W / 2, H / 2 - 16, Theme.TEXT);
+			Draw.textC(g, "Leave this page", W / 2, H / 2 - 2, Theme.SUB);
+			Draw.textC(g, "to take it.", W / 2, H / 2 + 8, Theme.SUB);
+			g.popClip();
+			return;
+		}
+		App a = current();
+		a.beginFrame();
+		shown = a;
+		shownDepth = stack.size();
+		if (a.fullScreen()) {
+			a.render(g, mx, my);
+		} else {
+			g.pushClip(0, TOP, W, BOTTOM - TOP);
+			a.render(g, mx, my);
+			g.popClip();
+			header(g, a, mx, my);
+		}
+		if (banner != null) drawBanner(g);
 		g.popClip();
 	}
 
@@ -1074,7 +1157,7 @@ public final class Phone {
 		g.fill(0, 0, W, TOP, Theme.BG);
 		g.fill(0, TOP - 1, W, 1, Theme.LINE);
 		boolean hot = mx >= 0 && mx < 20 && my >= STATUS_H && my < TOP;
-		Icons.draw(g, "back", 6, STATUS_H + 4, hot ? Theme.WHITE : accent());
+		if (!guestRoot() || a.needsBack()) Icons.draw(g, "back", 6, STATUS_H + 4, hot ? Theme.WHITE : accent());
 		String act = a.action();
 		String act2 = a.action2();
 		// The title stays centred, so a second button takes room on both sides.
@@ -1162,6 +1245,7 @@ public final class Phone {
 		pressed = false;
 		boolean wasDrag = dragging;
 		dragging = false;
+		if (guestCall()) return;
 		if (calls.showing()) {
 			if (!wasDrag) callScreen.tap(pressX, pressY);
 			return;
@@ -1184,7 +1268,7 @@ public final class Phone {
 			Notice n = banner;
 			banner = null;
 			bannerTicks = 0;
-			if (n.open() != null) {
+			if (n.open() != null && !guest) {
 				click();
 				notices.remove(n);
 				n.open().run();
@@ -1192,6 +1276,8 @@ public final class Phone {
 			return;
 		}
 		if (y >= H - NAV_H) {
+			// A page has no home bar, and no home to go to.
+			if (guest) return;
 			if (!stack.isEmpty()) click();
 			goHome();
 			return;
@@ -1220,13 +1306,14 @@ public final class Phone {
 			toggleFill();
 			return true;
 		}
+		if (guestCall()) return true;
 		if (calls.showing()) {
-			if (k == Key.ESCAPE) host.closePhone();
+			if (k == Key.ESCAPE) putAway();
 			else callScreen.key(k);
 			return true;
 		}
 		if (locked) {
-			if (k == Key.ESCAPE) host.closePhone();
+			if (k == Key.ESCAPE) putAway();
 			else if (!askCode) unlock();
 			else if (k == Key.BACKSPACE) codeErase();
 			return true;

@@ -27,6 +27,11 @@ public final class Desks {
 		/** A line in that player's chat; nothing happens when they are not on the server. */
 		void tell(UUID to, String text);
 
+		/** Everybody who is on the server now, at a laptop or not. */
+		default List<UUID> online() {
+			return List.of();
+		}
+
 		/** Closes the lid of the laptop that player sits at. */
 		void lid(UUID player);
 
@@ -151,6 +156,17 @@ public final class Desks {
 			if (Files.isRegularFile(dir.resolve("gear.txt"))) gear.fromText(Files.readString(dir.resolve("gear.txt"), StandardCharsets.UTF_8));
 			if (Files.isRegularFile(dir.resolve("bank.txt"))) bank.fromText(Files.readString(dir.resolve("bank.txt"), StandardCharsets.UTF_8));
 			if (Files.isRegularFile(dir.resolve("news.txt"))) news.fromText(Files.readString(dir.resolve("news.txt"), StandardCharsets.UTF_8));
+			if (Files.isRegularFile(dir.resolve("news-read.txt"))) {
+				for (String line : Files.readString(dir.resolve("news-read.txt"), StandardCharsets.UTF_8).split("\n")) {
+					String[] p = Wire.split(line);
+					if (p.length < 2) continue;
+					try {
+						newsRead.put(UUID.fromString(p[0]), Wire.number(p[1], 0));
+					} catch (IllegalArgumentException e) {
+						// A damaged line: that player is told the newest headline once more.
+					}
+				}
+			}
 		} catch (IOException | RuntimeException e) {
 			out.warn("The laptops' folder " + dir + " cannot be used: " + e);
 		}
@@ -645,6 +661,8 @@ public final class Desks {
 			String address = Web.address(Wire.at(p, 1));
 			String[] page = r == null ? new String[] {"No network", "# You are offline\nThe browser needs a router. Find one in the Network app; if there is none, craft a router and put it down near this laptop."}
 					: Web.page(address, name, r.name, out.world(id), clock.getAsLong(), news.posts());
+			// The phone's photos are for a desk that is signed in to Dyna Cloud, as its files are for the phone.
+			if (page[1].equals(Web.PHOTOS_PAGE) && !driveOn(id)) page = Web.noPhotos(cloud != null);
 			out.send(id, Wire.join(Wire.PAGE, address, page[0], page[1]));
 			return;
 		}
@@ -1090,6 +1108,67 @@ public final class Desks {
 		for (UUID to : new ArrayList<>(sitting.keySet())) if (!atLock(to)) out.send(to, newsLine(to));
 	}
 
+	/** The newest headline each player was told in the chat: nobody is told the same one twice. */
+	private final Map<UUID, Integer> newsRead = new HashMap<>();
+	/** News older than this is not brought up when somebody joins. */
+	public static final long NEWS_FRESH_MS = 7L * 24 * 60 * 60 * 1000;
+	private static final int NEWS_CHAT = 200;
+
+	private void keepNewsRead() {
+		StringBuilder b = new StringBuilder();
+		for (Map.Entry<UUID, Integer> e : newsRead.entrySet()) b.append(Wire.join(e.getKey().toString(), "" + e.getValue())).append('\n');
+		write(dir.resolve("news-read.txt"), b.toString());
+	}
+
+	private static String chatLine(News.Post post) {
+		String line = "[News] " + post.title() + (post.body().isEmpty() ? "" : ": " + post.body().replace('\n', ' '));
+		return line.length() > NEWS_CHAT ? line.substring(0, NEWS_CHAT - 2) + ".." : line;
+	}
+
+	/**
+	 * Publishes a headline, from the News app or with the command "/laptop news": it is kept, every
+	 * laptop that is open shows it, and everybody who is on the server reads it in the chat, at a
+	 * laptop or not. Who is away reads it when they next join. Null when it is published, else why not.
+	 */
+	public String publish(String author, String title, String body) {
+		title = title == null ? "" : title.replace('\n', ' ').trim();
+		body = body == null ? "" : body.trim();
+		if (title.isEmpty()) return "Give the news a headline.";
+		if (body.length() > News.BODY) return "That is too long: " + News.BODY + " letters at most.";
+		if (title.length() > News.TITLE) title = title.substring(0, News.TITLE);
+		News.Post post = news.add(title, body, author == null || author.isEmpty() ? "Server" : author, clock.getAsLong());
+		tellNews();
+		String line = chatLine(post);
+		for (UUID to : out.online()) {
+			out.tell(to, line);
+			newsRead.put(to, post.id());
+		}
+		keepNewsRead();
+		return null;
+	}
+
+	/**
+	 * A player has joined the server. If news was published while they were away, the newest
+	 * headline is put into their chat, once, with how many more there are to read on a laptop.
+	 */
+	public void joined(UUID id, String name) {
+		seen(id, name);
+		if (id == null || news.posts().isEmpty()) return;
+		int read = newsRead.getOrDefault(id, 0), missed = 0;
+		long now = clock.getAsLong();
+		News.Post newest = null;
+		for (News.Post post : news.posts()) {
+			if (post.id() <= read || now - post.time() > NEWS_FRESH_MS) continue;
+			missed++;
+			newest = post;
+		}
+		if (newest == null) return;
+		out.tell(id, chatLine(newest));
+		if (missed > 1) out.tell(id, "[News] " + (missed - 1) + " more since you were last here: open News on a laptop, or servertrends.com in its browser.");
+		newsRead.put(id, newest.id());
+		keepNewsRead();
+	}
+
 	private void news(UUID id, String name, String[] p) {
 		String what = Wire.at(p, 1);
 		if (what.equals("post") || what.equals("del")) {
@@ -1099,13 +1178,10 @@ public final class Desks {
 				if (news.remove(Wire.number(Wire.at(p, 2), -1))) tellNews();
 				return;
 			} else {
-				String title = Wire.at(p, 2).replace('\n', ' ').trim(), body = Wire.at(p, 3).trim();
-				if (title.isEmpty()) say(id, false, "Give the news a headline.");
-				else if (body.length() > News.BODY) say(id, false, "That is too long: " + News.BODY + " letters at most.");
+				String why = publish(name, Wire.at(p, 2), Wire.at(p, 3));
+				if (why != null) say(id, false, why);
 				else {
-					if (title.length() > News.TITLE) title = title.substring(0, News.TITLE);
-					news.add(title, body, name, clock.getAsLong());
-					tellNews();
+					String title = news.posts().get(news.posts().size() - 1).title();
 					for (UUID to : new ArrayList<>(sitting.keySet())) if (!to.equals(id) && !atLock(to)) say(to, true, "News: " + title);
 					say(id, true, "Published.");
 					return;

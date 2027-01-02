@@ -52,6 +52,9 @@ public final class DynaLaptopClient implements ClientModInitializer {
 			// With the Pocket Phone mod on this computer, dynatok.com shows its DynaTok.
 			PhoneGuest tok = PhoneGuest.find();
 			if (tok != null) os.guest("dynatok", tok);
+			// And photos.dyna its photos and videos.
+			PhoneGuest album = PhoneGuest.find("photos");
+			if (album != null) os.guest("photos", album);
 			LaptopScreen s = new LaptopScreen(os);
 			s.os.receive(text);
 			screen = s;

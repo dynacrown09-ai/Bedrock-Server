@@ -114,6 +114,200 @@ final class TokTest {
 		sharing(tmp);
 		posting(tmp);
 		hostile(tmp);
+		page(tmp);
+		pageOfNewPhone(tmp);
+		version();
+		desk(tmp);
+	}
+
+	// ------------------------------------------------------------------ the photos and videos as a page of the laptop's browser
+
+	private static List<String> shown(com.dynacrown.pocketphone.phone.DeskPhotos d, int w, int h) {
+		ImageGfx g = new ImageGfx(w, h, 1);
+		List<String> heard = new ArrayList<>();
+		g.heard = heard;
+		d.render(g, w, h, -100, -100);
+		return heard;
+	}
+
+	private static void press(com.dynacrown.pocketphone.phone.DeskPhotos d, int[] at) {
+		d.down(at[0], at[1]);
+		d.up(at[0], at[1]);
+	}
+
+	/** The laptop shows what the phone's Photos app shows: the same photos, the same videos. */
+	private static void desk(Path tmp) throws Exception {
+		Sim sim = phone(tmp, "desk");
+		Phone p = sim.phone;
+		com.dynacrown.pocketphone.phone.DeskPhotos d = new com.dynacrown.pocketphone.phone.DeskPhotos(p);
+		int w = 258, h = 129;
+		List<String> photos = sim.host.photos();
+		List<String> said = shown(d, w, h);
+		eq("desk: the page lists the phone's photos, the newest is looked at (" + d.state() + ")", "tab=photos count=" + photos.size() + " at=0 shown=" + photos.get(0), d.state());
+		eq("desk: and says how many there are", true, said.contains("Photos") && said.contains("Videos") && said.contains("1 of " + photos.size()));
+		ImageGfx g = new ImageGfx(w, h, 1);
+		d.render(g, w, h, -100, -100);
+		int[] first = g.px.clone();
+		press(d, com.dynacrown.pocketphone.phone.DeskPhotos.cellAt(1));
+		shown(d, w, h);
+		eq("desk: a click on a small picture shows that photo large", "tab=photos count=" + photos.size() + " at=1 shown=" + photos.get(1), d.state());
+		g = new ImageGfx(w, h, 1);
+		d.render(g, w, h, -100, -100);
+		int differ = 0, viewer = 0;
+		for (int y = 0; y < h - 14; y++) {
+			for (int x = com.dynacrown.pocketphone.phone.DeskPhotos.LIST_W; x < w; x++) {
+				viewer++;
+				if (g.px[y * w + x] != first[y * w + x]) differ++;
+			}
+		}
+		eq("desk: and the large picture is another one (" + differ + " of " + viewer + " dots)", true, differ > viewer / 10);
+		eq("desk: the arrow keys go through the list", "true at=2 true at=1", d.key(Key.RIGHT) + " " + stateAt(d, w, h) + " " + d.key(Key.LEFT) + " " + stateAt(d, w, h));
+		d.scroll(10, 60, -40);
+		shown(d, w, h);
+		press(d, new int[] {w - 9, h - 6});
+		eq("desk: the arrow below goes to the next photo, wherever the list is", "at=2", stateAt(d, w, h));
+
+		// Videos: none at first, then one that plays.
+		press(d, com.dynacrown.pocketphone.phone.DeskPhotos.tabAt(true));
+		said = shown(d, w, h);
+		eq("desk: the videos have their own list; none yet (" + d.state() + ")", true, d.state().startsWith("tab=videos count=0 at=-1") && said.contains("No videos yet"));
+		String name = Clip.save(Clip.dir(sim.host), sim.host.manualNow - 5000, frames(20, 7));
+		String other = Clip.save(Clip.dir(sim.host), sim.host.manualNow - 90_000, frames(8, 9));
+		shown(d, w, h);
+		eq("desk: a video filmed with the phone is there, the newest first (" + d.state() + ")", true, d.state().startsWith("tab=videos count=2 at=0 shown=" + name + " paused=false"));
+		sim.host.manualNow += 400;
+		shown(d, w, h);
+		boolean ran = d.state().endsWith("ms=400");
+		press(d, new int[] {com.dynacrown.pocketphone.phone.DeskPhotos.LIST_W + 60, 50});
+		sim.host.manualNow += 400;
+		shown(d, w, h);
+		eq("desk: it plays, and a click on it stops it (" + d.state() + ")", "true true", ran + " " + d.state().endsWith("paused=true silent=false ms=400"));
+		eq("desk: space lets it go on, M silences it", true, d.key(Key.SPACE) && d.key(Key.M) && d.state().contains("paused=false silent=true"));
+		press(d, com.dynacrown.pocketphone.phone.DeskPhotos.cellAt(1));
+		shown(d, w, h);
+		eq("desk: the other video is chosen from the list, and begins at its beginning (" + d.state() + ")", true, d.state().startsWith("tab=videos count=2 at=1 shown=" + other) && d.state().endsWith("ms=0"));
+		Clip.delete(Clip.dir(sim.host), other);
+		shown(d, w, h);
+		eq("desk: a video deleted on the phone is gone from the page (" + d.state() + ")", true, d.state().startsWith("tab=videos count=1 at=0 shown=" + name));
+		press(d, com.dynacrown.pocketphone.phone.DeskPhotos.tabAt(false));
+		shown(d, w, h);
+		eq("desk: back at the photos, the one looked at before is still chosen", "at=2", stateAt(d, w, h));
+		boolean there = d.key(Key.TAB) && d.state().startsWith("tab=videos"), back = d.key(Key.TAB) && d.state().startsWith("tab=photos");
+		eq("desk: the tab key changes between photos and videos", "true true", there + " " + back);
+		// A small page and a large one: nothing is drawn outside, nothing fails.
+		for (int[] size : new int[][] {{120, 60}, {421, 207}, {90, 30}}) {
+			ImageGfx any = new ImageGfx(size[0], size[1], 1);
+			d.render(any, size[0], size[1], 5, 5);
+		}
+		eq("desk: the page can be small or fill the screen", true, true);
+		// "-Ddesk.pictures=<folder>": the page as pictures, to look at.
+		String folder = System.getProperty("desk.pictures");
+		if (folder != null) {
+			int scale = 3;
+			for (int n = 0; n < 2; n++) {
+				press(d, com.dynacrown.pocketphone.phone.DeskPhotos.tabAt(n == 1));
+				ImageGfx big = new ImageGfx(w * scale, h * scale, scale);
+				d.render(big, w, h, -100, -100);
+				java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w * scale, h * scale, java.awt.image.BufferedImage.TYPE_INT_RGB);
+				img.setRGB(0, 0, w * scale, h * scale, big.px, 0, w * scale);
+				javax.imageio.ImageIO.write(img, "png", Path.of(folder, n == 0 ? "desk-photos.png" : "desk-videos.png").toFile());
+			}
+			System.out.println("desk: " + d.state());
+		}
+	}
+
+	private static String stateAt(com.dynacrown.pocketphone.phone.DeskPhotos d, int w, int h) {
+		shown(d, w, h);
+		for (String part : d.state().split(" ")) if (part.startsWith("at=")) return part;
+		return "";
+	}
+
+	// ------------------------------------------------------------------ DynaTok as a page of the laptop's browser
+
+	/** Whether anything is drawn where the phone's frame is: a column of the picture left of the display. */
+	private static boolean frame(Sim sim) {
+		int[] px = sim.renderPixels(-100, -100);
+		int w = Sim.VW * sim.scale, x = (Sim.OX - 3) * sim.scale;
+		for (int y = 0; y < Sim.VH * sim.scale; y++) {
+			if (px[y * w + x] != px[0]) return true;
+		}
+		return false;
+	}
+
+	/** The phone shows DynaTok alone: no frame, no status bar, no home bar, and no way to the rest of the phone. */
+	private static void page(Path tmp) throws Exception {
+		Sim sim = phone(tmp, "page");
+		Phone p = sim.phone;
+		p.store.install(Catalog.TOK);
+		p.launch(new ChatApp(ALEX));
+		eq("page: before, the phone shows its clock and whatever was open", true, sim.textDrawn(p.timeText()) && p.current() instanceof ChatApp && !p.guest());
+		boolean framed = frame(sim);
+		p.guest(new TokApp());
+		eq("page: DynaTok is what is shown, and it is the first screen", "true true true", (p.current() instanceof TokApp) + " " + p.guest() + " " + p.guestRoot());
+		eq("page: no clock of the phone is drawn", false, sim.textDrawn(p.timeText()));
+		eq("page: the phone has a frame, the page has none", "true false", framed + " " + frame(sim));
+		tap(sim, Phone.W / 2, Phone.H - 4);
+		eq("page: a tap where the home bar was leads nowhere", true, p.current() instanceof TokApp);
+		p.back();
+		sim.key(Key.ESCAPE);
+		eq("page: the way back ends at DynaTok, and the phone is not put away", "true false", (p.current() instanceof TokApp) + " " + sim.host.wantClose);
+		sim.host.wantClose = false;
+		eq("page: the key for the large picture does nothing", false, p.canFill());
+		sim.host.alertTitle = null;
+		p.notify("Alex", "are you there?", () -> p.launch(new ChatApp(ALEX)));
+		boolean banner = sim.textDrawn("are you there?");
+		tap(sim, Phone.W / 2, Phone.STATUS_H + 10);
+		eq("page: a message does not come over the page, and cannot be opened from it", "false true Alex", banner + " " + (p.current() instanceof TokApp) + " " + sim.host.alertTitle);
+		p.current().onAction();
+		eq("page: posting opens over it, with a way back", "true false", (p.current() instanceof TokPostApp) + " " + p.guestRoot());
+		p.back();
+		eq("page: and back is DynaTok again", true, p.current() instanceof TokApp && p.guestRoot());
+		p.guestEnd();
+		eq("page: when the page is gone the phone is at its first page", "false false", p.guest() + " " + (p.current() instanceof TokApp));
+		p.guest(new TokApp());
+		p.open();
+		eq("page: taken out of the pocket, it is a whole phone again", "false true", p.guest() + " " + sim.textDrawn(p.timeText()));
+	}
+
+	/** The version the phone's Settings show is the version of the mod: the number was left behind once. */
+	private static void version() throws Exception {
+		Path file = Path.of("gradle.properties");
+		if (!Files.isRegularFile(file)) return;
+		String mod = "";
+		for (String line : Files.readAllLines(file)) if (line.startsWith("mod_version=")) mod = line.substring("mod_version=".length()).trim();
+		eq("settings: the version shown is the version of the mod", mod, com.dynacrown.pocketphone.phone.apps.SettingsApp.VERSION);
+	}
+
+	/** A new phone has no Dyna Cloud account: the page asks for the password first, as the phone would, and then shows DynaTok. */
+	private static void pageOfNewPhone(Path tmp) throws Exception {
+		Sim sim = new Sim(Files.createTempDirectory(tmp, "pagenew"), 1, true);
+		sim.host.manualNow = 1_800_000_000_000L;
+		sim.host.emptyWorld = true;
+		sim.host.moving = false;
+		sim.openPhone();
+		Phone p = sim.phone;
+		// What the laptop's door does when the page comes up.
+		p.open();
+		p.unlock();
+		p.guest(new TokApp());
+		ticks(sim, 2);
+		eq("page, new phone: it asks for a Dyna Cloud password in the page", "true true", (p.current() instanceof com.dynacrown.pocketphone.phone.apps.CloudApp) + " " + p.guest());
+		eq("page, new phone: and what it asks is drawn, without the phone's clock", "true false", sim.textDrawn("Dyna Cloud") + " " + sim.textDrawn(p.timeText()));
+		p.key(Key.ESCAPE);
+		p.back();
+		eq("page, new phone: there is no way round it", true, p.current() instanceof com.dynacrown.pocketphone.phone.apps.CloudApp);
+		p.typed("lava-bucket9");
+		p.key(Key.ENTER);
+		ticks(sim, 2);
+		p.typed("lava-bucket9");
+		p.key(Key.ENTER);
+		ticks(sim, 10);
+		eq("page, new phone: the password typed in the page makes the account, and DynaTok follows", "IN DynaTok true true", p.cloud.state() + " " + p.current().usageName() + " " + p.guest() + " " + p.guestRoot());
+		p.key(Key.BACKSPACE);
+		p.key(Key.ENTER);
+		tap(sim, Phone.W / 2, Phone.H / 2);
+		ticks(sim, 2);
+		eq("page, new phone: keys and a tap in the page do not lead out of DynaTok", "DynaTok true", p.current().usageName() + " " + p.guest());
 	}
 
 	// ------------------------------------------------------------------ what counts as a video

@@ -77,6 +77,11 @@ public abstract class App {
 		return false;
 	}
 
+	/** True while the way back does something inside this app: its arrow is shown then even where nothing lies behind the app. */
+	public boolean needsBack() {
+		return false;
+	}
+
 	public void scroll(int x, int y, double amount) {
 	}
 
@@ -167,11 +172,14 @@ public abstract class App {
 	protected final void overlayBar(Gfx g, int mx, int my) {
 		g.gradient(0, 0, Phone.W, Phone.TOP + 10, 0xB0000000, 0x00000000);
 		int y = Phone.STATUS_H, h = Phone.TOP - Phone.STATUS_H;
-		Icons.draw(g, "back", 6, y + 4, over(mx, my, 0, y, 22, h) ? 0xFFD8DCE4 : Theme.WHITE);
-		hit(0, y, 22, h, () -> {
-			phone.click();
-			phone.back();
-		});
+		// As a page on a laptop, the first screen has no way back: there is no phone behind it.
+		if (!phone.guestRoot() || needsBack()) {
+			Icons.draw(g, "back", 6, y + 4, over(mx, my, 0, y, 22, h) ? 0xFFD8DCE4 : Theme.WHITE);
+			hit(0, y, 22, h, () -> {
+				phone.click();
+				phone.back();
+			});
+		}
 		String act = action(), act2 = action2();
 		if (act != null) {
 			Icons.draw(g, act, Phone.W - 6 - Icons.width(act), y + 4, over(mx, my, Phone.W - 22, y, 22, h) ? 0xFFD8DCE4 : Theme.WHITE);

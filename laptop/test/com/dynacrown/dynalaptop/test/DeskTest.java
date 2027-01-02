@@ -803,7 +803,7 @@ public final class DeskTest {
 		check("browser: without a network it says so (" + ann.state() + ")", ann.state().startsWith("at=home.dyna title=No network waiting=false"));
 		sim.desks.received(Sim.id("Ann"), "Ann", Wire.join(Wire.JOIN, r.key(), ""));
 		click(ann, "home");
-		check("browser: on a router the home page comes, with its links (" + ann.state() + ")", ann.state().equals("at=home.dyna title=Home waiting=false guest=false links=7 back=0"));
+		check("browser: on a router the home page comes, with its links (" + ann.state() + ")", ann.state().equals("at=home.dyna title=Home waiting=false guest=false links=8 back=0"));
 		click(ann, "l:1");
 		check("browser: a link opens its page; the server writes what it knows of its world (" + ann.state() + ")", ann.state().startsWith("at=world.dyna title=World") && sim.sent.get(sim.sent.size() - 1).contains("Clear sky"));
 		click(ann, "back");
@@ -872,6 +872,87 @@ public final class DeskTest {
 		click(ann, "x");
 		check("browser: closing the window tells it, too", seen.get(seen.size() - 1).equals("hidden") && seen.get(seen.size() - 3).equals("shown"));
 		check("browser: every page of the little web has a way on", Web.page("jokes.dyna", "Ann", "N", List.of(), 5000)[1].contains("](") && Web.page("wiki.dyna/cloud", "Ann", "N", List.of(), 0)[1].contains("Dyna Drive") && Web.address("  ").equals(Web.HOME));
+	}
+
+	private static String browse(Os os, String address) {
+		click(os, "f:address");
+		for (int i = 0; i < 40; i++) os.key(Os.Key.BACKSPACE);
+		type(os, address);
+		key(os, Os.Key.ENTER);
+		return Sim.draw(os, 427, 240, -1, -1, Sim.clock).said.toString();
+	}
+
+	/** photos.dyna: the photos and videos of the phone, for a desk that is signed in to Dyna Cloud. */
+	private static void photos(Path dir) {
+		Sim sim = new Sim(dir);
+		UUID annId = Sim.id("Ann");
+		sim.router("Ann", Sim.at(0, 0));
+		Routers.Router r = sim.desks.routers().at(Sim.at(0, 0));
+		Os ann = sim.sit("Ann", Sim.at(1, 0));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.JOIN, r.key(), ""));
+		List<String> seen = new java.util.ArrayList<>();
+		ann.guest("photos", new Guest() {
+			public void draw(Surface s, int x, int y, int w, int h, int mx, int my) {
+				if (seen.isEmpty() || !seen.get(seen.size() - 1).startsWith("draw")) seen.add("draw " + w + "x" + h);
+			}
+
+			public void down(int px, int py) {
+				seen.add("down");
+			}
+
+			public void up(int px, int py) {
+				seen.add("up");
+			}
+
+			public void scroll(int px, int py, int lines) {
+			}
+
+			public boolean key(Os.Key k) {
+				seen.add("key " + k);
+				return true;
+			}
+
+			public void typed(String text) {
+				seen.add("typed " + text);
+			}
+
+			public void shown(boolean on) {
+				seen.add(on ? "shown" : "hidden");
+			}
+		});
+		click(ann, "app:browser");
+		String said = Sim.draw(ann, 427, 240, -1, -1, Sim.clock).said.toString();
+		check("photos: the home page has a link to them", said.contains("Photos: the photos and videos of your phone"));
+		said = browse(ann, "photos.dyna");
+		check("photos: on a server without the Pocket Phone the page says so (" + ann.state() + ")", ann.state().startsWith("at=photos.dyna title=Photos waiting=false guest=false") && said.contains("No photos here") && seen.isEmpty());
+		sim.cloud();
+		sim.accounts.put("Ann", "secret-pass");
+		said = browse(ann, "dynacloud.com");
+		check("photos: a desk that is not signed in to Dyna Cloud is sent to the Cloud app (" + ann.state() + ")", ann.state().contains("guest=false") && said.contains("Sign in to Dyna Cloud first") && seen.isEmpty());
+		sim.desks.received(annId, "Ann", Wire.join(Wire.CLOUD, "in", "secret-pass"));
+		check("photos: signing in (" + ann.cloud() + ")", ann.cloud().equals("on"));
+		browse(ann, "photos.dyna");
+		check("photos: signed in, the page is the phone's photos and videos (" + ann.state() + " " + seen + ")", ann.state().startsWith("at=photos.dyna title=Photos waiting=false guest=true") && seen.equals(List.of("shown", "draw 258x129")));
+		click(ann, "guest");
+		type(ann, "m");
+		ann.key(Os.Key.RIGHT);
+		check("photos: the mouse and the keys go to the page (" + seen + ")", seen.subList(2, seen.size()).equals(List.of("down", "up", "draw 258x129", "typed m", "key RIGHT")));
+		browse(ann, "dynatok.com");
+		check("photos: another address ends the page (" + seen.get(seen.size() - 1) + ")", seen.get(seen.size() - 1).equals("hidden"));
+		sim.desks.received(annId, "Ann", Wire.join(Wire.CLOUD, "out"));
+		said = browse(ann, "photos.dyna");
+		check("photos: signed out, they are not shown any more (" + ann.cloud() + " " + ann.state() + ")", ann.cloud().equals("off") && ann.state().contains("guest=false") && said.contains("Sign in to Dyna Cloud first"));
+		// Without the mod in the player's game (no guest), a signed-in desk is told what is missing.
+		Sim other = new Sim(dir.resolve("b"));
+		other.router("Bob", Sim.at(0, 0));
+		Os bob = other.sit("Bob", Sim.at(1, 0));
+		other.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.JOIN, other.desks.routers().at(Sim.at(0, 0)).key(), ""));
+		other.cloud();
+		other.accounts.put("Bob", "secret-pass");
+		other.desks.received(Sim.id("Bob"), "Bob", Wire.join(Wire.CLOUD, "in", "secret-pass"));
+		click(bob, "app:browser");
+		said = browse(bob, "photos.dyna");
+		check("photos: with a Pocket Phone too old for it, the page says what is needed (" + bob.state() + ")", bob.state().contains("guest=false") && said.contains("Your photos cannot be shown here"));
 	}
 
 	private static void cloud(Path dir) {
@@ -1377,7 +1458,13 @@ public final class DeskTest {
 		type(ann, "Spawn is rebuilt");
 		ann.key(Os.Key.TAB);
 		type(ann, "Come and see the new market hall on Saturday.");
+		// Cid is on the server, but at no laptop; Dora is not on the server at all.
+		sim.join("Cid");
+		sim.here.addAll(List.of("Ann", "Bob", "Cid"));
+		sim.told.clear();
 		click(ann, "post");
+		check("news: everybody on the server reads the headline in the chat, at a laptop or not (" + sim.told + ")", sim.told.size() == 3
+				&& sim.told.contains("Cid: [News] Spawn is rebuilt: Come and see the new market hall on Saturday.") && sim.told.contains("Bob: [News] Spawn is rebuilt: Come and see the new market hall on Saturday."));
 		check("news: an operator publishes (" + ann.state() + ")", ann.state().equals("posts=1 admin=true writing=false shown=Spawn is rebuilt by Ann") && sim.desks.news().posts().size() == 1);
 		ImageSurface read = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
 		check("news: and everybody at a laptop reads it at once (" + bob.state() + " / " + bob.toast() + ")", bob.state().equals("posts=1 admin=false writing=false shown=Spawn is rebuilt by Ann") && bob.toast().equals("News: Spawn is rebuilt")
@@ -1395,6 +1482,34 @@ public final class DeskTest {
 		key(bob, Os.Key.ENTER);
 		page = Sim.draw(bob, 427, 240, -1, -1, Sim.clock);
 		check("craft: craftapp.com/brewing in the browser is the brewing page (" + bob.state() + ")", bob.state().startsWith("at=craftapp.com/brewing title=") && page.said.toString().contains("blaze powder"));
+		// News without a laptop: the command "/laptop news", from the console.
+		sim.told.clear();
+		String refused = sim.desks.publish("Server", "  ", "x"), done = sim.desks.publish("Server", "Restart at noon", "");
+		check("news: the command publishes for everybody, and wants a headline (" + refused + " / " + sim.told + ")", refused != null && done == null && sim.told.size() == 3 && sim.told.contains("Cid: [News] Restart at noon")
+				&& sim.desks.news().posts().size() == 2 && sim.desks.news().posts().get(1).author().equals("Server"));
+		// Who was away reads it when they join: the newest headline, once.
+		sim.told.clear();
+		sim.names.put(Sim.id("Dora"), "Dora");
+		sim.desks.joined(Sim.id("Dora"), "Dora");
+		boolean caughtUp = sim.told.size() == 2 && sim.told.get(0).equals("Dora: [News] Restart at noon") && sim.told.get(1).startsWith("Dora: [News] 1 more since you were last here");
+		sim.desks.joined(Sim.id("Dora"), "Dora");
+		sim.desks.joined(Sim.id("Cid"), "Cid");
+		check("news: who was away is told the newest headline when they join, and only once (" + sim.told + ")", caughtUp && sim.told.size() == 2);
+		long was = sim.time;
+		sim.time += Desks.NEWS_FRESH_MS + 1000;
+		sim.names.put(Sim.id("Eve"), "Eve");
+		sim.desks.joined(Sim.id("Eve"), "Eve");
+		check("news: what is older than a week is not brought up any more (" + sim.told + ")", sim.told.size() == 2);
+		sim.time = was;
+		// The server remembers over a restart who has read what.
+		Sim restarted = new Sim(dir);
+		restarted.names.put(Sim.id("Dora"), "Dora");
+		restarted.names.put(Sim.id("Fay"), "Fay");
+		restarted.desks.joined(Sim.id("Dora"), "Dora");
+		boolean kept = restarted.told.isEmpty();
+		restarted.desks.joined(Sim.id("Fay"), "Fay");
+		check("news: after a restart nobody is told twice, and a newcomer is told (" + restarted.told + ")", kept && restarted.told.size() == 2 && restarted.told.get(0).equals("Fay: [News] Restart at noon"));
+		sim.told.clear();
 		for (int i = 0; i < 14; i++) sim.desks.received(annId, "Ann", Wire.join(Wire.NEWS, "post", "Post " + i, "x"));
 		check("news: twelve posts are kept, the oldest go", sim.desks.news().posts().size() == News.POSTS && sim.desks.news().posts().get(0).title().equals("Post 2"));
 		click(ann, "del");
@@ -1499,6 +1614,7 @@ public final class DeskTest {
 		widgets(dir.resolve("n"));
 		gear(dir.resolve("o"));
 		newer(dir.resolve("p"));
+		photos(dir.resolve("ph"));
 		System.out.println(passed + " passed, " + failed + " failed");
 		if (failed > 0) System.exit(1);
 	}

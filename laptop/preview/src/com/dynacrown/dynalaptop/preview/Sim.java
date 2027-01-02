@@ -225,6 +225,16 @@ public final class Sim implements Desks.Out {
 		told.add(names.get(to) + ": " + text);
 	}
 
+	/** Who is on the pretend server: at a laptop or not. */
+	public final java.util.Set<String> here = new java.util.LinkedHashSet<>();
+
+	@Override
+	public List<UUID> online() {
+		List<UUID> all = new ArrayList<>();
+		for (String name : here) all.add(id(name));
+		return all;
+	}
+
 	@Override
 	public void lid(UUID player) {
 		lids.add(names.get(player));

@@ -10,6 +10,15 @@ import java.util.Locale;
  */
 public final class Web {
 	public static final String HOME = "home.dyna", TOK = "dynatok.com", TOK_PAGE = "@dynatok";
+	/** The photos and videos of the reader's Pocket Phone: shown by that mod, to a desk that is signed in to Dyna Cloud. */
+	public static final String PHOTOS = "photos.dyna", PHOTOS_PAGE = "@photos";
+
+	/** What photos.dyna says instead of the photos: to a desk that is not signed in, or on a server without the phones. */
+	public static String[] noPhotos(boolean phones) {
+		return new String[] {"Photos", phones
+				? "# Sign in to Dyna Cloud first\nThis page shows the photos and videos of your Pocket Phone. Open the Cloud app of this laptop and sign in with the password of your phone's Dyna Cloud account; then come back.\n---\n[Try again](photos.dyna)\n[Home](home.dyna)"
+				: "# No photos here\nThis page shows the photos and videos of a Pocket Phone, and this server has no Pocket Phone mod.\n---\n[Home](home.dyna)"};
+	}
 	private static final String[] JOKES = {
 		"Why did the creeper cross the road? To get to the other ssssside.",
 		"A skeleton walks into a tavern. It orders a milk and a mop.",
@@ -69,10 +78,13 @@ public final class Web {
 			case HOME, "home", "dyna" -> {
 				return new String[] {"Home", "# Welcome, " + reader + "\nYou are on the web through the router \"" + router + "\".\n---\n"
 						+ "[DynaTok: videos by the players of this server](dynatok.com)\n[World: the day, the weather and who is on](world.dyna)\n[Server Trends: news of this server](servertrends.com)\n[CraftApp: brewing, trades, the anvil](craftapp.com)\n"
-						+ "[Wiki: how the laptop, the router and the cloud work](wiki.dyna)\n[Jokes: one at a time](jokes.dyna)\n[About this browser](about.dyna)"};
+						+ "[Photos: the photos and videos of your phone](photos.dyna)\n[Wiki: how the laptop, the router and the cloud work](wiki.dyna)\n[Jokes: one at a time](jokes.dyna)\n[About this browser](about.dyna)"};
 			}
 			case TOK, "dynatok", "dynatok.dyna", "tok.dyna" -> {
 				return new String[] {"DynaTok", TOK_PAGE};
+			}
+			case PHOTOS, "photos", "photos.com", "dynacloud.com", "dynacloud.com/photos", "cloud.dyna" -> {
+				return new String[] {"Photos", PHOTOS_PAGE};
 			}
 			case "world.dyna", "world" -> {
 				StringBuilder b = new StringBuilder("# The world right now\n");
@@ -107,6 +119,7 @@ public final class Web {
 			}
 			case "wiki.dyna/cloud" -> {
 				return new String[] {"Wiki: Dyna Cloud", "# Dyna Cloud\nThe account of your Pocket Phone. Sign in with its password in the Cloud app of a laptop, and your laptop's files are on your phone as well, in the app Dyna Drive.\n"
+						+ "Signed in, the browser of the laptop shows the photos and videos of your phone:\n[Photos](photos.dyna)\n"
 						+ "What you write there is on the laptop the same moment.\n---\n[Back to the wiki](wiki.dyna)"};
 			}
 			case "wiki.dyna/gear" -> {

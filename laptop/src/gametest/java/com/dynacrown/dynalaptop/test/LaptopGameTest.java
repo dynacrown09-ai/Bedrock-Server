@@ -600,6 +600,16 @@ public class LaptopGameTest implements FabricClientGameTest {
 			return d == null ? "" : d.news().posts().size() + " post";
 		});
 		check("the world's owner publishes news (" + posts + "; the screen says: " + os(context, Os::toast) + ")", posts.equals("1 post"));
+		// And without a laptop: the command, as the server's console gives it.
+		world.getServer().runCommand("laptop news Restart at noon | Save your things before.");
+		context.waitTicks(5);
+		String told = world.getServer().computeOnServer(server -> {
+			Desks d = DynaLaptop.desks();
+			if (d == null || d.news().posts().isEmpty()) return "";
+			com.dynacrown.dynalaptop.core.News.Post last = d.news().posts().get(d.news().posts().size() - 1);
+			return d.news().posts().size() + " posts, the last: " + last.title() + " / " + last.body() + " / by " + last.author();
+		});
+		check("\"/laptop news\" publishes a headline without a laptop (" + told + ")", told.equals("2 posts, the last: Restart at noon / Save your things before. / by Server"));
 
 		// The password of a desk, and the command that takes it off.
 		say(context, world, Wire.LOCK, "set", "moat-and-bridge");
@@ -787,6 +797,17 @@ public class LaptopGameTest implements FabricClientGameTest {
 		});
 	}
 
+	/** What the Pocket Phone's door says about the page it shows; it is asked by name, as the laptop asks it. */
+	private static String door(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			try {
+				return String.valueOf(Class.forName("com.dynacrown.pocketphone.client.LaptopDoor").getMethod("state").invoke(null));
+			} catch (ReflectiveOperationException | LinkageError e) {
+				return "no door: " + e;
+			}
+		});
+	}
+
 	/**
 	 * With the Pocket Phone mod in the same game. The browser is open on dynatok.com and shows the phone.
 	 * The phone is a new one, so it asks for a Dyna Cloud password first: typed with the real keys, it
@@ -809,6 +830,15 @@ public class LaptopGameTest implements FabricClientGameTest {
 		context.waitTicks(40);
 		check("the phone inside the page takes the real keys: its Dyna Cloud account is made there", made);
 		picture(context, "11d2-dynatok-on-the-laptop");
+		// The page is DynaTok alone: the phone's frame, clock and home bar are not there, and nothing leads to the rest of the phone.
+		String page = door(context);
+		check("the page shows DynaTok alone, not the phone around it (" + page + ")", page.contains("shown=true") && page.contains("guest=true") && page.contains("app=DynaTok") && page.contains("root=true"));
+		context.getInput().pressKey(KEY_BACKSPACE);
+		context.getInput().pressKey(KEY_ENTER);
+		click(context, "guest");
+		context.waitTicks(10);
+		page = door(context);
+		check("keys and a click in the page do not lead out of DynaTok (" + page + "; " + os(context, Os::state) + ")", page.contains("guest=true") && page.contains("app=DynaTok") && os(context, Os::state).contains("guest=true"));
 		click(context, "x");
 		context.waitTicks(70);
 
@@ -835,6 +865,76 @@ public class LaptopGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 		click(context, "app:browser");
 		waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().contains("waiting=false"));
+
+		// photos.dyna: the photos and videos of the phone, for the desk that is signed in now.
+		String put = album(context);
+		check("two photos and a video are put where the phone keeps its own (" + put + ")", put.startsWith("ok"));
+		click(context, "f:address");
+		for (int i = 0; i < 24; i++) context.getInput().pressKey(KEY_BACKSPACE);
+		type(context, "photos.dyna");
+		context.getInput().pressKey(KEY_ENTER);
+		boolean there = waitFor(context, 60, mc -> DynaLaptopClient.os() != null && DynaLaptopClient.os().state().contains("title=Photos waiting=false"));
+		context.waitTicks(20);
+		String shows = door(context);
+		check("photos.dyna shows the phone's photos, the newest large (" + os(context, Os::state) + "; " + shows + ")",
+				there && os(context, Os::state).contains("guest=true") && shows.startsWith("album=true tab=photos count=" + (put.startsWith("ok") ? "2 at=0 shown=2026-12-28_09.30.00.png" : "")));
+		picture(context, "11d5-photos-on-the-laptop");
+		context.getInput().pressKey(KEY_DOWN);
+		context.waitTicks(10);
+		shows = door(context);
+		check("the arrow keys go through them (" + shows + ")", !put.startsWith("ok") || shows.startsWith("album=true tab=photos count=2 at=1 shown=2026-12-27_10.00.00.png"));
+		picture(context, "11d6-photos-the-next");
+		context.getInput().pressKey(KEY_TAB);
+		context.waitTicks(30);
+		shows = door(context);
+		check("the tab key goes to the videos, and the video plays (" + shows + ")", shows.startsWith("album=true tab=videos count=" + (put.startsWith("ok") ? "1 at=0" : "")) && (!put.startsWith("ok") || shows.contains("paused=false") && !shows.endsWith("ms=0")));
+		picture(context, "11d7-videos-on-the-laptop");
+	}
+
+	/**
+	 * Puts two photos and a video where the Pocket Phone keeps its own, before its page lists them:
+	 * pictures made here, in the shapes the phone's camera makes. The phone is asked by name.
+	 */
+	private static String album(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			try {
+				Object folder = Class.forName("com.dynacrown.pocketphone.client.LaptopDoor").getMethod("folder").invoke(null);
+				if (folder == null || String.valueOf(folder).isEmpty()) return "failed: the phone names no folder";
+				Path dir = Path.of(String.valueOf(folder));
+				Files.createDirectories(dir.resolve("photos"));
+				Files.createDirectories(dir.resolve("videos"));
+				javax.imageio.ImageIO.write(scene(640, 360, 0), "png", dir.resolve("photos").resolve("2026-12-27_10.00.00.png").toFile());
+				javax.imageio.ImageIO.write(scene(360, 640, 1), "png", dir.resolve("photos").resolve("2026-12-28_09.30.00.png").toFile());
+				Class<?> clip = Class.forName("com.dynacrown.pocketphone.phone.Clip");
+				int w = clip.getField("PW").getInt(null), h = clip.getField("PH").getInt(null);
+				List<int[]> frames = new ArrayList<>();
+				for (int f = 0; f < 24; f++) {
+					java.awt.image.BufferedImage img = scene(w, h, 2 + f);
+					frames.add(img.getRGB(0, 0, w, h, null, 0, w));
+				}
+				Object name = clip.getMethod("save", Path.class, long.class, List.class).invoke(null, dir.resolve("videos"), System.currentTimeMillis(), frames);
+				return "ok, video " + name;
+			} catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError e) {
+				Throwable cause = e.getCause() == null ? e : e.getCause();
+				return "failed: " + cause;
+			}
+		});
+	}
+
+	/** A sky, a sun that stands further right from one picture to the next, and ground. */
+	private static java.awt.image.BufferedImage scene(int w, int h, int step) {
+		java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		int horizon = h * 2 / 3, sun = Math.max(6, Math.min(w, h) / 9), sx = w / 6 + step * w / 40, sy = h / 4;
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				int c;
+				if ((x - sx) * (x - sx) + (y - sy) * (y - sy) < sun * sun) c = 0xFFE066;
+				else if (y < horizon) c = 0x4060C0 + (y * 90 / Math.max(1, horizon) << 8) + y * 40 / Math.max(1, horizon);
+				else c = ((x / Math.max(1, w / 12) + y / Math.max(1, w / 12)) % 2 == 0) ? 0x4C8A2E : 0x457F29;
+				img.setRGB(x, y, c);
+			}
+		}
+		return img;
 	}
 
 	/** What the game's log says about the mod's own files: models, textures, recipes that could not be read. */

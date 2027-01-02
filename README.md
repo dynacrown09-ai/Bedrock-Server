@@ -21,7 +21,7 @@ folder instead of two; see [Dyna's Device Mod](#dynas-device-mod).
    (26.1.2, 26.3, 26.4 or 26.4.1) and put [Fabric API](https://modrinth.com/mod/fabric-api) into the
    `mods` folder.
 2. Put the Pocket Phone jar for the same version of the game next to it. Take the jar whose name
-   ends in your version, for example `pocketphone-0.10.0+mc26.4.1.jar`.
+   ends in your version, for example `pocketphone-0.11.0+mc26.4.1.jar`.
 3. Enter a world. The phone is put into your inventory at once, and a line in the chat says so.
    **Hold it and right click** to take it out; the key **K** does the same from anywhere (it can be
    changed in the game's controls under Miscellaneous).
@@ -63,6 +63,17 @@ and films on: the voice inside a video is tried outside the game too.
   on a server that has the laptop mod, and shows files only after you signed in to Dyna Cloud on a
   laptop. A note can be changed and a new one written; it is on the laptop at once.
 - `dynatok.com` in the laptop's browser shows this phone, open on DynaTok.
+
+**0.11.0** makes the laptop's pages what they should be:
+
+- `dynatok.com` on the laptop shows **DynaTok alone**: not the phone around it. No frame, no
+  clock, no home bar, no banner of a message over it, and no way from the page to the rest of
+  the phone. It is still your account: what you watch, like and post there is on your phone.
+- `photos.dyna` on the laptop shows **your photos and videos**, once the laptop is signed in to
+  Dyna Cloud: a list on the left, the one you choose large on the right. A video plays there,
+  with its sound. They are the files of the phone's Photos app, on your own computer; nothing is
+  copied to the server, so they take no room there and nobody else can get at them.
+- Settings, About: the version shown is the version of the mod again (it had stayed at 0.4.0).
 
 Without the laptop mod nothing of the phone changes. The door is for Fabric; on a Paper server
 (through Dyna's Core) there are no laptops, since a Paper server cannot have a mod's blocks.
@@ -811,11 +822,14 @@ laptop turns for your redstone, **speakers**, a **monitor**, laptops in the sixt
 **USB drive**, a password for your desk, and nine more apps, among them a bank for diamonds and
 emeralds and a search through the chests around the router. Since 0.4.0 the router has
 five games, the **Arcade**: Trails, Tank Battle, Ping Pong for four, Snakes and Painters, each
-for two to four players, with bots for the empty seats.
+for two to four players, with bots for the empty seats. Since 0.5.0 the **news** of the
+operators reaches everybody: a headline is in the chat of all who are on the server, whoever was
+away reads it when they come back, and `/laptop news <headline>` publishes without a laptop.
 
 It works without Pocket Phone. With Pocket Phone 0.10.0 or later beside it, the laptop signs in
 to Dyna Cloud with the phone's password, the laptop's files are on the phone in the app **Dyna
-Drive**, and `dynatok.com` in the laptop's browser shows DynaTok. It needs Fabric, on the server
+Drive**, and `dynatok.com` in the laptop's browser shows DynaTok. With Pocket Phone 0.11.0,
+`photos.dyna` shows the phone's photos and videos. It needs Fabric, on the server
 and in every player's game. Its jars are on a download page of their own,
 [Dyna Laptop](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-laptop).
 

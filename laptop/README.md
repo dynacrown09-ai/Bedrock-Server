@@ -93,9 +93,30 @@ What a network gives the laptops on it:
 | | |
 |---|---|
 | **Arcade** | The router's five games, each for two to four. See "The Arcade" below. |
-| **Browser** | A small web that lives on the server: `home.dyna`, `world.dyna` (the day, the weather, who is on), `wiki.dyna`, `jokes.dyna`, `about.dyna`. And `dynatok.com`, see below. |
+| **Browser** | A small web that lives on the server: `home.dyna`, `world.dyna` (the day, the weather, who is on), `wiki.dyna`, `jokes.dyna`, `about.dyna`, `servertrends.com` (the news). And `dynatok.com` and `photos.dyna`, see below. |
 | **Chat** (from the Market) | Everybody on the same router, in one room. |
 | **Board** (from the Market) | One sheet of 32 by 32 dots for everybody on the router: what one draws, all see at once. "Keep" saves it as a picture of your own. |
+
+### How news reaches the players
+
+Since 0.5.0. An operator publishes in one of two ways:
+
+- in the **Server News** app of a laptop: **Write**, a headline, a few lines, **Publish**;
+- with the command `/laptop news <headline>`, in the game or at the server's console, without
+  any laptop. A bar divides headline and text: `/laptop news Restart at noon | Save your things`.
+
+Either way the same happens:
+
+1. The post is kept by the server (the twelve newest).
+2. **Everybody who is on the server reads the headline in the chat**, as `[News] headline: text`,
+   whether they sit at a laptop or not.
+3. Every laptop that is open shows it at once, in Server News and at `servertrends.com` in the
+   browser; a laptop that shows another app says "News: headline".
+4. **Who was away reads it when they next join**: the newest headline they have not been told,
+   once, and how many more there are. News older than a week is not brought up any more.
+
+Only operators publish; in a world of your own you are the operator. On Minecraft 26.4 and
+26.4.1 the command is the same.
 
 ### The Arcade
 
@@ -162,7 +183,7 @@ so you can hand the drive to another player. A drive holds 8 files.
 
 ![The USB drive in Files](docs/usb.png)
 
-## With the Pocket Phone## With the Pocket Phone
+## With the Pocket Phone
 
 Dyna Laptop works alone. With the **Pocket Phone** mod (0.10.0 or later) in the same game and on
 the same server, the two find each other:
@@ -173,11 +194,21 @@ the same server, the two find each other:
   and pictures are on your phone in the app **Dyna Drive**: read them there, change a note, write
   a new one, delete one, and it is the same on the laptop at once. Signing out on the laptop
   closes the drive to the phone again.
-- **DynaTok.** `dynatok.com` in the laptop's browser shows your phone, open on DynaTok, inside
-  the page. It is the same phone as the one in your pocket. Make the window fill the screen (the
-  middle button) for a larger picture.
+- **DynaTok.** `dynatok.com` in the laptop's browser shows DynaTok inside the page, with your
+  account: what you watch, like and post there is on your phone as well. With Pocket Phone 0.11.0
+  the page is DynaTok alone: no frame of a phone, no clock, no home bar, and no way from the page
+  into the rest of the phone. (With Pocket Phone 0.10.0 the page showed the whole phone.) Make the
+  window fill the screen (the middle button) for a larger picture.
+- **Photos and videos** (Pocket Phone 0.11.0). Signed in to Dyna Cloud, `photos.dyna` in the
+  browser shows what you took with your phone's camera: a list on the left, the one you choose
+  large on the right. Click one, or go through them with the arrow keys; **Tab** changes between
+  photos and videos; a click on a video, or the space bar, stops it and lets it go on; **M**
+  silences it. They are the files of your phone, on your own computer: the page reads them there.
+  Nothing is sent to the server, and a desk that is not signed in is sent to the Cloud app first.
+  The page does not delete or change anything; that is done on the phone.
 
-Without the Pocket Phone, the Cloud app and `dynatok.com` say that they come with that mod.
+Without the Pocket Phone, the Cloud app, `dynatok.com` and `photos.dyna` say that they come with
+that mod.
 
 ![DynaTok in the laptop's browser, in the game](docs/game-dynatok.png)
 
@@ -227,7 +258,7 @@ player, and `players.txt` with the names it has seen.
 | **StockApp** | Type a word and it finds that in the chests, barrels and shulker boxes within 24 blocks of your router: which box, how many, where. "Show" lets green sparks rise from the box for a while. |
 | **Radar** | The world's clock and day, the moon and what it means for slimes, the weather now and what the game has planned next, and whether you can sleep. |
 | **Dyna Bank** | An account for **diamonds** and **emeralds**: pay in from your inventory, take out, send to another player by name (also one who is not on the server now). It keeps your last receipts. With the Pocket Phone on the server the account belongs to Dyna Cloud and opens after you signed in with the Cloud app. |
-| **Server News** | What the operators of the server publish; everybody reads it, and a laptop that is on says when something new is there. Twelve posts are kept. In a world of your own you are the operator. |
+| **Server News** | What the operators of the server publish. Twelve posts are kept. In a world of your own you are the operator. See "How news reaches the players" below. |
 | **Skin Studio** | Tries a picture of yours on a figure: as a shirt, as a cape, as a banner. It is a preview; see below. |
 
 ![Smart Home, in the game](docs/game-smart-home.png)
@@ -280,7 +311,7 @@ with a compiler.)
   all five games of the Arcade with people and with bots, the browser, the chat, the board, the Cloud app against a pretend cloud, the desk's
   password, the widgets, the printer, the switches, the speakers, the USB drive, the bank, the
   news and the other new apps against a pretend world, and what a meddling player could send
-  (308 checks). `run.sh shots` draws the pictures of the
+  (322 checks). `run.sh shots` draws the pictures of the
   screen in `docs/`.
 - `laptop/preview/run.sh link` (after `preview/build.sh` in the repository's root) puts the real
   laptops beside the real server of the Pocket Phone, both without the game: signing in with the
