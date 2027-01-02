@@ -7,6 +7,10 @@ A phone you can carry in Minecraft: Java Edition (Fabric). Original code and art
 **Download:** [the latest jars](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/pocket-phone),
 one for each supported version of the game. See [In the game](#in-the-game).
 
+**Phone and laptop in one jar:** [Dyna's Device Mod](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynas-device-mod)
+carries the Pocket Phone and the [Dyna Laptop](laptop/README.md) together. One file in the `mods`
+folder instead of two; see [Dyna's Device Mod](#dynas-device-mod).
+
 ![The phone in the preview world](docs/world.png)
 
 ![Every screen of the phone](docs/preview.png)
@@ -819,6 +823,18 @@ and in every player's game. Its jars are on a download page of their own,
 
 ![The things around a router](laptop/docs/game-things.png)
 
+## Dyna's Device Mod
+
+The phone and the laptop in one jar, in the folder [`device`](device/README.md). The jar has no
+code of its own: it carries the two finished mods inside it, and Fabric Loader takes them out when
+the game starts. Put it into the `mods` folder **instead of** `pocketphone-…` and `dyna-laptop-…`,
+on the server and in every player's game. A world made with the two separate jars goes on with it.
+
+GitHub builds it after the phone and the laptop were used together in the real game, then starts a
+real Minecraft server with only that one jar and looks whether both mods are there
+(`device/smoke.sh`). Only then it goes on its
+[download page](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynas-device-mod).
+
 ## DynaHost
 
 A Windows program that runs Minecraft servers on your own PC: create one (Paper, Purpur, Fabric,
@@ -843,6 +859,8 @@ On your own computer: `./gradlew build` (Java 25) makes `build/libs/pocketphone-
 - `src/paper/java/.../paper`: the phones' side of a Paper server (`PaperSide`, `PaperPockets`,
   `PaperLocks`), run by Dyna's Core; `src/main/resources/dyna.mod.json` tells the plugin about it
 - `dynacore/`: the plugin Dyna's Core, a Gradle project of its own
+- `device/`: Dyna's Device Mod, the phone and the laptop put into one jar (`build.py`), and the
+  start of a real server with that jar alone (`smoke.sh`)
 - `src/main/java/.../core`: code shared by client and server (JSON, protocol, message and DynaBook stores,
   the Bluetooth relay, the DynaTok videos)
 - `src/client/java/.../phone`: the phone and its apps, free of Minecraft classes

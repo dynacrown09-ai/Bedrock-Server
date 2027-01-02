@@ -415,8 +415,10 @@ jobs:
 
   # The laptop and the phone in one game: Dyna Cloud sign-in on the laptop and DynaTok in its browser need both.
   # The phone's jar is built here and put into the mods folder of the game the laptop's test starts.
+  # Then the two are put into ONE jar, Dyna's Device Mod (the folder "device"), a real server is started
+  # with only that jar, and if both went well the jar goes on its download page.
   together:
-    name: Laptop with the phone, Minecraft ${{ matrix.mc }}
+    name: Dyna's Device Mod (phone and laptop), Minecraft ${{ matrix.mc }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -477,6 +479,22 @@ jobs:
           set -o pipefail
           ./gradlew -p laptop runClientGameTest --stacktrace > "$RUNNER_TEMP/ci-out/game.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/ci-out/game.log"; exit 1; }
           cat laptop/build/run/clientGameTest/laptop-test.txt
+      - name: Put the two into one jar, Dyna's Device Mod
+        id: onejar
+        env:
+          MC: ${{ matrix.mc }}
+        run: |
+          python3 device/build.py build/libs/pocketphone-*+mc${MC}.jar laptop/build/libs/dyna-laptop-*+mc${MC}.jar "$MC"
+          ls -la device/build/libs
+          unzip -l device/build/libs/*.jar
+      - name: Start a real server with only that one jar
+        id: device
+        continue-on-error: true
+        timeout-minutes: 14
+        env:
+          MC: ${{ matrix.mc }}
+          FAPI: ${{ matrix.fapi }}
+        run: device/smoke.sh device/build/libs/dynas-device-mod-*+mc${MC}.jar "$MC" "$FAPI" "$RUNNER_TEMP/ci-out"
       - name: Keep what the game showed
         if: ${{ always() }}
         run: |
@@ -495,12 +513,55 @@ jobs:
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "laptop with phone log for ${GITHUB_SHA}"
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/ci-logs/together-${{ matrix.mc }}" || echo "::warning::could not save the build log"
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: dynas-device-mod-mc${{ matrix.mc }}
+          path: device/build/libs/*.jar
+          if-no-files-found: error
+      # The download page of the one jar: it gets there only when the two worked together in the game
+      # and a real server started with the jar alone.
+      - name: Put the one jar on the download page
+        if: ${{ steps.game.outcome == 'success' && steps.device.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ffe22a2a-unlock-bedrock') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MC: ${{ matrix.mc }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          **Dyna's Device Mod, by Dynacrown👑**
+
+          The **Pocket Phone** and the **Dyna Laptop** in one jar. One file in the `mods` folder, and you have both: the phone in your pocket (messages, calls, camera, GPS, DynaTok, Dyna Drive, and the rest), the laptop on your table (DynaOS with its apps, the router and its five games, the printer, switches, speakers, monitor), and what the two do together: the laptop's Cloud app signs in to Dyna Cloud with your phone's password, your laptop's files are on your phone, and `dynatok.com` in the laptop's browser shows DynaTok.
+
+          Take the jar whose name ends in your version of Minecraft: Java Edition (26.1.2, 26.3, 26.4 or 26.4.1).
+
+          1. Install Fabric Loader for that version and put Fabric API into the `mods` folder.
+          2. Put this one jar next to it: on the server and in the game of every player. In a world of your own it is enough in your own game.
+
+          If the separate jars `pocketphone-…` and `dyna-laptop-…` lie in your `mods` folder, take them out: this jar carries both. Your world goes on as it was; phones, laptops, desks and accounts stay.
+
+          These jars were built by GitHub. Before they were put here, the phone and the laptop were used together in the real game, and a real server was started with this one jar alone.
+          NOTES
+          sed -i 's/^          //' "$RUNNER_TEMP/notes.md"
+          for try in 1 2 3; do
+            gh release view dynas-device-mod >/dev/null 2>&1 && break
+            gh release create dynas-device-mod --title "Dyna's Device Mod" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest && break
+            sleep $((try * 4))
+          done
+          gh release view dynas-device-mod --json assets --jq '.assets[].name' | grep -F -- "+mc${MC}.jar" | while read -r old; do
+            gh release delete-asset dynas-device-mod "$old" -y || true
+          done
+          gh release upload dynas-device-mod device/build/libs/dynas-device-mod-*+mc${MC}.jar --clobber
+          gh release edit dynas-device-mod --notes-file "$RUNNER_TEMP/notes.md" --latest || true
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/dynas-device-mod" -f sha="$GITHUB_SHA" -F force=true >/dev/null || true
       - name: Did the two work together in the game?
         if: ${{ always() }}
         run: |
           cat "$RUNNER_TEMP/ci-out/laptop-test.txt" 2>/dev/null || echo "The game did not get as far as the test."
+          echo "--- the one jar on a real server"
+          cat "$RUNNER_TEMP/ci-out/device-test.txt" 2>/dev/null || echo "The server was not tried."
           grep -q "the Pocket Phone mod is here as well" "$RUNNER_TEMP/ci-out/laptop-test.txt"
           [ "${{ steps.game.outcome }}" = "success" ]
+          [ "${{ steps.device.outcome }}" = "success" ]
 
   # Dyna's Core (the folder "dynacore"): the plugin that runs the server half of the mods on a Paper server.
   # It is built, tried on its own, and then tried on a real Paper server with the real game and the phone.

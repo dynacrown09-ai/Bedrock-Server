@@ -15,6 +15,10 @@ It is for Minecraft 26.1.2, 26.3, 26.4 and 26.4.1. The jars are on the download 
 [Dyna Laptop](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dyna-laptop): take
 the one whose name ends in your version of the game.
 
+If you want the Pocket Phone as well, take **one** jar instead:
+[Dyna's Device Mod](https://github.com/dynacrown09-ai/Bedrock-Server/releases/tag/dynas-device-mod)
+carries the laptop and the phone together (see the folder [`device`](../device/README.md)).
+
 ## Where it comes from
 
 The idea is that of MrCrayfish's Device Mod (`cdm`, for Forge and Minecraft 1.12.2): a laptop

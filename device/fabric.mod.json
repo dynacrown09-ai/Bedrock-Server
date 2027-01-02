@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"id": "dynadevice",
+	"version": "${version}",
+	"name": "Dyna's Device Mod",
+	"description": "The Pocket Phone and the Dyna Laptop in one jar: a phone in your pocket, a laptop on your table, a router between them, and Dyna Cloud to carry your files from one to the other. By Dynacrown👑",
+	"authors": [
+		"Dynacrown👑"
+	],
+	"contact": {
+		"sources": "https://github.com/dynacrown09-ai/Bedrock-Server"
+	},
+	"license": "MIT",
+	"icon": "assets/dynadevice/icon.png",
+	"environment": "*",
+	"jars": [
+		{
+			"file": "META-INF/jars/${phone_jar}"
+		},
+		{
+			"file": "META-INF/jars/${laptop_jar}"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*",
+		"pocketphone": "*",
+		"dynalaptop": "*"
+	}
+}
