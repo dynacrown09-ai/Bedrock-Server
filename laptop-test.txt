@@ -1,0 +1,79 @@
+ok   the laptop is an item of the game, with its name (dynalaptop:laptop "Laptop")
+     after a right click with the laptop in the hand: laptop shut north
+ok   a right click puts it down, shut, its keys towards the player (laptop shut north)
+ok   a right click on it opens the lid (laptop open north)
+ok   and DynaOS comes up, as the player's own desk (LaptopScreen, owner "Player0")
+ok   an icon opens its app
+ok   the real keys write a note and the server keeps it ("Build a castle\nwith a moat", the screen says: Saved "Plan".)
+ok   a picture is painted and kept (files=Plan:note,Red:picture mails=0 unread=0 apps= wallpaper=0)
+ok   the market puts the calculator on the desk (files=Plan:note,Red:picture mails=0 unread=0 apps=calc wallpaper=0)
+ok   and it counts (12 * 12 = 144)
+ok   a letter is sent and arrives, unread (files=Plan:note,Red:picture mails=1 unread=1 apps=calc wallpaper=0, the screen says: Sent to Player0.)
+ok   opening it marks it read on the server (files=Plan:note,Red:picture mails=1 unread=0 apps=calc wallpaper=0)
+ok   the wallpaper is changed and kept (files=Plan:note,Red:picture mails=1 unread=0 apps=calc wallpaper=4)
+ok   Escape closes a window first
+ok   Escape on the bare desktop leaves the laptop ((none)), and the server knows
+ok   sitting down again shows the same desk (2 files, 1 letter, wallpaper 4, calc true)
+ok   the middle button of a window makes it fill the screen ([92, 19] -> [10, 10] true)
+ok   and again puts it back
+ok   the left one hides it; it stays on the bar below
+ok   a click on the bar brings it back
+ok   the right one closes it
+ok   without a router the laptop finds no network (on= nets=0 picked=)
+ok   a router put down is its owner's (dynalaptop:router; 1: Player0's Wi-Fi of Player0, 0 on it, game lobby)
+ok   the laptop finds it (on= nets=1 picked=Player0's Wi-Fi)
+ok   and its owner joins it ("Player0's Wi-Fi"; 1: Player0's Wi-Fi of Player0, 1 on it, game lobby)
+ok   the browser opens the home page (at=home.dyna title=Home waiting=false guest=false links=8 back=0)
+ok   a link opens the page about this world (at=world.dyna title=World waiting=false guest=false links=2 back=1)
+     the Pocket Phone mod is here as well
+ok   dynatok.com shows the phone's DynaTok (at=dynatok.com title=DynaTok waiting=false guest=true links=0 back=2)
+ok   before anything is typed there is no Dyna Cloud account
+ok   the phone inside the page takes the real keys: its Dyna Cloud account is made there
+ok   the page shows DynaTok alone, not the phone around it (shown=true guest=true app=DynaTok root=true locked=false)
+ok   keys and a click in the page do not lead out of DynaTok (shown=true guest=true app=DynaTok root=true locked=false; at=dynatok.com title=DynaTok waiting=false guest=true links=0 back=2)
+ok   the laptop sees the account and asks for its password (off)
+ok   a wrong password does not sign the laptop in (Wrong password. 4 tries left)
+ok   the right one does, and the drive is open to the phone (Signed in. Your files are on your phone, too.)
+ok   two photos and a video are put where the phone keeps its own (ok, video video-1798875288155.ppv)
+ok   photos.dyna shows the phone's photos, the newest large (at=photos.dyna title=Photos waiting=false guest=true links=0 back=1; album=true tab=photos count=2 at=0 shown=2026-12-28_09.30.00.png)
+ok   the arrow keys go through them (album=true tab=photos count=2 at=1 shown=2026-12-27_10.00.00.png)
+ok   the tab key goes to the videos, and the video plays (album=true tab=videos count=1 at=0 shown=video-1798875288155.ppv paused=false silent=false ms=319)
+ok   a seat is taken and the server's player joins (state=lobby seated=2 me=0 alive=false winner= sent=-1 game=trails hp=0,0,0,0 shots=0 time=-1 at=0,0)
+ok   a round of Trails is played to its end in the game (state=over seated=2 me=0 alive=false winner= sent=2 game=trails hp=1,1,0,0 shots=0 time=-1 at=12,16; 1: Player0's Wi-Fi of Player0, 1 on it, game over)
+ok   the arrow beside the game's name chooses Tank Battle (state=lobby seated=2 me=0 alive=false winner= sent=2 game=tanks hp=1,1,0,0 shots=0 time=-1 at=12,16)
+ok   a tank goes one square for a key pressed and let go, and then stands (state=run seated=2 me=0 alive=true winner= sent=-1 game=tanks hp=3,3,0,0 shots=0 time=-1 at=1,2)
+ok   the server's tank finds the one that stands still: the round ends (state=over seated=2 me=0 alive=false winner=Bot 1 sent=-1 game=tanks hp=0,3,0,0 shots=0 time=-1 at=1,2)
+ok   when the router is taken away the network is gone (0)
+ok   Shut down closes the screen and the lid (laptop shut north)
+ok   a right click while sneaking opens the lid and no screen (laptop open north, (none))
+ok   when the laptop is taken away the screen goes ((none))
+ok   a broken laptop drops itself (gold_block)
+ok   the recipe is in the game (emerald_block)
+ok   and so is the router's (diamond_block)
+ok   the router is an item of the game, with its name (dynalaptop:router "Router")
+ok   the new things have their names (Printer, Switch, Speaker, Monitor, Red Laptop, USB Drive)
+ok   their recipes are in the game (missing: [])
+ok   broken, each drops itself (missing: [])
+ok   the things put down are their owner's (Monitor 1 of Player0, Switch 1 of Player0, Printer 1 of Player0, Speaker 1 of Player0)
+ok   a dyed laptop is a laptop (red_laptop open north), and beside a monitor its screen is larger (407 by 220)
+ok   the laptop is on the router's network (Player0's Wi-Fi)
+ok   Smart Home comes from the market
+ok   Smart Home lists the things around the router (things=4 speaker:Speaker 1 printer:Printer 1 monitor:Monitor 1 switch:Switch 1=off)
+ok   a click in Smart Home turns the switch on, and the lamp beside it lights (switch on, lamp lit; things=4 speaker:Speaker 1 printer:Printer 1 monitor:Monitor 1 switch:Switch 1=on)
+ok   the printer gives a note out as a written book (the screen says: Printed "Rules" on Printer 1.)
+ok   and a picture as a map (the screen says: Printed "Flag" on Printer 1.)
+ok   a file is copied to the USB drive in the hand (usb_drive with files, named on it; the screen says: Copied "Rules" to the drive.)
+ok   the bank takes three of five diamonds out of the inventory (3 in the account, two carried: true; the screen says: Paid in 3 diamonds.)
+ok   and gives one back (three carried: true)
+ok   Dynafy plays a tune on the router (tune 0)
+ok   the Radar comes from the market
+ok   the Radar reads the world's clock and weather (clock=06:00 day=1 moon=Full moon weather=Clear sky comes=[No rain is planned.])
+     after "time set 18000" and "weather rain" the Radar says: clock=00:00 day=1 moon=Full moon weather=Rain comes=[The rain stops in 12 minutes.]
+ok   StockApp comes from the market
+ok   StockApp finds the iron in the chest (find=iron boxes=1 found=1 [Chest 7 x Iron Ingot at -2 201 2])
+ok   the world's owner publishes news (1 post; the screen says: Published.)
+ok   "/laptop news" publishes a headline without a laptop (2 posts, the last: Restart at noon / Save your things before. / by Server)
+ok   a desk takes a password, and "/laptop unlock" takes it off (true, true)
+ok   the printed map is picked up and held
+ok   the game's log has no complaint about the laptop's files (0)
+all passed
