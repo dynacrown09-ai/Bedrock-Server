@@ -212,6 +212,10 @@ that mod.
 
 ![DynaTok in the laptop's browser, in the game](docs/game-dynatok.png)
 
+![The phone's photos in the laptop's browser, in the game](docs/game-photos.png)
+
+![A video of the phone playing in the laptop's browser, in the game](docs/game-videos.png)
+
 ![Signed in to Dyna Cloud, in the game](docs/game-cloud.png)
 
 ## Your desk
@@ -325,13 +329,16 @@ with a compiler.)
   turns a switch on and lights the redstone lamp beside it; a note printed as a written book and
   a picture as a map, which is then picked up and held; a file copied to the USB drive in the
   hand; three of five diamonds paid into the bank and one taken out again; a tune started; the
-  Radar reading the world's clock; StockApp finding the iron in a chest; news published; a desk
-  password set and taken off with `/laptop unlock` (60 checks).
+  Radar reading the world's clock; StockApp finding the iron in a chest; news published from the
+  screen and with `/laptop news`, and both headlines arriving in the game's chat; a desk
+  password set and taken off with `/laptop unlock` (64 checks).
 - GitHub does all of this for all four versions of the game before a jar goes on the download
-  page, and then once more **with the Pocket Phone's jar in the same game** (65 checks): there
-  `dynatok.com` shows the phone inside the page, the phone's Dyna Cloud account is made by
-  typing into that page with the real keys, a wrong password is refused by the laptop's Cloud
-  app, and the right one signs it in.
+  page, and then once more **with the Pocket Phone's jar in the same game** (75 checks): there
+  `dynatok.com` shows DynaTok inside the page, the phone's Dyna Cloud account is made by
+  typing into that page with the real keys, the page is asked whether it shows DynaTok alone and
+  whether keys and a click lead out of it, a wrong password is refused by the laptop's Cloud
+  app, and the right one signs it in. Then two photos and a video are put into the phone's own
+  folder, `photos.dyna` lists them, the arrow keys go through them, and the video plays.
 
 Not tried, of what 0.3 brought: whether a speaker can be **heard** (the test sees that the tune
 plays on the router, not the sound); the lock screen and the widgets in the game (they are tried
