@@ -1,0 +1,6 @@
+# SimpleWorlds configuration
+# Worlds live in plugins/Worlds/ - drop your world folders in there, then
+# run /worlds import and /worlds load <name> in game.
+
+# Load every world found in plugins/Worlds/ automatically on server startup.
+auto-load-imported: true
