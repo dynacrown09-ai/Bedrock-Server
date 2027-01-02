@@ -1,0 +1,7 @@
+Pocket Phone 0.11.0+mc26.1.2
+
+This folder belongs to the mod "pocketphone" (pocketphone-0.11.0+mc26.1.2.jar in dyna_mod).
+Dyna's Core made it; the mod keeps its files here. Back it up with the world.
+Do not change files in it while the server runs.
+
+Channels: pocketphone:up, pocketphone:down

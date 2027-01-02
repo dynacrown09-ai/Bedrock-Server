@@ -1,0 +1,42 @@
+
+> Configure project :
+Fabric Loom: 1.20.2
+
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :compileClientJava
+> Task :compilePaperJava
+> Task :processPaperResources NO-SOURCE
+> Task :paperClasses
+> Task :processClientResources
+> Task :processIncludeJars
+> Task :clientClasses
+> Task :compileTestJava NO-SOURCE
+> Task :jar
+> Task :assemble
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :validateAccessWidener NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :build
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798875226866.json
+
+BUILD SUCCESSFUL in 2s
+7 actionable tasks: 7 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+      963  1980-02-01 00:00   com/dynacrown/realmlogin/core/Door$1.class
+      617  1980-02-01 00:00   com/dynacrown/realmlogin/core/Door$Ask.class
+      933  1980-02-01 00:00   com/dynacrown/realmlogin/core/Door$Host.class
+     1335  1980-02-01 00:00   com/dynacrown/realmlogin/core/Door$Tone.class
+    24327  1980-02-01 00:00   com/dynacrown/realmlogin/core/Door.class
+      246  1980-02-01 00:00   dyna.mod.json
+        0  1980-02-01 00:00   com/dynacrown/realmlogin/paper/
+     4092  1980-02-01 00:00   com/dynacrown/realmlogin/paper/LogHush.class
+      347  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperDialogs$Pressed.class
+    13636  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperDialogs.class
+     2472  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperSide$1.class
+      923  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperSide$2.class
+      312  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperSide$Typed.class
+    25649  1980-02-01 00:00   com/dynacrown/realmlogin/paper/PaperSide.class
